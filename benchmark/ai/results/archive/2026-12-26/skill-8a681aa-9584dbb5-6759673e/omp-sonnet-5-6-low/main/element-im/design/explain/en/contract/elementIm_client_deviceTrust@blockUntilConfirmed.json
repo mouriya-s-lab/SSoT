@@ -1,0 +1,329 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "elementIm_client_deviceTrust",
+  "items": {
+    "field:devices": {
+      "version": "sha256:37363f9bd6f83932",
+      "title": "Known devices",
+      "description": "For each user's device, the identity that signed it, or none."
+    },
+    "field:excluding": {
+      "version": "sha256:71bc01767c5c8027",
+      "title": "Exclude unverified devices",
+      "description": "Yes/no setting."
+    },
+    "field:people": {
+      "version": "sha256:95f68bace081e58e",
+      "title": "Known people",
+      "description": "For each user, the identity the server currently advertises and the identity last approved."
+    },
+    "fn:allowedRecipients": {
+      "version": "sha256:a703506ae747d82f",
+      "title": "Allowed recipient set",
+      "description": "REQ-6. All devices signed by the identity are included, only the user's own devices may be, and with exclusion on no others are."
+    },
+    "fn:devicesOf": {
+      "version": "sha256:691d7aaac2358589",
+      "title": "A user's devices"
+    },
+    "fn:signedOf": {
+      "version": "sha256:66e1e6811b177707",
+      "title": "Devices signed by an identity",
+      "description": "Those of a user's devices that the given identity signed."
+    },
+    "gherkin": {
+      "version": "sha256:0d3643ed750a3f28",
+      "gherkin": {
+        "feature": "Device trust and key recipients",
+        "narrative": "Design option blockUntilConfirmed: after another user's identity changes, no message key is shared with them until the change is confirmed.",
+        "rules": [
+          {
+            "title": "The first identity seen is the approved one",
+            "sourceKeys": [
+              "op:observeIdentity"
+            ],
+            "scenarios": [
+              {
+                "title": "A new user is seen for the first time",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a user never seen before"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the server advertises an identity for them"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "that identity is recorded as current and approved"
+                  }
+                ]
+              },
+              {
+                "title": "A known user's identity changes",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a user with an approved identity"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the server advertises a different identity"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the current identity is updated"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the approved identity stays as it was"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the user is told that the identity has changed"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Only the identity that was shown can be approved (REQ-9)",
+            "sourceKeys": [
+              "op:confirmIdentity",
+              "op:identityStatus"
+            ],
+            "scenarios": [
+              {
+                "title": "Confirming the current identity",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a changed identity is shown to the user"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the user confirms exactly that identity"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the answer is confirmed"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the identity counts as approved"
+                  }
+                ]
+              },
+              {
+                "title": "The identity is swapped before the confirmation arrives",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the user was shown one identity"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the server has since advertised another"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the user confirms the one that was shown"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the answer is that it is outdated"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "nothing is approved"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Keys are not shared after an unconfirmed identity change (REQ-6, REQ-7, REQ-9)",
+            "sourceKeys": [
+              "op:recipients"
+            ],
+            "scenarios": [
+              {
+                "title": "Unconfirmed identity change",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "another user's current identity differs from the approved one"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "recipients for a message key are chosen"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "none of that user's devices receives the key"
+                  }
+                ]
+              },
+              {
+                "title": "Sharing resumes after confirmation",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the user has confirmed the new identity"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "recipients are chosen"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the devices signed by that identity receive the key"
+                  }
+                ]
+              },
+              {
+                "title": "Exclusion switched off",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the identity is approved and exclusion of unverified devices is off"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "recipients are chosen"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "every device signed by the identity receives the key"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the user's other devices may or may not receive it"
+                  }
+                ]
+              },
+              {
+                "title": "Exclusion switched on",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the identity is approved and exclusion of unverified devices is on"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "recipients are chosen"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "exactly the devices signed by the identity receive the key"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:33fbf74e5e8bf5f7",
+      "title": "Device trust and key recipients",
+      "summary": "Decides which of another user's devices may receive message keys. In this design option (blockUntilConfirmed), after another user's identity changes, no message key is shared with them until the change is confirmed. Checking signatures is left to the encryption library, and identities and devices are taken as the server advertises them."
+    },
+    "op:confirmIdentity": {
+      "version": "sha256:5c2a737805ddc607",
+      "title": "Confirm an identity",
+      "description": "REQ-9. Allowed only for a known user. If the identity shown to the user is still the current one, it becomes approved. If it was swapped in the meantime, nothing is approved."
+    },
+    "op:identityStatus": {
+      "version": "sha256:82d652986520cd40",
+      "title": "Report identity status",
+      "description": "Allowed only for a known user: approved when the current identity equals the approved one, otherwise changed."
+    },
+    "op:observeDevice": {
+      "version": "sha256:b9c3a45fc68b46a0",
+      "title": "Record a device",
+      "description": "Stores or updates which identity signed a device."
+    },
+    "op:observeIdentity": {
+      "version": "sha256:bc1ab6dae1cbfb3c",
+      "title": "Record an advertised identity",
+      "description": "The first identity seen for a user becomes the approved one. A later change updates the current identity but never replaces the approved one by itself."
+    },
+    "op:recipients": {
+      "version": "sha256:6028586b346663ed",
+      "title": "Choose key recipients",
+      "description": "REQ-6, REQ-7, REQ-9. If the user's current identity differs from the approved one, nobody receives a key. Otherwise every device of that user signed by the current identity receives the key, and only that user's devices may receive it. When exclusion of unverified devices is on, exactly the signed devices receive it; when off, the user's other devices may or may not be included. Allowed only for a known user."
+    },
+    "op:setExclusion": {
+      "version": "sha256:52d21a5a862e4a96",
+      "title": "Switch exclusion on or off"
+    },
+    "state:Trust": {
+      "version": "sha256:fe0e5895dc2f8529",
+      "title": "Trust records",
+      "description": "Known people, known devices and the exclusion setting. Initially nothing is known and exclusion is off."
+    },
+    "type:ConfirmResult": {
+      "version": "sha256:e7f87a7521c015ac",
+      "title": "Confirmation result",
+      "quotes": {
+        "Confirmed": "Confirmed",
+        "Superseded": "Outdated: the identity changed again"
+      }
+    },
+    "type:Device": {
+      "version": "sha256:880081c3cd525c8d",
+      "title": "Device record",
+      "description": "A device of a particular user, together with the identity that signed it, if any."
+    },
+    "type:DeviceId": {
+      "version": "sha256:01e35560eb27f984",
+      "title": "Device identifier",
+      "description": "Identifies a device; unique only among one user's devices."
+    },
+    "type:DeviceRef": {
+      "version": "sha256:7ee52d1d8a2c4a9a",
+      "title": "Owner and device",
+      "description": "A device identifier together with the user who owns it."
+    },
+    "type:Identity": {
+      "version": "sha256:9783145b67513693",
+      "title": "Cryptographic identity",
+      "description": "A user's signing identity; the format is not specified."
+    },
+    "type:IdentityStatus": {
+      "version": "sha256:5042fd19ea64dc6c",
+      "title": "Identity status",
+      "description": "What the user is told about another user's identity.",
+      "quotes": {
+        "Approved": "Approved",
+        "Changed": "Changed since approval"
+      }
+    },
+    "type:Person": {
+      "version": "sha256:77da375908b53617",
+      "title": "Known person",
+      "description": "The identity currently advertised and the identity last approved."
+    },
+    "type:UserId": {
+      "version": "sha256:f23acfd0db94ae57",
+      "title": "User",
+      "description": "Identifies a user; the format is not specified."
+    },
+    "type:View": {
+      "version": "sha256:5744c331b285398d",
+      "title": "Sharing situation",
+      "description": "The user, the identity relied on, the known devices and the exclusion setting."
+    }
+  }
+}

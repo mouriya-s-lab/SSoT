@@ -1,0 +1,521 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "im_homeserver_membership",
+  "items": {
+    "field:open": {
+      "version": "sha256:431cbacf873b75bf",
+      "title": "Open rooms",
+      "description": "Rooms anyone not banned may join."
+    },
+    "field:seats": {
+      "version": "sha256:622c41a6e7149347",
+      "title": "Standings",
+      "description": "Standing of each person in each room."
+    },
+    "field:shared": {
+      "version": "sha256:9279ba854c5346de",
+      "title": "Rooms this server takes part in",
+      "description": "Rooms whose membership this server knows."
+    },
+    "gherkin": {
+      "version": "sha256:b2f17bbdb5a181aa",
+      "gherkin": {
+        "feature": "Membership and invitations from other servers",
+        "narrative": "Invitations to rooms this server does not yet take part in are shown to the invited person but do not count as room membership.",
+        "background": [
+          {
+            "keyword": "Given",
+            "text": "The server tracks the rooms it takes part in and each person's standing."
+          }
+        ],
+        "rules": [
+          {
+            "id": "rule:op:receiveRemoteInvite",
+            "title": "An outside invitation is only an offer",
+            "description": "It is never permission-checked.",
+            "sourceKeys": [
+              "op:receiveRemoteInvite"
+            ],
+            "scenarios": [
+              {
+                "id": "op:receiveRemoteInvite:1",
+                "title": "Room not yet known",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the server does not take part in room A"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "an invitation to A arrives"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the person sees a pending invitation"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:receiveRemoteInvite"
+                ]
+              },
+              {
+                "id": "op:receiveRemoteInvite:2",
+                "title": "Room already known",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the server takes part in room A"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "an invitation to A arrives from outside"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "nothing changes"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:receiveRemoteInvite"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:op:applyRoomState",
+            "title": "Approved changes set the standing",
+            "description": "The change has already passed permission checks.",
+            "sourceKeys": [
+              "op:applyRoomState"
+            ],
+            "scenarios": [
+              {
+                "id": "op:applyRoomState:1",
+                "title": "Recording a ban",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the server takes part in room A"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "an approved ban for a person is applied"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the person is recorded as banned"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:applyRoomState"
+                ]
+              },
+              {
+                "id": "op:applyRoomState:2",
+                "title": "First change for a room",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the server does not yet take part in room A"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "an approved membership change is applied"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the server now takes part in A"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the standing is recorded"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:applyRoomState"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:op:setJoinRule",
+            "title": "Join rules of participating rooms",
+            "description": "A room can be opened or restricted to invited people.",
+            "sourceKeys": [
+              "op:setJoinRule"
+            ],
+            "scenarios": [
+              {
+                "id": "op:setJoinRule:1",
+                "title": "Opening a room",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the server takes part in room A"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "A is set to open"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "anyone not banned may join"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:setJoinRule"
+                ]
+              },
+              {
+                "id": "op:setJoinRule:2",
+                "title": "Unknown room",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the server does not take part in room A"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a join rule is set for A"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the request is not accepted"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:setJoinRule"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:op:join",
+            "title": "Who may join",
+            "description": "A pending outside invitation grants nothing in a participating room.",
+            "sourceKeys": [
+              "op:join"
+            ],
+            "scenarios": [
+              {
+                "id": "op:join:1",
+                "title": "Invited or already joined",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the person is invited to or joined in participating room A"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "they join"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "they enter"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:join"
+                ]
+              },
+              {
+                "id": "op:join:2",
+                "title": "Open room",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "participating room A is open and the person is not banned"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "they join"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "they enter"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:join"
+                ]
+              },
+              {
+                "id": "op:join:3",
+                "title": "Pending outside invitation only",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "participating room A is not open and the person holds only a pending invitation"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "they join"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "they are refused"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "nothing changes"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:join"
+                ]
+              },
+              {
+                "id": "op:join:4",
+                "title": "Banned person",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the person is banned from room A"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "they try to join"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "they are refused"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:join"
+                ]
+              },
+              {
+                "id": "op:join:5",
+                "title": "Room not yet known",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the server does not take part in room A"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the person joins"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "Allowed outcome 1 or 2, as the inviting server decides: they enter and the server now takes part in A, or they are refused and nothing changes"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:join"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:op:declineInvite",
+            "title": "An invitation can always be declined",
+            "description": "The inviting server need not answer.",
+            "sourceKeys": [
+              "op:declineInvite"
+            ],
+            "scenarios": [
+              {
+                "id": "op:declineInvite:1",
+                "title": "Pending outside invitation",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the person has a pending invitation"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "they decline"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the invitation disappears"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:declineInvite"
+                ]
+              },
+              {
+                "id": "op:declineInvite:2",
+                "title": "Invitation in a participating room",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the person is invited in a participating room"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "they decline"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "they are recorded as having left"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:declineInvite"
+                ]
+              },
+              {
+                "id": "op:declineInvite:3",
+                "title": "Nothing to decline",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the person has no invitation"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "they decline"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "nothing changes"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:declineInvite"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:inv:state",
+            "title": "Membership only in participating rooms",
+            "description": "This holds at all times.",
+            "sourceKeys": [
+              "inv:state"
+            ],
+            "scenarios": [
+              {
+                "id": "inv:state:1",
+                "title": "Room not yet known",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the server does not take part in room A"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "someone's standing in A is inspected"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it is at most a pending invitation"
+                  }
+                ],
+                "sourceKeys": [
+                  "inv:state"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "inv:state": {
+      "version": "sha256:224dcd36bb0e814b",
+      "title": "Membership only in participating rooms",
+      "description": "Open rooms are participating rooms; anything other than a pending invitation exists only in such a room."
+    },
+    "module": {
+      "version": "sha256:89ce6f4aa9c3b64b",
+      "title": "Membership and invitations from other servers",
+      "summary": "Invitations to rooms this server does not yet take part in are shown to the invited person but do not count as room membership."
+    },
+    "op:applyRoomState": {
+      "version": "sha256:bb9db5628f2825f6",
+      "title": "Apply an approved membership change",
+      "description": "The server now takes part in the room and records the standing."
+    },
+    "op:declineInvite": {
+      "version": "sha256:b858356b569b56f0",
+      "title": "Decline an invitation",
+      "description": "Always possible for a pending invitation."
+    },
+    "op:join": {
+      "version": "sha256:f6a0df377760db91",
+      "title": "Join a room",
+      "description": "Participating rooms decide by their own membership; otherwise the inviting server decides."
+    },
+    "op:receiveRemoteInvite": {
+      "version": "sha256:1847efe48f32fffb",
+      "title": "Receive an invitation from another server",
+      "description": "It is only shown to the person, never treated as approved membership."
+    },
+    "op:setJoinRule": {
+      "version": "sha256:09f5a5b50043eefc",
+      "title": "Set a room's join rule",
+      "description": "Only for rooms this server takes part in."
+    },
+    "state:Rooms": {
+      "version": "sha256:5b8cbd6015f72380",
+      "title": "Rooms and memberships",
+      "description": "Rooms this server takes part in, open rooms and everyone's standing."
+    },
+    "type:JoinResult": {
+      "version": "sha256:7d2a15bd8ced8c43",
+      "title": "Join result",
+      "description": "Outcome of a join attempt.",
+      "quotes": {
+        "Entered": "Entered",
+        "Refused": "Refused"
+      }
+    },
+    "type:JoinRule": {
+      "version": "sha256:7c24edf3ff20cb6c",
+      "title": "Join rule",
+      "description": "Who may join a room.",
+      "quotes": {
+        "Open": "Anyone not banned",
+        "InviteOnly": "Invited people only"
+      }
+    },
+    "type:RoomEvent": {
+      "version": "sha256:57b626e803751d85",
+      "title": "Membership change",
+      "description": "An already approved change in a room.",
+      "quotes": {
+        "Invited": "Invited",
+        "Joined": "Joined",
+        "Left": "Left",
+        "Banned": "Banned"
+      }
+    },
+    "type:Seat": {
+      "version": "sha256:5c46475fb4ac2c00",
+      "title": "User in a room",
+      "description": "One person's relationship to one room."
+    },
+    "type:Standing": {
+      "version": "sha256:fac2f69278e0b955",
+      "title": "Standing",
+      "description": "A person's current standing in a room.",
+      "quotes": {
+        "Offered": "Pending invitation from another server",
+        "Invited": "Invited",
+        "Joined": "Joined",
+        "Left": "Left",
+        "Banned": "Banned"
+      }
+    }
+  }
+}

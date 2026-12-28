@@ -1,0 +1,122 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "duckdb_engine_txn",
+  "items": {
+    "field:active": {
+      "version": "sha256:9bc6f9b29ebe1a64",
+      "title": "Open transactions",
+      "summary": "The workspace of every open transaction."
+    },
+    "field:clock": {
+      "version": "sha256:3471b4337bc29dac",
+      "title": "Commit counter",
+      "summary": "Increases with every successful commit."
+    },
+    "field:rows": {
+      "version": "sha256:2f82d0460d2a9e7d",
+      "title": "Row versions",
+      "summary": "The committed history of every row."
+    },
+    "field:tables": {
+      "version": "sha256:f4d6e981ab6eb695",
+      "title": "Table change times",
+      "summary": "When each table's structure last changed."
+    },
+    "field:used": {
+      "version": "sha256:a9a1bf68c847a283",
+      "title": "Used identifiers",
+      "summary": "Identifiers that have already started a transaction."
+    },
+    "fn:changedAfter": {
+      "version": "sha256:c90dea0963744535",
+      "title": "Row changed since",
+      "summary": "Whether a row got a newer version after a given time."
+    },
+    "fn:changedAt": {
+      "version": "sha256:2593d240fb3810c3",
+      "title": "Last structure change",
+      "summary": "When a table's structure last changed, or zero if never."
+    },
+    "fn:latest": {
+      "version": "sha256:31109c125dbdcb7f",
+      "title": "Newest visible version",
+      "summary": "The writer of the newest version committed by a given time."
+    },
+    "fn:tableOf": {
+      "version": "sha256:78c7d564a84adbe6",
+      "title": "Table of a row",
+      "summary": "The table a row belongs to."
+    },
+    "inv:state": {
+      "version": "sha256:748f91b6cb02f277",
+      "title": "Open transactions are known",
+      "summary": "Every open transaction has a recorded identifier."
+    },
+    "module": {
+      "version": "sha256:16bc5ad139882c90",
+      "title": "Transactions and table changes",
+      "summary": "What a transaction reads and how clashing writes and table structure changes are handled (REQ-2, REQ-3)."
+    },
+    "op:alter": {
+      "version": "sha256:3017946939d0c077",
+      "title": "Change a table's structure",
+      "summary": "Refused when another transaction changed or is changing that table's structure."
+    },
+    "op:commit": {
+      "version": "sha256:ba957324030fd0e6",
+      "title": "Commit",
+      "summary": "All writes become visible together or not at all. A structure change overlapping newer committed rows may be refused (REQ-2)."
+    },
+    "op:read": {
+      "version": "sha256:8d3e9b3c5fed302d",
+      "title": "Read a row",
+      "summary": "A transaction sees its own writes first, otherwise the newest version committed before it started (REQ-2)."
+    },
+    "op:rollback": {
+      "version": "sha256:983763d0fb995345",
+      "title": "Roll back",
+      "summary": "The transaction ends and its writes are discarded."
+    },
+    "op:touch": {
+      "version": "sha256:373333393dffc8df",
+      "title": "Start a transaction",
+      "summary": "The first contact with the database fixes what the transaction sees."
+    },
+    "op:write": {
+      "version": "sha256:7eb8b3eea0113b67",
+      "title": "Write a row",
+      "summary": "The first writer wins and nobody waits. A refused transaction ends. Two open inserts of one new key may be refused now or at commit (REQ-3)."
+    },
+    "state:Db": {
+      "version": "sha256:a2206605e4ed481d",
+      "title": "Database contents",
+      "summary": "Committed rows, table changes and open transactions."
+    },
+    "type:RowKey": {
+      "version": "sha256:3936af31e1d7dbe9",
+      "title": "Row",
+      "summary": "A table and the key of a row in it."
+    },
+    "type:TableId": {
+      "version": "sha256:c9e5de9d95c104dc",
+      "title": "Table",
+      "summary": "Identifies one table."
+    },
+    "type:TxnId": {
+      "version": "sha256:ccd6e5730aaadc07",
+      "title": "Transaction",
+      "summary": "Identifies one transaction."
+    },
+    "type:Version": {
+      "version": "sha256:0a59a8ffe9f5617e",
+      "title": "Row version",
+      "summary": "When a version was committed and who wrote it."
+    },
+    "type:Work": {
+      "version": "sha256:47fef92f3073750c",
+      "title": "Transaction workspace",
+      "summary": "The point in time it reads from, the rows it wrote and the tables it restructured."
+    }
+  }
+}

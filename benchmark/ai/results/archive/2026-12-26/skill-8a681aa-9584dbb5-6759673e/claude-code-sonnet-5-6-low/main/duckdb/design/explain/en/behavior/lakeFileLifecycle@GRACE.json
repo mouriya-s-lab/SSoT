@@ -1,0 +1,417 @@
+{
+  "schema": 1,
+  "carrier": "quint",
+  "module": "lakeFileLifecycle",
+  "items": {
+    "action:applyCommit": {
+      "version": "sha256:ba4d4c45c174947b",
+      "title": "Apply a commit",
+      "description": "The catalog publishes it or answers conflict."
+    },
+    "action:deleteSelected": {
+      "version": "sha256:c22aa8590b4d0d2a",
+      "title": "Delete a selected file",
+      "description": "Delete a selected file"
+    },
+    "action:expireVersion": {
+      "version": "sha256:f0a7575e42a782a1",
+      "title": "Expire an old file",
+      "description": "Expire an old file"
+    },
+    "action:graceElapses": {
+      "version": "sha256:fe4459d59a4b34d0",
+      "title": "Grace period passes",
+      "description": "Business assumption: a file counts as old only once no commit holding it can still reach the catalog."
+    },
+    "action:readVersion": {
+      "version": "sha256:fe24a2ec6dbb2987",
+      "title": "Read the current version",
+      "description": "Read the current version"
+    },
+    "action:receiveReply": {
+      "version": "sha256:0fc4edb0774910b6",
+      "title": "Receive the answer",
+      "description": "On conflict the writer removes its new file."
+    },
+    "action:replyLost": {
+      "version": "sha256:ca7fb506bd707e30",
+      "title": "Reply lost",
+      "description": "The outcome is unknown to the writer, so it keeps the file (REQ-8)."
+    },
+    "action:selectUnused": {
+      "version": "sha256:8ffda128a7238204",
+      "title": "Select an unused file",
+      "description": "Only a file past the grace period and used by no retained version is selected."
+    },
+    "action:sendCommit": {
+      "version": "sha256:5a26d2191ee6afa7",
+      "title": "Send a commit request",
+      "description": "Sent once per written file and not sent again (REQ-7)."
+    },
+    "action:writeFile": {
+      "version": "sha256:ba531ae707137dd0",
+      "title": "Write a data file",
+      "description": "Write a data file"
+    },
+    "action:writerCrash": {
+      "version": "sha256:63edf860b3222dfd",
+      "title": "Writer crash",
+      "description": "The writer forgets its prepared and awaited commits."
+    },
+    "gherkin": {
+      "version": "sha256:5a783e254c91d35c",
+      "gherkin": {
+        "feature": "Lake publishing and file clean-up (design option GRACE: wait out a grace period)",
+        "narrative": "Safe publishing and clean-up (REQ-7, REQ-8).",
+        "rules": [
+          {
+            "title": "Business red-line rule: used files stay present",
+            "description": "REQ-8.",
+            "sourceKeys": [
+              "property:referencedFilesExist"
+            ],
+            "scenarios": [
+              {
+                "title": "Retained versions never lose a file",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "lost replies, writer crashes and clean-up happen in any order"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "any step completes"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "every file a retained version uses is present"
+                  }
+                ],
+                "sourceKeys": [
+                  "property:referencedFilesExist"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Business red-line rule: published commits are not resent",
+            "description": "REQ-7.",
+            "sourceKeys": [
+              "property:publishedNeverResent"
+            ],
+            "scenarios": [
+              {
+                "title": "A published commit is never sent again",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "commits are exchanged in any order"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "any step completes"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "no request for an already published file is in transit"
+                  }
+                ],
+                "sourceKeys": [
+                  "property:publishedNeverResent"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Key business scenarios",
+            "description": "Situations design option GRACE must handle.",
+            "sourceKeys": [
+              "action:applyCommit",
+              "action:selectUnused"
+            ],
+            "scenarios": [
+              {
+                "title": "A commit is published but the reply never arrives",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a writer sent a commit"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the catalog publishes it and the writer crashes or loses the reply"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the writer does not send it again and the file stays"
+                  }
+                ],
+                "traceTarget": "witnessUnknownButPublished"
+              },
+              {
+                "title": "An orphaned file is reclaimed",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a file was written but never published"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "clean-up selects it after the grace period"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the file is deleted"
+                  }
+                ],
+                "traceTarget": "witnessOrphanReclaimed"
+              },
+              {
+                "title": "Clean-up while a commit is in transit",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a commit request is still in transit"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "an unrelated unused file is past the grace period"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "clean-up runs"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "only the unrelated file is deleted"
+                  }
+                ],
+                "traceTarget": "witnessReclaimDuringCommit"
+              },
+              {
+                "title": "Clean-up after a writer crash",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a writer crashed leaving an unpublished file"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "clean-up runs after the grace period"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the leftover file is deleted"
+                  }
+                ],
+                "traceTarget": "witnessReclaimAfterWriterCrash"
+              },
+              {
+                "title": "A commit is answered with conflict",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a commit request reached the catalog"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the catalog does not publish it"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it answers conflict"
+                  }
+                ],
+                "traceTarget": "witnessConflict"
+              },
+              {
+                "title": "An expired file is reclaimed",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a published file was replaced and its old version expired"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "clean-up selects it after the grace period"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it can be deleted"
+                  }
+                ],
+                "traceTarget": "witnessOldVersionExpired"
+              }
+            ]
+          },
+          {
+            "title": "Timing assumption",
+            "description": "This option depends on the grace period being long enough.",
+            "sourceKeys": [
+              "action:graceElapses"
+            ],
+            "scenarios": [
+              {
+                "title": "A file becomes old only when no commit can still use it",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "no prepared or in-transit commit holds the file"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the grace period passes"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "clean-up may consider the file"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:8bb97203d6be1052",
+      "title": "Lake publishing with unknown outcomes and file clean-up (GRACE)",
+      "summary": "Safe publishing and clean-up (REQ-7, REQ-8).",
+      "description": "Design option GRACE: wait out a grace period. No file a retained version uses is deleted after a lost reply, writer crash or concurrent clean-up (REQ-8), and a published commit is never sent again (REQ-7)."
+    },
+    "participant:catalog": {
+      "version": "sha256:94dfea4de679489c",
+      "title": "Catalog",
+      "description": "Applies commits and expires versions."
+    },
+    "participant:clockAndNetwork": {
+      "version": "sha256:68ee06d5cc5a2ac6",
+      "title": "Clock and network",
+      "description": "Time passes and replies can be lost."
+    },
+    "participant:crashEnv": {
+      "version": "sha256:6b656d30a1714dc0",
+      "title": "Crashes",
+      "description": "The writer can crash."
+    },
+    "participant:upkeep": {
+      "version": "sha256:349dd8ca7e9bdc0d",
+      "title": "Clean-up",
+      "description": "Selects and deletes unused files."
+    },
+    "participant:writer": {
+      "version": "sha256:bba1c399bb5b892c",
+      "title": "Writer",
+      "description": "Writes files and requests commits."
+    },
+    "property:publishedNeverResent": {
+      "version": "sha256:881fd567b985df05",
+      "title": "Published commits are not resent",
+      "description": "No request for an already published file is still on its way (REQ-7)."
+    },
+    "property:referencedFilesExist": {
+      "version": "sha256:eb96bbe4bd1edcad",
+      "title": "Used files stay present",
+      "description": "Every file a retained version uses is still present (REQ-8)."
+    },
+    "property:safety": {
+      "version": "sha256:b782eff8b55559dc",
+      "title": "No loss and no resend",
+      "description": "Both red-line rules hold together (REQ-7, REQ-8)."
+    },
+    "target:witnessConflict": {
+      "version": "sha256:358476bdcac5bd06",
+      "title": "A commit is answered with conflict",
+      "description": "A commit is answered with conflict"
+    },
+    "target:witnessOldVersionExpired": {
+      "version": "sha256:01b41a537e7bf301",
+      "title": "An expired file is reclaimed",
+      "description": "An expired file is reclaimed"
+    },
+    "target:witnessOrphanReclaimed": {
+      "version": "sha256:b239d2bec170bad0",
+      "title": "An orphaned file is reclaimed",
+      "description": "An orphaned file is reclaimed"
+    },
+    "target:witnessReclaimAfterWriterCrash": {
+      "version": "sha256:62c9f56bd37977f6",
+      "title": "Clean-up after a writer crash",
+      "description": "Clean-up after a writer crash"
+    },
+    "target:witnessReclaimDuringCommit": {
+      "version": "sha256:5a3363231803b3b1",
+      "title": "Clean-up while another commit is on its way",
+      "description": "Clean-up while another commit is on its way"
+    },
+    "target:witnessUnknownButPublished": {
+      "version": "sha256:eb5e600529b5eb4b",
+      "title": "Published, but the writer never learns it",
+      "description": "Published, but the writer never learns it"
+    },
+    "var:aged": {
+      "version": "sha256:f067dbe5c096f395",
+      "title": "Files past the grace period",
+      "description": "Files past the grace period"
+    },
+    "var:allocated": {
+      "version": "sha256:0dbfe04b7794bd4a",
+      "title": "Used file names",
+      "description": "Files ever written."
+    },
+    "var:awaiting": {
+      "version": "sha256:d5a3920655be34c4",
+      "title": "Awaiting reply",
+      "description": "Awaiting reply"
+    },
+    "var:catalog": {
+      "version": "sha256:68d91814720a0e35",
+      "title": "Lake catalog",
+      "description": "Lake catalog"
+    },
+    "var:doomed": {
+      "version": "sha256:1ae620637fbe77ee",
+      "title": "Files chosen for deletion",
+      "description": "Files chosen for deletion"
+    },
+    "var:epoch": {
+      "version": "sha256:e874c475d8b837e0",
+      "title": "Writer run number",
+      "description": "Writer run number"
+    },
+    "var:objects": {
+      "version": "sha256:5b4bfaca224de9d0",
+      "title": "Stored files",
+      "description": "Data files physically present."
+    },
+    "var:replies": {
+      "version": "sha256:f37a1b6c6fcfa63c",
+      "title": "Replies in transit",
+      "description": "Replies in transit"
+    },
+    "var:requests": {
+      "version": "sha256:f740f3371068299f",
+      "title": "Commit requests in transit",
+      "description": "Commit requests in transit"
+    },
+    "var:seen": {
+      "version": "sha256:e2efdde3c91034cc",
+      "title": "Version read by writer",
+      "description": "Version read by writer"
+    },
+    "var:staged": {
+      "version": "sha256:172ba4f1b9916787",
+      "title": "Prepared commits",
+      "description": "Written but not yet sent."
+    }
+  }
+}

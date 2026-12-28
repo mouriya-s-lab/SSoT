@@ -1,0 +1,103 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "elementIm_homeserver_federationInbound",
+  "items": {
+    "field:waiting": {
+      "version": "sha256:03141f503d5ae8ae",
+      "title": "Waiting events"
+    },
+    "gherkin": {
+      "version": "sha256:01aeb7fde6a24dbe",
+      "gherkin": {
+        "feature": "Federation intake",
+        "narrative": "An acknowledged event stays until it is released.",
+        "rules": [
+          {
+            "title": "Events are retained until released",
+            "sourceKeys": [
+              "op:receive",
+              "op:complete"
+            ],
+            "scenarios": [
+              {
+                "title": "Receiving an event",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a remote server sends an event"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the event is accepted into intake"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it is added to the waiting events"
+                  }
+                ]
+              },
+              {
+                "title": "Releasing an event",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "an event is waiting"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the worker releases it"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it leaves the waiting events"
+                  }
+                ]
+              },
+              {
+                "title": "Releasing an unknown event",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "an event is not waiting"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a release is requested"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the call is not permitted"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:c3b3897582d8fa83",
+      "title": "Federation intake",
+      "summary": "Events acknowledged to a remote server are kept here until the intake worker releases them. Event contents are not interpreted."
+    },
+    "op:complete": {
+      "version": "sha256:a31db9767c89b023",
+      "title": "Release an event",
+      "description": "Allowed only for a waiting event, which is then removed."
+    },
+    "op:receive": {
+      "version": "sha256:6f71d33e44aaacc4",
+      "title": "Receive an event",
+      "description": "An acknowledged event is retained."
+    },
+    "state:Intake": {
+      "version": "sha256:084c2277a39f5c1d",
+      "title": "Intake records",
+      "description": "Events waiting to be handled; initially none."
+    }
+  }
+}

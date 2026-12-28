@@ -1,0 +1,159 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "duckdb_database",
+  "items": {
+    "field:records": {
+      "version": "sha256:1059c7eb27c74063",
+      "title": "Commit records and their place",
+      "description": "Each commit is in exactly one place: appended but unsynced, synced into the log, or held by the checkpoint image."
+    },
+    "gherkin": {
+      "version": "sha256:0ff3eb548c76a476",
+      "gherkin": {
+        "feature": "Database file and write-ahead log",
+        "rules": [
+          {
+            "title": "Appending and syncing",
+            "scenarios": [
+              {
+                "title": "An appended record is not yet durable",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a commit that has no record yet"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "its record is appended"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the record is stored but not yet guaranteed to survive a crash"
+                  }
+                ]
+              },
+              {
+                "title": "A sync makes appended records durable",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "several appended, unsynced records"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the log is synced"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "all of them are guaranteed to survive a crash"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Crash recovery",
+            "scenarios": [
+              {
+                "title": "Synced commits survive a crash",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "some commits are synced and others only appended"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the process crashes and restarts"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "every synced commit is recovered"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "each unsynced commit is either recovered or lost (the implementation may do either)"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Checkpoint",
+            "scenarios": [
+              {
+                "title": "A checkpoint takes over synced commits",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "commits that are synced into the log"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a checkpoint covering them is published"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the checkpoint image holds them instead of the log"
+                  }
+                ]
+              },
+              {
+                "title": "Unsynced commits cannot be checkpointed",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a commit that is only appended"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a checkpoint tries to cover it"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the request is not allowed"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:567d0945ffa210ac",
+      "title": "Database file and write-ahead log",
+      "summary": "Module business rules for which commits survive a crash: records still unsynced, records synced into the log, and records held by the checkpoint image."
+    },
+    "op:appendRecord": {
+      "version": "sha256:aed56ccf7862a8ea",
+      "title": "Append a commit record",
+      "description": "REQ-2: only a commit not yet recorded may be appended. It is not yet durable."
+    },
+    "op:crashRecover": {
+      "version": "sha256:a6d6d45b3b4442f3",
+      "title": "Recover after a crash",
+      "description": "REQ-2, REQ-5: every synced record survives whole; each unsynced record may or may not survive. Recovery returns exactly the surviving commits."
+    },
+    "op:publishCheckpoint": {
+      "version": "sha256:a2d7c051a8b94529",
+      "title": "Publish a checkpoint",
+      "description": "REQ-2: only synced log records can be taken into the checkpoint image, and only then do they leave the log."
+    },
+    "op:sync": {
+      "version": "sha256:8dae04ccab9a52c9",
+      "title": "Sync the log",
+      "description": "REQ-2: when the sync returns, every appended record survives a crash."
+    },
+    "state:File": {
+      "version": "sha256:764ee1f35f24a38d",
+      "title": "Stored commit records",
+      "description": "For every appended commit, where its record currently lives. The store starts empty."
+    }
+  }
+}

@@ -1,0 +1,223 @@
+{
+  "schema": 1,
+  "carrier": "quint",
+  "module": "keyVisibility",
+  "items": {
+    "action:queryNotice": {
+      "version": "sha256:e4742ab294cbcf36",
+      "title": "按通知查询",
+      "description": "查询侧未到达通知位置时如实告知，通知保留；否则给出不旧于通知的密钥并清除通知。"
+    },
+    "action:replicate": {
+      "version": "sha256:73a2427dd077029e",
+      "title": "查询侧追赶",
+      "description": "查询侧向前追赶。"
+    },
+    "action:uploadKey": {
+      "version": "sha256:a7b76e65bc1f27db",
+      "title": "上传密钥",
+      "description": "设备上传密钥并发出变更通知；最多考察三次上传。"
+    },
+    "gherkin": {
+      "version": "sha256:aa25d989390d7584",
+      "gherkin": {
+        "feature": "设备密钥变更通知与查询",
+        "narrative": "客户端绝不接受缺失或更旧的密钥。",
+        "rules": [
+          {
+            "title": "答复足够新",
+            "sourceKeys": [
+              "property:answeredFreshEnough",
+              "property:safety"
+            ],
+            "scenarios": [
+              {
+                "title": "任意已答复的通知",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "上传、追赶与查询以任意顺序发生"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "某条通知得到答复"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "给出的密钥上传于该变更之时或之后"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "title": "通知不被遗忘",
+            "sourceKeys": [
+              "property:noNoticeLost"
+            ],
+            "scenarios": [
+              {
+                "title": "每次变更都被跟踪",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "设备上传过密钥"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "查询与追赶以任意顺序发生"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "对应通知仍待处理或已得到答复"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "title": "关键业务场景",
+            "sourceKeys": [
+              "target:witnessBehindThenFresh",
+              "target:witnessBehindWithOlderKey",
+              "target:witnessOlderNoticeNewerKey"
+            ],
+            "scenarios": [
+              {
+                "title": "追上后重试",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "查询曾被告知尚未追上"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "查询侧追上后客户端再次查询"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "客户端得到密钥并清除通知"
+                  }
+                ],
+                "traceTarget": "witnessBehindThenFresh"
+              },
+              {
+                "title": "只能看到旧密钥",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "查询侧只能看到该设备的旧密钥"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "客户端查询更新的变更"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "被告知尚未追上"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "通知继续保留"
+                  }
+                ],
+                "traceTarget": "witnessBehindWithOlderKey"
+              },
+              {
+                "title": "较新密钥答复较早通知",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "首次上传后又上传了不同的密钥"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "客户端查询第一条通知"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "可能得到较新的密钥"
+                  }
+                ],
+                "traceTarget": "witnessOlderNoticeNewerKey"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:16bad4d18928ec60",
+      "title": "设备密钥变更通知与查询",
+      "summary": "客户端得知某设备密钥变更后发起查询，而查询侧可能落后。",
+      "concern": [
+        "客户端不能凭缺失或更旧的密钥就认为设备信息已是最新。"
+      ]
+    },
+    "participant:client": {
+      "version": "sha256:c96afffa5455a156",
+      "title": "收到通知的客户端"
+    },
+    "participant:replication": {
+      "version": "sha256:4a77e8eb99aaf58c",
+      "title": "追赶进程"
+    },
+    "participant:uploader": {
+      "version": "sha256:9734d5080e56cc5c",
+      "title": "上传设备"
+    },
+    "property:answeredFreshEnough": {
+      "version": "sha256:dc9a1bf38f4fdd73",
+      "title": "答复足够新",
+      "description": "每条已答复通知给出的密钥都上传于该变更之时或之后。"
+    },
+    "property:noNoticeLost": {
+      "version": "sha256:1140b815ccb8ba23",
+      "title": "通知不被遗忘",
+      "description": "每次上传要么仍有待处理通知，要么已得到答复。"
+    },
+    "property:safety": {
+      "version": "sha256:e41783b2007d878a",
+      "title": "变更不丢失、不以旧密钥作答",
+      "description": "下面两条规则同时成立。"
+    },
+    "target:witnessBehindThenFresh": {
+      "version": "sha256:b5f1d7d32f9d3471",
+      "title": "重试成功",
+      "description": "先被告知尚未追上的通知，之后得到密钥。"
+    },
+    "target:witnessBehindWithOlderKey": {
+      "version": "sha256:25353fa892020c0f",
+      "title": "不交出旧密钥",
+      "description": "查询侧落后于通知，但仍能看到同一设备的旧密钥。"
+    },
+    "target:witnessOlderNoticeNewerKey": {
+      "version": "sha256:5f614fcbfe5a0efd",
+      "title": "较新密钥答复较早通知",
+      "description": "第一条通知由之后上传的不同密钥答复。"
+    },
+    "var:behind": {
+      "version": "sha256:7e7277fee371dc37",
+      "title": "曾被答复尚未追上的通知"
+    },
+    "var:directory": {
+      "version": "sha256:67e7e297f4063e11",
+      "title": "设备密钥目录"
+    },
+    "var:notices": {
+      "version": "sha256:531c2c597b5ae69f",
+      "title": "待处理的变更通知",
+      "description": "设备与上传位置。"
+    },
+    "var:resolved": {
+      "version": "sha256:f40d1624ab23f54c",
+      "title": "已答复的通知",
+      "description": "每条通知及答复给出的密钥。"
+    }
+  }
+}

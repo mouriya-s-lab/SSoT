@@ -1,0 +1,60 @@
+-- @title: Checkpoint and Space
+-- The durable database image and the rule for writing over storage blocks.
+module duckdb_engine_checkpoint
+imports
+  from commit_log
+    types CommitId
+exports
+  types
+    BlockId; ReaderId; struct Image
+  operations
+    write : BlockId ==> <Written> | <Refused>;
+    pin : ReaderId ==> ();
+    release : ReaderId ==> ();
+    publish : seq of commit_log`CommitId * set of BlockId ==> ();
+    restart : () ==> ()
+definitions
+types
+  BlockId = token;
+  ReaderId = token;
+  Image :: folded : seq of commit_log`CommitId
+           blocks : set of BlockId;
+state Space of
+  root : Image
+  staged : set of BlockId
+  pins : map ReaderId to set of BlockId
+inv mk_Space(rt, sg, ps) == sg inter rt.blocks = {} and sg inter dunion rng ps = {}
+init s == s = mk_Space(mk_Image([], {}), {}, {|->})
+end
+operations
+  -- A block reachable from the durable image or from an active reader is never written over.
+  write(b : BlockId) r : <Written> | <Refused>
+  ext rd root, pins
+      wr staged
+  post (r = <Written> => b not in set root.blocks union dunion rng pins and staged = staged~ union {b}) and
+       (r = <Refused> => staged = staged~) and
+       (b not in set root.blocks union dunion rng pins union staged~ => r = <Written>);
+
+  pin(who : ReaderId)
+  ext rd root
+      wr pins
+  pre who not in set dom pins
+  post pins = pins~ munion {who |-> root.blocks};
+
+  release(who : ReaderId)
+  ext wr pins
+  pre who in set dom pins
+  post pins = {who} <-: pins~;
+
+  -- The switch to the new image is a single step that only extends the folded commits.
+  publish(folded : seq of commit_log`CommitId, keep : set of BlockId)
+  ext wr root, staged
+  pre keep subset root.blocks and len root.folded <= len folded and
+      (forall i in set inds root.folded & folded(i) = root.folded(i))
+  post root = mk_Image(folded, keep union staged~) and staged = {};
+
+  -- After a restart unpublished blocks are free and no reader is left.
+  restart()
+  ext wr staged, pins
+  post staged = {} and pins = {|->};
+end duckdb_engine_checkpoint

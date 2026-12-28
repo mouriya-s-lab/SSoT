@@ -1,0 +1,216 @@
+{
+  "schema": 1,
+  "carrier": "quint",
+  "module": "federationAdmission",
+  "items": {
+    "action:crash": {
+      "version": "sha256:828bc4f5fd2ee972",
+      "title": "进程崩溃重启",
+      "description": "手中事件全部遗忘，已保存的记录保留；最多考察两次崩溃。"
+    },
+    "action:deliver": {
+      "version": "sha256:38035d050124b2f4",
+      "title": "送达事件",
+      "description": "远端服务器发来尚未确认过的事件；存入收件区并确认收到。"
+    },
+    "action:finish": {
+      "version": "sha256:b13bb99f8cae3d2b",
+      "title": "移出收件区",
+      "description": "裁定记录之后才移出收件区。"
+    },
+    "action:finishJoin": {
+      "version": "sha256:f563f752525637d6",
+      "title": "完成本地加入",
+      "description": "记录加入房间，仅一次。"
+    },
+    "action:judge": {
+      "version": "sha256:5174c97643464201",
+      "title": "裁定事件",
+      "description": "对手中未裁定的事件作出裁定。依赖的事件未知时放下它，它继续等待；依赖被拒事件时必定拒绝。"
+    },
+    "action:take": {
+      "version": "sha256:8eb36484167ef13a",
+      "title": "取出事件",
+      "description": "加入完成后，处理进程取走一个等待中的事件。"
+    },
+    "gherkin": {
+      "version": "sha256:879e8c0ae9eeb794",
+      "gherkin": {
+        "feature": "联邦事件收件与裁定",
+        "narrative": "已向远端确认收到的事件绝不丢失。",
+        "rules": [
+          {
+            "title": "已确认的事件不丢失",
+            "sourceKeys": [
+              "property:safety"
+            ],
+            "scenarios": [
+              {
+                "title": "任何时刻",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "远端服务器已收到某事件的确认"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "加入、处理与崩溃以任意顺序发生"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "该事件仍在等待或已有裁定记录"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "title": "关键业务场景",
+            "sourceKeys": [
+              "target:witnessHeldBeforeJoin",
+              "target:witnessHandledAfterJoin",
+              "target:witnessCrashAfterVerdict"
+            ],
+            "scenarios": [
+              {
+                "title": "事件先于加入完成到达",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "本地加入仍在进行"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "远端服务器送达事件"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "事件被确认并在收件区等待"
+                  }
+                ],
+                "traceTarget": "witnessHeldBeforeJoin"
+              },
+              {
+                "title": "加入后处理事件",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "已确认的事件正在等待"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "加入完成，处理进程取出、裁定并移出事件"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "裁定已记录且收件区不再保留该事件"
+                  }
+                ],
+                "traceTarget": "witnessHandledAfterJoin"
+              },
+              {
+                "title": "裁定与移出之间崩溃",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "处理进程已记录裁定"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "它在移出事件前崩溃"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "重启后事件仍在等待"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "裁定记录仍在"
+                  }
+                ],
+                "traceTarget": "witnessCrashAfterVerdict"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:bfcf3d3c87b77129",
+      "title": "联邦事件收件与裁定",
+      "summary": "跟踪远端事件从收件到裁定的全过程，期间本地加入房间可能尚未完成，处理进程也可能崩溃。",
+      "concern": [
+        "已向远端服务器确认收到的事件不能丢失，无论本地加入是否仍在进行，或处理进程在记录裁定前崩溃。"
+      ]
+    },
+    "participant:crashEnv": {
+      "version": "sha256:9ef8a328bbe89323",
+      "title": "进程崩溃"
+    },
+    "participant:joinProcess": {
+      "version": "sha256:c9320e2800b00d23",
+      "title": "本地加入房间"
+    },
+    "participant:remoteServer": {
+      "version": "sha256:9411a3d0e07d7128",
+      "title": "远端服务器"
+    },
+    "participant:worker": {
+      "version": "sha256:2d0f842bdaf60565",
+      "title": "处理进程"
+    },
+    "property:safety": {
+      "version": "sha256:a62e10dd0b2c5034",
+      "title": "已确认的事件不丢失",
+      "description": "每个已确认收到的事件要么仍在等待，要么已有裁定记录。"
+    },
+    "target:witnessCrashAfterVerdict": {
+      "version": "sha256:22edacd7421fd1ae",
+      "title": "裁定后崩溃",
+      "description": "处理进程记录裁定后、移出事件前崩溃。"
+    },
+    "target:witnessHandledAfterJoin": {
+      "version": "sha256:ead30eb321a2ee36",
+      "title": "加入后处理完事件",
+      "description": "第一个事件已确认、裁定并移出收件区。"
+    },
+    "target:witnessHeldBeforeJoin": {
+      "version": "sha256:6ecc30f66ff7f890",
+      "title": "事件等待加入完成",
+      "description": "本地加入完成前，第一个事件在收件区等待。"
+    },
+    "var:acked": {
+      "version": "sha256:69ab6745554f0d37",
+      "title": "已确认收到的事件"
+    },
+    "var:epoch": {
+      "version": "sha256:e874c475d8b837e0",
+      "title": "处理进程第几次运行"
+    },
+    "var:holding": {
+      "version": "sha256:c18516034b6333c5",
+      "title": "处理进程手中的事件"
+    },
+    "var:intake": {
+      "version": "sha256:feaa58a8065296e7",
+      "title": "收件区"
+    },
+    "var:joinedRooms": {
+      "version": "sha256:c65f5d9a7cbb94ec",
+      "title": "已加入的房间",
+      "description": "本地加入已记录完成的房间。"
+    },
+    "var:judgedIn": {
+      "version": "sha256:a8b651f4efe1220e",
+      "title": "各裁定记录于第几次运行"
+    },
+    "var:room": {
+      "version": "sha256:fbc9694d71b4025f",
+      "title": "房间记录"
+    }
+  }
+}

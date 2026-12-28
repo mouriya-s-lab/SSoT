@@ -1,0 +1,361 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "duckdb_engine_durability",
+  "items": {
+    "field:format": {
+      "version": "sha256:51afcab415255913",
+      "title": "文件存储格式",
+      "summary": "数据库文件使用的格式版本。"
+    },
+    "field:image": {
+      "version": "sha256:c322ea3f9dd62134",
+      "title": "数据库文件中的提交",
+      "summary": "已经写入数据库文件的提交。"
+    },
+    "field:log": {
+      "version": "sha256:ffc6695d4ba86aa6",
+      "title": "提交日志",
+      "summary": "按顺序追加的记录。"
+    },
+    "field:staged": {
+      "version": "sha256:d13958af1f61223c",
+      "title": "进行中的检查点",
+      "summary": "尚未发布的检查点将包含的提交；没有检查点时为空。"
+    },
+    "fn:known": {
+      "version": "sha256:b579940e27741f7e",
+      "title": "已出现过的提交",
+      "summary": "数据库文件或日志中出现过的提交。"
+    },
+    "fn:logged": {
+      "version": "sha256:848ad83f159190ba",
+      "title": "已完整记录的提交",
+      "summary": "拥有完整日志记录的提交。"
+    },
+    "gherkin": {
+      "version": "sha256:86111ead69a2ba3a",
+      "gherkin": {
+        "feature": "提交日志、检查点与恢复",
+        "narrative": "重启后必须保留的提交，以及跨版本的文件兼容性。",
+        "rules": [
+          {
+            "id": "rule:inv:state",
+            "title": "数据一致性规则",
+            "description": "只有最后一条日志记录可能未写完。",
+            "sourceKeys": [
+              "inv:state"
+            ],
+            "scenarios": [
+              {
+                "id": "inv:state:1",
+                "title": "未写完的记录只在末尾",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "任意合法的存储数据"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "执行任意操作"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "未写完的记录（如有）位于日志末尾"
+                  }
+                ],
+                "sourceKeys": [
+                  "inv:state"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:op:logCommit",
+            "title": "记录提交",
+            "description": "REQ-3",
+            "sourceKeys": [
+              "op:logCommit"
+            ],
+            "scenarios": [
+              {
+                "id": "op:logCommit:1",
+                "title": "记录一个新提交",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "提交尚未出现过，且日志末尾完整"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "记录该提交"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "日志追加一条完整记录，重启后仍保留"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:logCommit"
+                ]
+              },
+              {
+                "id": "op:logCommit:2",
+                "title": "拒绝重复记录",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "提交已经存在"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "再次记录它"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "请求被拒绝"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:logCommit"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:op:publishCheckpoint",
+            "title": "发布检查点",
+            "description": "检查点可以用写入方较新的格式重写文件，此后较旧版本可能无法打开（候选设计方案：允许升级格式）。REQ-3、REQ-4",
+            "sourceKeys": [
+              "op:publishCheckpoint"
+            ],
+            "scenarios": [
+              {
+                "id": "op:publishCheckpoint:1",
+                "title": "一次性完成发布",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "检查点进行中，期间又记录了新提交"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "发布该检查点"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "文件包含检查点的提交，日志只移除这些提交的记录"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:publishCheckpoint"
+                ]
+              },
+              {
+                "id": "op:publishCheckpoint:2",
+                "title": "发布后的存储格式",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "写入方版本不低于文件格式"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "发布检查点"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "文件保持原格式或改用写入方格式（由实现任选其一）"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:publishCheckpoint"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:op:recover",
+            "title": "重启恢复",
+            "description": "REQ-3",
+            "sourceKeys": [
+              "op:recover"
+            ],
+            "scenarios": [
+              {
+                "id": "op:recover:1",
+                "title": "丢弃未写完的末尾记录",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "没有受损记录，但末尾记录未写完"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "打开数据库"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "打开成功，仅丢弃未写完的记录"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:recover"
+                ]
+              },
+              {
+                "id": "op:recover:2",
+                "title": "受损内容阻止打开",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "日志中存在受损记录"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "打开数据库"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "报告数据损坏，日志保持原样"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:recover"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:op:canOpen",
+            "title": "版本兼容",
+            "description": "REQ-4",
+            "sourceKeys": [
+              "op:canOpen"
+            ],
+            "scenarios": [
+              {
+                "id": "op:canOpen:1",
+                "title": "新版本打开旧文件",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "读取方版本不低于文件格式"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "询问能否打开"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "回答为能"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:canOpen"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "inv:state": {
+      "version": "sha256:46bcf03533ef0978",
+      "title": "只有末尾记录可能未写完",
+      "summary": "未写完的记录只能出现在日志末尾。"
+    },
+    "module": {
+      "version": "sha256:c2b3fc34d3a134a4",
+      "title": "提交日志、检查点与恢复",
+      "summary": "规定哪些提交在重启后仍然保留，以及哪些版本能打开文件。REQ-3、REQ-4"
+    },
+    "op:beginCheckpoint": {
+      "version": "sha256:3e953af350bb5a4c",
+      "title": "开始检查点",
+      "summary": "汇总要写入新文件的提交。"
+    },
+    "op:canOpen": {
+      "version": "sha256:6c7fd0f6af7912f5",
+      "title": "检查版本能否打开文件",
+      "summary": "版本不低于文件格式的读取方一定能打开。REQ-4"
+    },
+    "op:damageEntry": {
+      "version": "sha256:5f417c73efc9425d",
+      "title": "存储损坏一条记录",
+      "summary": "一条完整记录变为受损。"
+    },
+    "op:logCommit": {
+      "version": "sha256:b9979061f399bdae",
+      "title": "记录提交",
+      "summary": "操作返回时该提交即已持久保存。REQ-3"
+    },
+    "op:publishCheckpoint": {
+      "version": "sha256:be6cfc5466dbd090",
+      "title": "发布检查点",
+      "summary": "检查点可以用写入方较新的格式重写文件，此后较旧版本可能无法打开（候选设计方案：允许升级格式）。期间新记录的提交仍然保留。REQ-3、REQ-4"
+    },
+    "op:recover": {
+      "version": "sha256:64830950c5f8a676",
+      "title": "重启恢复",
+      "summary": "只丢弃末尾未写完的记录；发现受损记录则拒绝打开。REQ-3"
+    },
+    "op:tearAppend": {
+      "version": "sha256:44f25365dd096000",
+      "title": "追加日志时崩溃",
+      "summary": "日志末尾留下一条未写完的记录。"
+    },
+    "state:Storage": {
+      "version": "sha256:ed80fe1cb430fbdd",
+      "title": "持久化存储",
+      "summary": "数据库文件、提交日志以及进行中的检查点。"
+    },
+    "type:Complete": {
+      "version": "sha256:ed7bc765c089ba74",
+      "title": "完整日志记录",
+      "summary": "某次提交的完整记录。"
+    },
+    "type:Damaged": {
+      "version": "sha256:a1fcfbf3b90fcece",
+      "title": "受损的日志记录",
+      "summary": "写完后因存储损坏而受损的记录。"
+    },
+    "type:Entry": {
+      "version": "sha256:06d98bd51f3e7ae3",
+      "title": "日志记录",
+      "summary": "完整、未写完、受损三者之一。"
+    },
+    "type:Format": {
+      "version": "sha256:e1c6d52eacaa4344",
+      "title": "存储格式版本",
+      "summary": "正整数，数值越大越新。"
+    },
+    "type:OpenResult": {
+      "version": "sha256:468cb3d24ce9e9c0",
+      "title": "打开结果",
+      "summary": "重启后打开数据库的结果。",
+      "quotes": {
+        "Opened": "打开成功",
+        "Corrupt": "数据已损坏"
+      }
+    },
+    "type:Torn": {
+      "version": "sha256:ebb7c6dd2eee3ac6",
+      "title": "未写完的日志记录",
+      "summary": "追加过程中因崩溃而中断的记录。"
+    },
+    "type:TxId": {
+      "version": "sha256:8c6241634126cd8b",
+      "title": "事务标识",
+      "summary": "用来区分事务。"
+    }
+  }
+}

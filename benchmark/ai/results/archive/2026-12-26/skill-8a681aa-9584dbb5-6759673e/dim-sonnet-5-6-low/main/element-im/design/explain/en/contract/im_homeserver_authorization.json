@@ -1,0 +1,157 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "im_homeserver_authorization",
+  "items": {
+    "field:verdicts": {
+      "version": "sha256:2c0fc3ab1aef2391",
+      "title": "Recorded judgements",
+      "description": "Accepted or rejected, per event."
+    },
+    "gherkin": {
+      "version": "sha256:46f4c5133ee1cef9",
+      "gherkin": {
+        "feature": "Room event authorization",
+        "narrative": "How an incoming event is judged in the light of the events it cites as its authority.",
+        "rules": [
+          {
+            "title": "Rejection carries over",
+            "sourceKeys": [
+              "op:judge"
+            ],
+            "scenarios": [
+              {
+                "title": "Citing a rejected event",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "one of the cited events was rejected"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the new event is judged"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the new event is rejected and recorded as rejected (REQ-2)"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:judge"
+                ]
+              },
+              {
+                "title": "A cited event is still unjudged",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "no cited event is rejected but one has not been judged"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the new event is judged"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the result is waiting and nothing is recorded"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:judge"
+                ]
+              },
+              {
+                "title": "All cited events are accepted",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "every cited event has been judged and none was rejected"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the new event is judged"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the room rules accept or reject it, and the result is recorded"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:judge"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Only final judgements are kept",
+            "sourceKeys": [
+              "inv:state"
+            ],
+            "scenarios": [
+              {
+                "title": "Waiting is not recorded",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "any judgement record"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it is read"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "every entry says accepted or rejected"
+                  }
+                ],
+                "sourceKeys": [
+                  "inv:state"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "inv:state": {
+      "version": "sha256:52651a2aba8d0ba7",
+      "title": "Only final judgements are kept",
+      "description": "A waiting outcome is never recorded."
+    },
+    "module": {
+      "version": "sha256:5188bc3b66ba1c1a",
+      "title": "Room event authorization",
+      "summary": "How an incoming event is judged in the light of the events it cites as its authority.",
+      "description": "How an incoming event is judged in the light of the events it cites as its authority."
+    },
+    "op:judge": {
+      "version": "sha256:624b496d199e4967",
+      "title": "Judge an event",
+      "description": "REQ-2: an event citing a rejected event is rejected, also within one batch. If a cited event has not been judged yet, the event waits. Otherwise the room rules decide. An event is judged once and may not cite itself."
+    },
+    "state:Judgements": {
+      "version": "sha256:4600ed8f3afb153d",
+      "title": "Judgement record",
+      "description": "The final judgement kept for each judged event."
+    },
+    "type:EventId": {
+      "version": "sha256:490651ea290cf53b",
+      "title": "Event identifier",
+      "description": "Event identifier (the exact format is left open)."
+    },
+    "type:Verdict": {
+      "version": "sha256:ee84de6e4e7ceb81",
+      "title": "Judgement result",
+      "description": "The outcome of judging an event.",
+      "quotes": {
+        "Accepted": "Accepted",
+        "Rejected": "Rejected",
+        "Deferred": "Waiting for cited events"
+      }
+    }
+  }
+}

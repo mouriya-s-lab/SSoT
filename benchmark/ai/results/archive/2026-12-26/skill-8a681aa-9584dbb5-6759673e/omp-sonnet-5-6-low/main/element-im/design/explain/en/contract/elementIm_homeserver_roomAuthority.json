@@ -1,0 +1,197 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "elementIm_homeserver_roomAuthority",
+  "items": {
+    "field:events": {
+      "version": "sha256:6486d453479730dc",
+      "title": "Judged events"
+    },
+    "field:frontier": {
+      "version": "sha256:89116cbb7e336559",
+      "title": "Latest accepted events"
+    },
+    "gherkin": {
+      "version": "sha256:a6f451f9b67e8ebc",
+      "gherkin": {
+        "feature": "Room event authority",
+        "narrative": "Which events count toward the current room state (REQ-2, REQ-3, REQ-4).",
+        "rules": [
+          {
+            "title": "Events with unknown dependencies wait",
+            "sourceKeys": [
+              "op:admit"
+            ],
+            "scenarios": [
+              {
+                "title": "Missing dependency",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "an event that follows or relies on an unknown event"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it is judged"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the answer is that events are missing"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "nothing is recorded"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Rejection and soft failure (REQ-2, REQ-3)",
+            "sourceKeys": [
+              "op:admit",
+              "inv:state"
+            ],
+            "scenarios": [
+              {
+                "title": "Relying on a rejected event",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "an event authorized by a rejected event"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it is judged"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it is rejected"
+                  }
+                ]
+              },
+              {
+                "title": "Soft failed event",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "an event that fails against the current room state"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it is soft failed"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it is recorded"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "it does not join the latest accepted events"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Current state follows accepted events (REQ-4)",
+            "sourceKeys": [
+              "op:admit",
+              "op:stateBasis"
+            ],
+            "scenarios": [
+              {
+                "title": "Accepted event",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "all its dependencies are known"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the event is accepted"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it replaces the events it follows among the latest accepted ones"
+                  }
+                ]
+              },
+              {
+                "title": "Resolving current state",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the room has accepted events"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the current state is needed"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it is resolved from the states at the latest accepted events"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "inv:state": {
+      "version": "sha256:fd48356f70f72200",
+      "title": "Rejected events never support others",
+      "description": "REQ-2, REQ-3, REQ-4. The latest accepted events are all recorded and accepted. Every recorded event that is not rejected relies only on authorizing events that are recorded and not rejected."
+    },
+    "module": {
+      "version": "sha256:94eabc1a9a372781",
+      "title": "Room event authority",
+      "summary": "Judges room events and keeps the latest accepted events from which the current room state is worked out. The content of authorization rules and the method of merging room states are not specified."
+    },
+    "op:admit": {
+      "version": "sha256:e2e8f84e5d61d48f",
+      "title": "Judge an event",
+      "description": "REQ-2, REQ-3, REQ-4. Allowed only for an event not yet judged. If an event it follows or relies on is unknown, it waits and nothing changes. Otherwise a verdict is recorded; relying on a rejected event forces rejection. An accepted event replaces the events it follows among the latest accepted ones; soft failed or rejected events do not."
+    },
+    "op:stateBasis": {
+      "version": "sha256:64f9ee2edf84bcdf",
+      "title": "Events that define current state",
+      "description": "REQ-4. Returns the latest accepted events, from whose states the current room state is resolved."
+    },
+    "state:Room": {
+      "version": "sha256:b2ad1ee522cf597e",
+      "title": "Room records",
+      "description": "Judged events and the latest accepted events; initially empty."
+    },
+    "type:EventId": {
+      "version": "sha256:490651ea290cf53b",
+      "title": "Event"
+    },
+    "type:Judged": {
+      "version": "sha256:400250560c380ac8",
+      "title": "Recorded verdict",
+      "description": "A verdict and the authorizing events. Waiting for missing events is never recorded."
+    },
+    "type:Pdu": {
+      "version": "sha256:e54ea0a5ce11b464",
+      "title": "Incoming event",
+      "description": "The event, the events it follows, and the events that authorize it."
+    },
+    "type:Verdict": {
+      "version": "sha256:e24e419d8101575d",
+      "title": "Verdict",
+      "quotes": {
+        "Accepted": "Accepted",
+        "SoftFailed": "Soft failed",
+        "Rejected": "Rejected",
+        "MissingDeps": "Waiting for missing events"
+      }
+    }
+  }
+}

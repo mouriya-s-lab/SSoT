@@ -1,0 +1,234 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "duckdb_lakeCatalog",
+  "items": {
+    "field:live": {
+      "version": "sha256:484fa0d512d95953",
+      "title": "Current files",
+      "description": "Files used by the current version."
+    },
+    "field:retained": {
+      "version": "sha256:e9e8a5e6b2e996ba",
+      "title": "Retained files",
+      "description": "Files used by the current or any retained older version."
+    },
+    "gherkin": {
+      "version": "sha256:a373b4ab19f4b967",
+      "gherkin": {
+        "feature": "Lake metadata catalog (design option GRACE: wait out a grace period)",
+        "narrative": "Which data files versions use, and how unused ones are identified.",
+        "rules": [
+          {
+            "title": "Publishing a change",
+            "description": "All or nothing (REQ-5).",
+            "sourceKeys": [
+              "op:publish"
+            ],
+            "scenarios": [
+              {
+                "title": "A change takes effect as a whole",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "file f1 is current and f2 is new"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a writer publishes f2 replacing f1"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the answer may be published, making f2 current and keeping f1 as an older file"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the answer may instead be conflict, leaving the catalog unchanged"
+                  }
+                ]
+              },
+              {
+                "title": "A superseded file cannot be superseded again",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "file f1 is no longer current"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a change tries to replace f1"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the answer is conflict and the catalog is unchanged"
+                  }
+                ]
+              },
+              {
+                "title": "Overlapping new and replaced files are refused",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a change lists f1 as both new and replaced"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it is published"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the call is refused"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Expiring old versions",
+            "description": "Current files are never forgotten.",
+            "sourceKeys": [
+              "op:expire"
+            ],
+            "scenarios": [
+              {
+                "title": "An older file is forgotten",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "f1 is superseded"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "f1 expires"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the catalog no longer retains f1"
+                  }
+                ]
+              },
+              {
+                "title": "A current file cannot expire",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "f1 is current"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "f1 is expired"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the call is refused"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Clean-up",
+            "description": "Retained files are spared.",
+            "sourceKeys": [
+              "op:referenced",
+              "op:current"
+            ],
+            "scenarios": [
+              {
+                "title": "Clean-up learns which files are in use",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "f1 is retained and f3 is not"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "clean-up lists retained files"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "f1 is listed and f3 is not"
+                  }
+                ]
+              },
+              {
+                "title": "A retained file cannot be published again",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "f1 is retained"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "f1 is published as a new file"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the call is refused"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "inv:state": {
+      "version": "sha256:a42cc9a5645820d8",
+      "title": "Current files are retained",
+      "description": "Every current file is also a retained file."
+    },
+    "module": {
+      "version": "sha256:b8760c48e52104c4",
+      "title": "Lake metadata catalog (design option GRACE: wait out a grace period)",
+      "summary": "Which data files are in use; clean-up approach: wait out a grace period.",
+      "description": "The authoritative record of which data files the current and retained versions use. A file identifier covers the file together with its row deletions. Schema, statistics and version labels are not covered."
+    },
+    "op:current": {
+      "version": "sha256:d399edced510f259",
+      "title": "Read the current version",
+      "description": "Returns the files of the current version, on which a writer builds its change."
+    },
+    "op:expire": {
+      "version": "sha256:21d59ae8d7e2658c",
+      "title": "Expire old versions",
+      "description": "Forgets only files the current version no longer uses."
+    },
+    "op:publish": {
+      "version": "sha256:112d0e122965e02c",
+      "title": "Publish a change",
+      "description": "New files must not be retained already nor overlap the replaced files. The change takes effect whole or not at all (REQ-5), and only current files can be replaced."
+    },
+    "op:referenced": {
+      "version": "sha256:290b56203540f06f",
+      "title": "List retained files",
+      "description": "Returns every file still used by a retained version; clean-up must spare these."
+    },
+    "state:Catalog": {
+      "version": "sha256:83cff97f72f396e1",
+      "title": "Catalog",
+      "description": "The catalog's record of data files."
+    },
+    "type:FileId": {
+      "version": "sha256:ed53720fbb3b60da",
+      "title": "Data file identifier",
+      "description": "A data file together with its row deletions; format left open."
+    },
+    "type:Publication": {
+      "version": "sha256:6b00ef7418b5f4d1",
+      "title": "Publish answer",
+      "description": "Whether a change took effect.",
+      "quotes": {
+        "Published": "Published",
+        "Conflict": "Conflict"
+      }
+    }
+  }
+}

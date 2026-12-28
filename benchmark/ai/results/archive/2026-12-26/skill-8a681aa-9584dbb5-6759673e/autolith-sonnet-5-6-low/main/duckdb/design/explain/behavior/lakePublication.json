@@ -1,0 +1,182 @@
+{
+  "schema": 1,
+  "carrier": "quint",
+  "module": "lakePublication",
+  "items": {
+    "action:cleanup": {
+      "version": "sha256:9226ab0791a71e6d",
+      "title": "Delete an unused file",
+      "summary": "Only files that are unprotected and unused are deleted."
+    },
+    "action:giveSnapshot": {
+      "version": "sha256:ea0d65ac14da120f",
+      "title": "Provide a starting point",
+      "summary": "The catalog tells the writer which snapshot it starts from."
+    },
+    "action:giveUp": {
+      "version": "sha256:997c737c3a8b0216",
+      "title": "Give up after refusal",
+      "summary": "The writer releases its file (REQ-6)."
+    },
+    "action:loseConnection": {
+      "version": "sha256:66f74694c7fe211c",
+      "title": "Connection lost",
+      "summary": "The writer keeps the file and does not resend (REQ-6)."
+    },
+    "action:onReply": {
+      "version": "sha256:2afba70a14085129",
+      "title": "Receive the answer",
+      "summary": "A refusal is noted so the writer knows the commit was not published (REQ-6)."
+    },
+    "action:recordFile": {
+      "version": "sha256:9066cdf5edd3af9f",
+      "title": "Record the published file",
+      "summary": "The snapshot takes over the writer's file."
+    },
+    "action:retryCommit": {
+      "version": "sha256:5a306de92278aa7c",
+      "title": "Try a refused commit again",
+      "summary": "Only a commit known not to be published may be retried, with its file (REQ-5)."
+    },
+    "action:send": {
+      "version": "sha256:b96af5022a047750",
+      "title": "Send the commit request",
+      "summary": "Each request is sent once (REQ-5)."
+    },
+    "action:serve": {
+      "version": "sha256:ff1ca89c872cddcc",
+      "title": "Handle the request",
+      "summary": "The catalog publishes or refuses, even if the request arrives late."
+    },
+    "action:startWrite": {
+      "version": "sha256:03fd7bfe74b81bcc",
+      "title": "Start a write",
+      "summary": "The writer uploads its file if the change has one."
+    },
+    "module": {
+      "version": "sha256:6fac679fd162f177",
+      "title": "Lake commit outcome and file safety",
+      "summary": "A commit with an unknown outcome must not be published twice, and cleanup must not delete a file that a published or pending commit needs (REQ-5, REQ-6)."
+    },
+    "participant:catalog": {
+      "version": "sha256:95f592cac133ad06",
+      "title": "Catalog",
+      "summary": "Gives starting points and publishes snapshots."
+    },
+    "participant:maintenance": {
+      "version": "sha256:9c4bd7dd0d453d9a",
+      "title": "Cleanup job",
+      "summary": "Deletes unused files."
+    },
+    "participant:network": {
+      "version": "sha256:b30ae24923f51161",
+      "title": "Network",
+      "summary": "May lose the connection."
+    },
+    "participant:writer": {
+      "version": "sha256:51c7b51bd4d7254e",
+      "title": "Writer",
+      "summary": "The client that prepares and submits a commit."
+    },
+    "property:publishedFilesExist": {
+      "version": "sha256:f110f2fb4fc7fbe4",
+      "title": "Published files exist",
+      "summary": "Every published file still exists."
+    },
+    "property:publishedOnce": {
+      "version": "sha256:4496cadbb4bf697d",
+      "title": "Published at most once",
+      "summary": "No commit is published more than once (REQ-5)."
+    },
+    "property:safety": {
+      "version": "sha256:9fca987b20b931b0",
+      "title": "Publishing and files are safe",
+      "summary": "No double publication, and files still needed are kept."
+    },
+    "property:unknownFilesKept": {
+      "version": "sha256:80c6a46befc03bb6",
+      "title": "Files kept when outcome is unknown",
+      "summary": "A file of a commit with an unknown outcome is kept (REQ-6)."
+    },
+    "target:witnessPendingAfterLostConnection": {
+      "version": "sha256:2aaa2623e0b2ca17",
+      "title": "Request still pending after connection loss",
+      "summary": "The connection is lost while the request has not yet been handled."
+    },
+    "target:witnessPublishedButUnknown": {
+      "version": "sha256:4ea158e6b0bd47ee",
+      "title": "Published although the writer cannot tell",
+      "summary": "The answer is lost but the commit was published and its file is kept."
+    },
+    "target:witnessRejectedFileRemoved": {
+      "version": "sha256:9bf1eb0f95b858c1",
+      "title": "Released file is deleted",
+      "summary": "After the writer gives up, cleanup removes the file."
+    },
+    "target:witnessRetriedCommitPublished": {
+      "version": "sha256:6d820835f380826f",
+      "title": "Retry succeeds",
+      "summary": "A refused commit is retried and published."
+    },
+    "var:abandoned": {
+      "version": "sha256:923c7655a4a43e39",
+      "title": "Released files",
+      "summary": "Commits the writer gave up after refusal."
+    },
+    "var:catalog": {
+      "version": "sha256:452043e04dfb9b40",
+      "title": "Snapshot catalog",
+      "summary": "The published history."
+    },
+    "var:files": {
+      "version": "sha256:6d3debb618e44a9c",
+      "title": "Data files",
+      "summary": "The files and their protection."
+    },
+    "var:rejected": {
+      "version": "sha256:4559bdf781f25341",
+      "title": "Refused commits",
+      "summary": "Commits the writer knows were refused."
+    },
+    "var:replies": {
+      "version": "sha256:5764a10fb04f8714",
+      "title": "Answers in transit",
+      "summary": "Catalog answers not yet received."
+    },
+    "var:requests": {
+      "version": "sha256:2d7e9940f36133ac",
+      "title": "Requests in transit",
+      "summary": "Sent requests the catalog has not handled."
+    },
+    "var:retried": {
+      "version": "sha256:a74556f35f451898",
+      "title": "Retried commits",
+      "summary": "Commits tried a second time."
+    },
+    "var:started": {
+      "version": "sha256:17bfa759be6fd60e",
+      "title": "Started commits",
+      "summary": "Commits the writer has begun."
+    },
+    "var:toReference": {
+      "version": "sha256:0474f129dbcbf5d7",
+      "title": "Files to record",
+      "summary": "Published files not yet recorded against their snapshot."
+    },
+    "var:toSend": {
+      "version": "sha256:6a1964e404517d47",
+      "title": "Ready to send",
+      "summary": "Requests prepared and not yet sent."
+    },
+    "var:unknown": {
+      "version": "sha256:ae10da804b9ce6e3",
+      "title": "Unknown outcomes",
+      "summary": "Commits whose answer was lost."
+    },
+    "var:waiting": {
+      "version": "sha256:ec233457c7580f38",
+      "title": "Waiting for a starting point",
+      "summary": "Writers waiting for the current snapshot."
+    }
+  }
+}

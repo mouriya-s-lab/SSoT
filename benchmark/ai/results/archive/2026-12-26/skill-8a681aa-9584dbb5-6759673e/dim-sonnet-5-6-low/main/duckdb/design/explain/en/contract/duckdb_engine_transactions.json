@@ -1,0 +1,314 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "duckdb_engine_transactions",
+  "items": {
+    "field:open": {
+      "version": "sha256:8cf662934121ef0e",
+      "title": "Open transactions",
+      "summary": "Transactions not yet ended."
+    },
+    "field:rows": {
+      "version": "sha256:118ec5470df695f6",
+      "title": "Committed rows",
+      "summary": "Current committed data."
+    },
+    "gherkin": {
+      "version": "sha256:e32d47d11c3fac3f",
+      "gherkin": {
+        "feature": "Local transaction visibility and commit",
+        "narrative": "What a transaction sees and how its changes take effect.",
+        "rules": [
+          {
+            "id": "rule:inv:state",
+            "title": "Data consistency rules",
+            "description": "Unfinished work never appears in committed data.",
+            "sourceKeys": [
+              "inv:state"
+            ],
+            "scenarios": [
+              {
+                "id": "inv:state:1",
+                "title": "Unfinished writes stay private",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "any database contents"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "any operation runs"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "no open transaction has rows in committed data"
+                  }
+                ],
+                "sourceKeys": [
+                  "inv:state"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:op:beginTx",
+            "title": "Starting a transaction",
+            "description": "REQ-2",
+            "sourceKeys": [
+              "op:beginTx"
+            ],
+            "scenarios": [
+              {
+                "id": "op:beginTx:1",
+                "title": "A snapshot is taken",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a transaction identifier that is new"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the transaction begins"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it sees the rows committed at that moment"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:beginTx"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:op:writeRow",
+            "title": "Writing",
+            "description": "Inserts or updates within the transaction.",
+            "sourceKeys": [
+              "op:writeRow"
+            ],
+            "scenarios": [
+              {
+                "id": "op:writeRow:1",
+                "title": "A write stays pending",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "an open transaction and a new row or a row it can see"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it writes the row"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "only that transaction sees the new value"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:writeRow"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:op:readRows",
+            "title": "Reading",
+            "description": "REQ-2",
+            "sourceKeys": [
+              "op:readRows"
+            ],
+            "scenarios": [
+              {
+                "id": "op:readRows:1",
+                "title": "Reads ignore later work by others",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "an open transaction"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it reads"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it gets its snapshot overlaid with its own writes"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:readRows"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:op:commitTx",
+            "title": "Committing",
+            "description": "REQ-2",
+            "sourceKeys": [
+              "op:commitTx"
+            ],
+            "scenarios": [
+              {
+                "id": "op:commitTx:1",
+                "title": "Commit succeeds",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "no written row changed since the snapshot"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the transaction commits"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the commit may succeed and all its writes apply together"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:commitTx"
+                ]
+              },
+              {
+                "id": "op:commitTx:2",
+                "title": "Commit conflicts",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the transaction has writes and another commit changed data meanwhile"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it commits"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "a conflict may be reported and nothing it wrote applies"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:commitTx"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:op:rollbackTx",
+            "title": "Rolling back",
+            "description": "REQ-2",
+            "sourceKeys": [
+              "op:rollbackTx"
+            ],
+            "scenarios": [
+              {
+                "id": "op:rollbackTx:1",
+                "title": "Rolled back writes vanish",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "an open transaction"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it rolls back"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "committed data is unchanged"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:rollbackTx"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "inv:state": {
+      "version": "sha256:b81cc1810f3df1c5",
+      "title": "Open transactions leave no committed rows",
+      "summary": "An unfinished transaction has written nothing into committed data."
+    },
+    "module": {
+      "version": "sha256:be642da49e8afd00",
+      "title": "Local transaction visibility and commit",
+      "summary": "Snapshot reads, all-or-nothing commit and no lost updates. REQ-2"
+    },
+    "op:beginTx": {
+      "version": "sha256:686a65b7904d4f08",
+      "title": "Begin a transaction",
+      "summary": "Takes a snapshot of committed rows. REQ-2"
+    },
+    "op:commitTx": {
+      "version": "sha256:51153b2c6afa94ba",
+      "title": "Commit a transaction",
+      "summary": "All writes apply or none; newer committed rows are never overwritten. REQ-2"
+    },
+    "op:readRows": {
+      "version": "sha256:8f42548827787442",
+      "title": "Read rows",
+      "summary": "Snapshot plus the transaction's own writes. REQ-2"
+    },
+    "op:rollbackTx": {
+      "version": "sha256:9913948a947c58f3",
+      "title": "Roll back a transaction",
+      "summary": "Its writes never become visible. REQ-2"
+    },
+    "op:writeRow": {
+      "version": "sha256:8a9cf68eb773d8f4",
+      "title": "Write a row",
+      "summary": "Inserts a new row or updates one in the snapshot."
+    },
+    "state:Database": {
+      "version": "sha256:453cdbcac88629ec",
+      "title": "Database",
+      "summary": "Committed rows and open transactions."
+    },
+    "type:CommitResult": {
+      "version": "sha256:55245cd1b9101c43",
+      "title": "Commit outcome",
+      "summary": "Whether the commit took effect.",
+      "quotes": {
+        "Committed": "Committed",
+        "Conflict": "Conflict"
+      }
+    },
+    "type:RowId": {
+      "version": "sha256:b80bfb12036eeacc",
+      "title": "Row identifier",
+      "summary": "Identifies one row."
+    },
+    "type:TxId": {
+      "version": "sha256:8c6241634126cd8b",
+      "title": "Transaction identifier",
+      "summary": "Identifies one transaction."
+    },
+    "type:Txn": {
+      "version": "sha256:bd81cd63a6cb8ba6",
+      "title": "Open transaction",
+      "summary": "The rows seen at start and its own pending writes."
+    },
+    "type:Value": {
+      "version": "sha256:2ae8485780453616",
+      "title": "Row value",
+      "summary": "Content of a row."
+    },
+    "type:Version": {
+      "version": "sha256:0494ba9e7ab08a18",
+      "title": "Committed row version",
+      "summary": "A value and the transaction that wrote it."
+    }
+  }
+}

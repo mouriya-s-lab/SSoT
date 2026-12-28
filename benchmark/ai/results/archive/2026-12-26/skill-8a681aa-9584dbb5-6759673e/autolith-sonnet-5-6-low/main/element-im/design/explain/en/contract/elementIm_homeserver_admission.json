@@ -1,0 +1,344 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "elementIm_homeserver_admission",
+  "items": {
+    "field:events": {
+      "version": "sha256:8783105a1d487d1e",
+      "title": "Held events",
+      "description": "Each received event and its status."
+    },
+    "field:grants": {
+      "version": "sha256:3f10d49bbd945583",
+      "title": "Recorded permits",
+      "description": "Invitation permits recorded in accepted room state."
+    },
+    "fn:allAccepted": {
+      "version": "sha256:555cec4e98136a87",
+      "title": "All dependencies accepted",
+      "description": "Every event depended on is held and accepted."
+    },
+    "fn:proven": {
+      "version": "sha256:edfb1b2517222083",
+      "title": "Sender is proven",
+      "description": "The sender's own server signed, or the room holds a permit naming this sender and this invitee."
+    },
+    "gherkin": {
+      "version": "sha256:b1ed1c28d6d3b20a",
+      "gherkin": {
+        "feature": "Accepting events from other servers",
+        "narrative": "An event from another server is held first and then accepted, rejected or kept waiting. REQ-2",
+        "rules": [
+          {
+            "id": "rule-1",
+            "title": "Recording invitation permits",
+            "description": "Permits come from accepted room state only.",
+            "sourceKeys": [
+              "op:issueGrant"
+            ],
+            "scenarios": [
+              {
+                "id": "s-1-1",
+                "title": "A permit found in room state is recorded",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "accepted room state contains an invitation permit from Alice for Bob"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the server records the permit"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the permit is available to prove Alice's invitation of Bob"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:issueGrant"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule-2",
+            "title": "Receiving an event",
+            "description": "Receipt is confirmed only for an event that is held. REQ-2",
+            "sourceKeys": [
+              "op:receive"
+            ],
+            "scenarios": [
+              {
+                "id": "s-2-1",
+                "title": "A new event is held",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the server does not hold event E1"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "E1 arrives"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "E1 is held as not yet decided before receipt is confirmed"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:receive"
+                ]
+              },
+              {
+                "id": "s-2-2",
+                "title": "A repeated delivery changes nothing",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "E1 has already been accepted"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "E1 arrives again"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "E1 is still accepted"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:receive"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule-3",
+            "title": "Deciding on a held event",
+            "description": "Only a held, undecided event can be decided. REQ-2",
+            "sourceKeys": [
+              "op:admit"
+            ],
+            "scenarios": [
+              {
+                "id": "s-3-1",
+                "title": "Proven sender and accepted dependencies",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "an undecided event is signed by its sender's server and all its dependencies are accepted"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the server decides on it"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it is either accepted or rejected"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:admit"
+                ]
+              },
+              {
+                "id": "s-3-2",
+                "title": "A dependency is not yet accepted",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the sender is proven, one dependency is not yet accepted and none is rejected"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the server decides on the event"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it is either kept waiting with nothing changed, or rejected"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:admit"
+                ]
+              },
+              {
+                "id": "s-3-3",
+                "title": "A rejected dependency",
+                "kind": "forbidden",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "an event depends on a rejected event"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the server decides on it"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it can only be rejected"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:admit"
+                ]
+              },
+              {
+                "id": "s-3-4",
+                "title": "A forged third-party invitation",
+                "kind": "forbidden",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "an incoming invitation relies on a permit the room does not hold"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the server decides on it"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it can only be rejected"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:admit"
+                ]
+              },
+              {
+                "id": "s-3-5",
+                "title": "A permit for someone else",
+                "kind": "forbidden",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the recorded permit names Bob"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the sender uses it to invite Carol"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the invitation can only be rejected"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:admit"
+                ]
+              },
+              {
+                "id": "s-3-6",
+                "title": "An event that was never received",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the server does not hold event E9"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a decision on E9 is requested"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the request is not allowed"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:admit"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:7177ffcc73dda6f9",
+      "title": "Accepting events from other servers",
+      "summary": "Decides what happens to an event received from another server. It guards against accepting an event that depends on a rejected one, against forged third-party invitations, and against confirming receipt before the event is safely held. REQ-2"
+    },
+    "op:admit": {
+      "version": "sha256:b4e4c11f2bc4a99b",
+      "title": "Decide on a held event",
+      "description": "Acceptance needs a proven sender and every dependency accepted. Rejection is always an allowed decision. REQ-2"
+    },
+    "op:issueGrant": {
+      "version": "sha256:acb2536ac782a08e",
+      "title": "Record an invitation permit",
+      "description": "Used only for a permit found in accepted room state, never for one carried by an incoming event."
+    },
+    "op:receive": {
+      "version": "sha256:dce526211c4d68b7",
+      "title": "Receive an event",
+      "description": "The event is safely held before receipt is confirmed. An event already held keeps its status. REQ-2"
+    },
+    "state:Admission": {
+      "version": "sha256:7212a2949979b7e9",
+      "title": "Events and permits held",
+      "description": "The events the server holds and the invitation permits found in accepted room state."
+    },
+    "type:Event": {
+      "version": "sha256:2e38749028d652e5",
+      "title": "Received event",
+      "description": "An event with its sender, optional invitee, the earlier events it depends on, and its proof of sender."
+    },
+    "type:EventId": {
+      "version": "sha256:490651ea290cf53b",
+      "title": "Event identifier",
+      "description": "Identifies one event. Its format is left open."
+    },
+    "type:Grant": {
+      "version": "sha256:f9eb7ff6cea90ebc",
+      "title": "Third-party invitation permit",
+      "description": "Names who issued the invitation and whom it was issued for."
+    },
+    "type:SenderProof": {
+      "version": "sha256:c3ee3821087c9dba",
+      "title": "Proof of sender",
+      "description": "Either a server signature or a third-party invitation permit."
+    },
+    "type:ServerName": {
+      "version": "sha256:0d2d5dfafcec0333",
+      "title": "Server name",
+      "description": "Identifies one server."
+    },
+    "type:ServerSignature": {
+      "version": "sha256:8821ad0a76ec0f09",
+      "title": "Server signature",
+      "description": "A signature made by a named server."
+    },
+    "type:Status": {
+      "version": "sha256:f845caf4dae24b00",
+      "title": "Event status",
+      "description": "Where a held event stands.",
+      "quotes": {
+        "Staged": "Held, not yet decided",
+        "Accepted": "Accepted",
+        "Rejected": "Rejected"
+      }
+    },
+    "type:UserId": {
+      "version": "sha256:630e20834b627961",
+      "title": "User identifier",
+      "description": "A user belongs to exactly one server."
+    },
+    "type:Verdict": {
+      "version": "sha256:b654713605b1e36f",
+      "title": "Decision",
+      "description": "The answer of one acceptance attempt.",
+      "quotes": {
+        "Accepted": "Accept",
+        "Rejected": "Reject",
+        "Held": "Keep waiting"
+      }
+    }
+  }
+}

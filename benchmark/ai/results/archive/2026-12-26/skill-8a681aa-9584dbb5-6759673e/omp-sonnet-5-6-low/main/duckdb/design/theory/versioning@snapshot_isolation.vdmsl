@@ -1,0 +1,38 @@
+-- @title: Snapshot Versioning
+-- Which committed versions a snapshot sees, and when a commit collides with commits after its snapshot.
+-- Snapshot isolation reading: only write-write overlap collides.
+module versioning
+exports
+  types
+    ObjKey
+  functions
+    liveAt : nat * [nat] * nat +> bool;
+    collides : set of ObjKey * set of ObjKey * set of ObjKey +> bool;
+    law_disjointNeverCollides : set of ObjKey * set of ObjKey * set of ObjKey +> bool;
+    law_overwriteAlwaysCollides : set of ObjKey * set of ObjKey * set of ObjKey +> bool
+definitions
+types
+  ObjKey = token;
+
+functions
+  -- REQ-1, REQ-4: a version born at or before the snapshot and not yet ended at it is the one the snapshot sees.
+  liveAt : nat * [nat] * nat +> bool
+  liveAt(born, ended, snapshot) ==
+    born <= snapshot and (ended = nil or snapshot < ended);
+
+  -- REQ-1, REQ-6: laterWrites are the keys written by commits after the snapshot.
+  collides : set of ObjKey * set of ObjKey * set of ObjKey +> bool
+  collides(reads, writes, laterWrites) ==
+    writes inter laterWrites <> {};
+
+  law_disjointNeverCollides : set of ObjKey * set of ObjKey * set of ObjKey +> bool
+  law_disjointNeverCollides(reads, writes, laterWrites) ==
+    (reads union writes) inter laterWrites = {} => not collides(reads, writes, laterWrites)
+  post RESULT;
+
+  law_overwriteAlwaysCollides : set of ObjKey * set of ObjKey * set of ObjKey +> bool
+  law_overwriteAlwaysCollides(reads, writes, laterWrites) ==
+    writes inter laterWrites <> {} => collides(reads, writes, laterWrites)
+  post RESULT;
+
+end versioning

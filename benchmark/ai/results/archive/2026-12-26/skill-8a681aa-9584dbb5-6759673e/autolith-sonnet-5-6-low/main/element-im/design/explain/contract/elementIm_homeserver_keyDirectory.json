@@ -1,0 +1,204 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "elementIm_homeserver_keyDirectory",
+  "items": {
+    "field:published": {
+      "version": "sha256:10b31427ec18f21a",
+      "title": "Published keys",
+      "description": "The current key of each device."
+    },
+    "gherkin": {
+      "version": "sha256:d926aa501a956002",
+      "gherkin": {
+        "feature": "Device key directory",
+        "narrative": "An announced key change can always be fetched at once. REQ-8",
+        "rules": [
+          {
+            "id": "rule-1",
+            "title": "Publishing a key",
+            "description": "The newest key replaces the older one.",
+            "sourceKeys": [
+              "op:publish"
+            ],
+            "scenarios": [
+              {
+                "id": "s-1-1",
+                "title": "Replacing a key",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "device D1 has published key K1"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "D1 publishes key K2"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the published key of D1 is K2"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:publish"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule-2",
+            "title": "Announcing a change",
+            "description": "Announcements follow publication. REQ-8",
+            "sourceKeys": [
+              "op:announce"
+            ],
+            "scenarios": [
+              {
+                "id": "s-2-1",
+                "title": "Announcing the published key",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "K2 is the published key of D1"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the change to K2 is announced"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the announcement is allowed and the directory is unchanged"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:announce"
+                ]
+              },
+              {
+                "id": "s-2-2",
+                "title": "Announcing ahead of publication",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the published key of D1 is still K1"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a change to K2 is announced"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the announcement is not allowed"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:announce"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule-3",
+            "title": "Asking for a key",
+            "description": "A query changes nothing.",
+            "sourceKeys": [
+              "op:query"
+            ],
+            "scenarios": [
+              {
+                "id": "s-3-1",
+                "title": "The device has a key",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "D1 has published K2"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "someone asks for the key of D1"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the answer is K2"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:query"
+                ]
+              },
+              {
+                "id": "s-3-2",
+                "title": "The device has no key",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "D3 has published nothing"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "someone asks for the key of D3"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the answer is that there is no key"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:query"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:e3ae738b694921f6",
+      "title": "Device key directory",
+      "summary": "Publishes device identity keys and announces changes. It guards against a user hearing of a new key, asking for it at once, receiving nothing and keeping the old one. REQ-8"
+    },
+    "op:announce": {
+      "version": "sha256:0764749f256550f1",
+      "title": "Announce a key change",
+      "description": "A change is announced only once a query already returns the new key. REQ-8"
+    },
+    "op:publish": {
+      "version": "sha256:5acda13df64082d7",
+      "title": "Publish a key",
+      "description": "Stores or replaces the key of a device."
+    },
+    "op:query": {
+      "version": "sha256:b40d575288dd24d4",
+      "title": "Ask for a key",
+      "description": "Returns the published key, or says that there is none."
+    },
+    "state:Directory": {
+      "version": "sha256:a7bef9fc06746189",
+      "title": "Directory contents",
+      "description": "The keys the server currently publishes."
+    },
+    "type:DeviceId": {
+      "version": "sha256:01e35560eb27f984",
+      "title": "Device identifier",
+      "description": "Identifies one device."
+    },
+    "type:IdentityKey": {
+      "version": "sha256:f4566a0cf23108b7",
+      "title": "Identity key",
+      "description": "A device's public identity key."
+    },
+    "type:NoKey": {
+      "version": "sha256:9d49f042ed0f1ac1",
+      "title": "No key",
+      "description": "The answer for a device that has published nothing.",
+      "quotes": {
+        "NoKey": "No key published"
+      }
+    }
+  }
+}

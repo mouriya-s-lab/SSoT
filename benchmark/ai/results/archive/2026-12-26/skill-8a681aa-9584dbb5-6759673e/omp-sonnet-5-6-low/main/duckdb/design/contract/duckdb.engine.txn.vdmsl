@@ -1,0 +1,95 @@
+-- @title: Transaction Manager
+-- Snapshots, commit validation and the point at which a commit becomes visible.
+-- Validation and publication are separate so a commit can be made durable between them.
+module duckdb_engine_txn
+imports
+  from versioning
+    types ObjKey
+    functions collides
+exports
+  types
+    TxnId; struct Txn; struct Verdict
+  operations
+    begin : TxnId ==> ();
+    touch : TxnId * set of versioning`ObjKey * set of versioning`ObjKey ==> ();
+    prepare : TxnId ==> Verdict;
+    publish : TxnId ==> ();
+    rollback : TxnId ==> ();
+    restart : set of TxnId ==> ()
+definitions
+types
+  TxnId = token;
+  Txn :: snapshot : nat
+         reads : set of versioning`ObjKey
+         writes : set of versioning`ObjKey;
+  Verdict = <Ready> | <Conflict>;
+  Active :: txn : Txn;
+  Admitted :: txn : Txn;
+  -- A transaction is running, admitted but not yet visible, or visible.
+  Entry = Active | Admitted | <Visible>;
+
+functions
+  admittedWrites : map TxnId to Entry +> set of versioning`ObjKey
+  admittedWrites(m) == dunion {m(t).txn.writes | t in set dom m & is_Admitted(m(t))};
+
+  laterThan : seq of set of versioning`ObjKey * nat +> set of versioning`ObjKey
+  laterThan(history, snapshot) == dunion {history(i) | i in set inds history & i > snapshot};
+
+state Txns of
+  txns    : map TxnId to Entry
+  history : seq of set of versioning`ObjKey
+-- REQ-1: admitted transactions awaiting publication never write the same key.
+inv mk_Txns(m, h) ==
+  (forall t in set dom m & (is_Active(m(t)) or is_Admitted(m(t))) => m(t).txn.snapshot <= len h) and
+  forall a, b in set dom m & (a <> b and is_Admitted(m(a)) and is_Admitted(m(b)))
+    => m(a).txn.writes inter m(b).txn.writes = {}
+init s == s = mk_Txns({|->}, [])
+end
+
+operations
+  -- REQ-1: a transaction starts from the commits visible now.
+  begin(t : TxnId)
+  ext rd history
+      wr txns
+  pre t not in set dom txns
+  post txns = txns~ munion {t |-> mk_Active(mk_Txn(len history, {}, {}))};
+
+  touch(t : TxnId, reads : set of versioning`ObjKey, writes : set of versioning`ObjKey)
+  ext wr txns
+  pre t in set dom txns and is_Active(txns(t))
+  post txns = txns~ ++ {t |-> mk_Active(mk_Txn(txns~(t).txn.snapshot, txns~(t).txn.reads union reads,
+                                                txns~(t).txn.writes union writes))};
+
+  -- REQ-1: a commit is admitted only if it collides neither with commits after its snapshot nor with
+  -- commits already admitted and not yet visible, and would not make one of those collide were it to
+  -- become visible first; refusing more often is left open.
+  prepare(t : TxnId) r : Verdict
+  ext rd history
+      wr txns
+  pre t in set dom txns and is_Active(txns(t))
+  post (r = <Ready> and
+        not versioning`collides(txns~(t).txn.reads, txns~(t).txn.writes,
+                     laterThan(history, txns~(t).txn.snapshot) union admittedWrites(txns~)) and
+        (forall o in set dom txns~ & is_Admitted(txns~(o)) =>
+           not versioning`collides(txns~(o).txn.reads, txns~(o).txn.writes, txns~(t).txn.writes)) and
+        txns = txns~ ++ {t |-> mk_Admitted(txns~(t).txn)}) or
+       (r = <Conflict> and txns = txns~);
+
+  -- REQ-1, REQ-5: publication makes the whole write set visible in one step.
+  publish(t : TxnId)
+  ext wr txns, history
+  pre t in set dom txns and is_Admitted(txns(t))
+  post txns = txns~ ++ {t |-> <Visible>} and history = history~ ^ [txns~(t).txn.writes];
+
+  -- REQ-1: an aborted transaction leaves no visible effect.
+  rollback(t : TxnId)
+  ext wr txns
+  pre t in set dom txns and (is_Active(txns(t)) or is_Admitted(txns(t)))
+  post txns = {t} <-: txns~;
+
+  -- REQ-2: after a restart exactly the recovered commits are visible and nothing is in flight.
+  restart(recovered : set of TxnId)
+  ext wr txns, history
+  post txns = {t |-> <Visible> | t in set recovered} and history = [];
+
+end duckdb_engine_txn

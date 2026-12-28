@@ -1,0 +1,216 @@
+{
+  "schema": 1,
+  "carrier": "quint",
+  "module": "federationAdmission",
+  "items": {
+    "action:crash": {
+      "version": "sha256:828bc4f5fd2ee972",
+      "title": "Worker crashes and restarts",
+      "description": "Everything the worker was holding is forgotten; stored records survive. At most two crashes are explored."
+    },
+    "action:deliver": {
+      "version": "sha256:38035d050124b2f4",
+      "title": "Deliver an event",
+      "description": "The remote server sends an event not acknowledged before; it is stored in intake and acknowledged."
+    },
+    "action:finish": {
+      "version": "sha256:b13bb99f8cae3d2b",
+      "title": "Release from intake",
+      "description": "Only after the verdict is recorded is the held event removed from intake."
+    },
+    "action:finishJoin": {
+      "version": "sha256:f563f752525637d6",
+      "title": "Finish the local join",
+      "description": "The join of the room is recorded, once."
+    },
+    "action:judge": {
+      "version": "sha256:5174c97643464201",
+      "title": "Judge the event",
+      "description": "A held, unjudged event gets a verdict. If events it depends on are unknown, the worker lets go of it and it stays waiting. Relying on a rejected event forces rejection."
+    },
+    "action:take": {
+      "version": "sha256:8eb36484167ef13a",
+      "title": "Take an event",
+      "description": "After the join, the worker picks up a waiting event."
+    },
+    "gherkin": {
+      "version": "sha256:879e8c0ae9eeb794",
+      "gherkin": {
+        "feature": "Federation intake and judging",
+        "narrative": "An event acknowledged to a remote server is never lost.",
+        "rules": [
+          {
+            "title": "No acknowledged event is lost",
+            "sourceKeys": [
+              "property:safety"
+            ],
+            "scenarios": [
+              {
+                "title": "At every moment",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a remote server has received an acknowledgement for an event"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the join, the worker or a crash happens in any order"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the event is still waiting or its verdict is recorded"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Key situations",
+            "sourceKeys": [
+              "target:witnessHeldBeforeJoin",
+              "target:witnessHandledAfterJoin",
+              "target:witnessCrashAfterVerdict"
+            ],
+            "scenarios": [
+              {
+                "title": "Event arrives before the join finishes",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the local join is still in progress"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the remote server delivers an event"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the event is acknowledged and waits in intake"
+                  }
+                ],
+                "traceTarget": "witnessHeldBeforeJoin"
+              },
+              {
+                "title": "Event is handled after the join",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "an acknowledged event is waiting"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the join finishes and the worker takes, judges and releases the event"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the verdict is recorded and intake no longer holds it"
+                  }
+                ],
+                "traceTarget": "witnessHandledAfterJoin"
+              },
+              {
+                "title": "Crash between verdict and release",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the worker has recorded a verdict"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it crashes before releasing the event"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "after restart the event is still waiting"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "its verdict is still recorded"
+                  }
+                ],
+                "traceTarget": "witnessCrashAfterVerdict"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:bfcf3d3c87b77129",
+      "title": "Federation intake and judging",
+      "summary": "Follows events from a remote server through intake and judging, while the local room join may still be in progress and the worker may crash.",
+      "concern": [
+        "An event acknowledged to a remote server must not be lost, whether the local join is still in progress or the worker crashes before recording a verdict."
+      ]
+    },
+    "participant:crashEnv": {
+      "version": "sha256:9ef8a328bbe89323",
+      "title": "Process crashes"
+    },
+    "participant:joinProcess": {
+      "version": "sha256:c9320e2800b00d23",
+      "title": "Local room join"
+    },
+    "participant:remoteServer": {
+      "version": "sha256:9411a3d0e07d7128",
+      "title": "Remote server"
+    },
+    "participant:worker": {
+      "version": "sha256:2d0f842bdaf60565",
+      "title": "Intake worker"
+    },
+    "property:safety": {
+      "version": "sha256:a62e10dd0b2c5034",
+      "title": "No acknowledged event is lost",
+      "description": "Every acknowledged event is still waiting or already has a recorded verdict."
+    },
+    "target:witnessCrashAfterVerdict": {
+      "version": "sha256:22edacd7421fd1ae",
+      "title": "Crash after the verdict",
+      "description": "The worker crashed after recording the verdict and before releasing the event."
+    },
+    "target:witnessHandledAfterJoin": {
+      "version": "sha256:ead30eb321a2ee36",
+      "title": "Event handled after the join",
+      "description": "The first event was acknowledged, judged and released from intake."
+    },
+    "target:witnessHeldBeforeJoin": {
+      "version": "sha256:6ecc30f66ff7f890",
+      "title": "Event waits for the join",
+      "description": "The first event is waiting before the local join has finished."
+    },
+    "var:acked": {
+      "version": "sha256:69ab6745554f0d37",
+      "title": "Acknowledged events"
+    },
+    "var:epoch": {
+      "version": "sha256:e874c475d8b837e0",
+      "title": "Worker run number"
+    },
+    "var:holding": {
+      "version": "sha256:c18516034b6333c5",
+      "title": "Events held by the worker"
+    },
+    "var:intake": {
+      "version": "sha256:feaa58a8065296e7",
+      "title": "Intake store"
+    },
+    "var:joinedRooms": {
+      "version": "sha256:c65f5d9a7cbb94ec",
+      "title": "Joined rooms",
+      "description": "Rooms whose local join has been recorded."
+    },
+    "var:judgedIn": {
+      "version": "sha256:a8b651f4efe1220e",
+      "title": "Run in which each verdict was recorded"
+    },
+    "var:room": {
+      "version": "sha256:fbc9694d71b4025f",
+      "title": "Room records"
+    }
+  }
+}

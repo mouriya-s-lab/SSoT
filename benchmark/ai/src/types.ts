@@ -206,7 +206,13 @@ export interface HarnessTelemetry {
 
 export type ExecutionStatus = "completed" | "failed" | "timeout";
 
+export interface SessionResume {
+  readonly sessionId: string;
+  readonly dataDir: string;
+}
+
 export interface HarnessRunRequest {
+  readonly resume?: SessionResume;
   readonly runId: string;
   readonly candidate: CandidateSpec;
   readonly cwd: string;
@@ -333,6 +339,16 @@ export interface EarlyFinish {
   readonly cause: string | null;
 }
 
+export interface Resumption {
+  readonly sessionId: string;
+  readonly prompt: string;
+  readonly interruptedAt: string;
+  readonly interruptedWallMs: number;
+  readonly interruptedCostUsd: number | null;
+  readonly cause: string;
+  readonly resumedAt: string;
+}
+
 export interface MainRunRecord {
   readonly schemaVersion: 1;
   readonly track: "main";
@@ -358,6 +374,7 @@ export interface MainRunRecord {
   readonly telemetry: HarnessTelemetry;
   readonly gate: SSoTGateReport | null;
   readonly earlyFinishes?: readonly EarlyFinish[];
+  readonly resumptions?: readonly Resumption[];
 }
 
 export interface ArtifactScoreCard {
@@ -372,15 +389,15 @@ export interface ArtifactScoreCard {
   readonly selfJudgeScore: number | null;
   readonly selfPreferenceDelta: number | null;
   readonly interJudgeSpread: number | null;
-  readonly finalScore: number;
+  readonly finalScore: number | null;
   readonly peerFinalScore: number | null;
   readonly dimensionMeans: {
     readonly d1: number;
-    readonly d2: number;
-    readonly d3: number;
-    readonly d4: number;
-    readonly d5: number;
-    readonly d6: number;
+    readonly d2: number | null;
+    readonly d3: number | null;
+    readonly d4: number | null;
+    readonly d5: number | null;
+    readonly d6: number | null;
   };
   readonly judgeScoresByJudge: Record<string, number>;
 }
@@ -445,7 +462,7 @@ export interface ArchiveEntrySummary {
       readonly d1Score: number;
       readonly allJudgeMean: number | null;
       readonly peerJudgeMean: number | null;
-      readonly finalScore: number;
+      readonly finalScore: number | null;
       readonly peerFinalScore: number | null;
       readonly selfPreferenceDelta: number | null;
       readonly checkVerdict: string;

@@ -1,0 +1,77 @@
+-- @title: Client Device Trust
+-- The homeserver is untrusted: what it reports never creates trust by itself.
+module im_web_trust
+exports
+  types
+    UserId; IdentityKey; DeviceId; Warning
+  operations
+    observeIdentity : UserId * IdentityKey ==> ();
+    verify : UserId * IdentityKey ==> ();
+    withdraw : UserId ==> ();
+    userStanding : UserId ==> Warning;
+    deviceStanding : UserId * DeviceId ==> Warning
+definitions
+types
+  UserId = token;
+  IdentityKey = token;
+  DeviceId = token;
+  Warning = <Trusted> | <Unverified> | <IdentityChanged>;
+  Unchecked ::
+    identity : IdentityKey;
+  Verified ::
+    identity : IdentityKey;
+  Changed ::
+    identity : IdentityKey;
+  Trust = Unchecked | Verified | Changed;
+
+state Trusts of
+  known : map UserId to Trust
+init s == s = mk_Trusts({|->})
+end
+
+functions
+  signedByIdentity : DeviceId * IdentityKey -> bool
+  signedByIdentity(d, k) == is not yet specified;
+
+operations
+  -- A changed identity of a verified user stays flagged until the user withdraws.
+  observeIdentity(u : UserId, k : IdentityKey)
+  ext wr known
+  post
+    if u not in set dom known~
+    then known = known~ munion {u |-> mk_Unchecked(k)}
+    else if is_Changed(known~(u))
+    then known = known~ ++ {u |-> mk_Changed(k)}
+    else if known~(u).identity = k
+    then known = known~
+    else if is_Verified(known~(u))
+    then known = known~ ++ {u |-> mk_Changed(k)}
+    else known = known~ ++ {u |-> mk_Unchecked(k)};
+
+  -- Verification is a user act on the identity currently held.
+  verify(u : UserId, k : IdentityKey)
+  ext wr known
+  pre u in set dom known and known(u).identity = k and not is_Changed(known(u))
+  post known = known~ ++ {u |-> mk_Verified(k)};
+
+  withdraw(u : UserId)
+  ext wr known
+  pre u in set dom known and is_Changed(known(u))
+  post known = known~ ++ {u |-> mk_Unchecked(known~(u).identity)};
+
+  userStanding(u : UserId) r : Warning
+  ext rd known
+  post r = (if u not in set dom known then <Unverified>
+            elseif is_Verified(known(u)) then <Trusted>
+            elseif is_Changed(known(u)) then <IdentityChanged>
+            else <Unverified>);
+
+  -- A device is trusted only through the verified identity, never because it is listed.
+  deviceStanding(u : UserId, d : DeviceId) r : Warning
+  ext rd known
+  post
+    if u not in set dom known then r = <Unverified>
+    else if is_Changed(known(u)) then r = <IdentityChanged>
+    else r = (if is_Verified(known(u)) and signedByIdentity(d, known(u).identity)
+              then <Trusted> else <Unverified>);
+end im_web_trust

@@ -1,0 +1,220 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "duckdb_lakeMetadata",
+  "items": {
+    "field:files": {
+      "version": "sha256:769862ad9c8221fa",
+      "title": "Known files",
+      "description": "Each file known to the catalog and its lifetime."
+    },
+    "field:history": {
+      "version": "sha256:a5e05cec7a2dea6e",
+      "title": "Snapshot history",
+      "description": "The items written by each published snapshot, in order."
+    },
+    "field:published": {
+      "version": "sha256:6ee2d9dac5188335",
+      "title": "Published commits",
+      "description": "Commits that have already been published."
+    },
+    "field:retained": {
+      "version": "sha256:6292a67295a301e0",
+      "title": "Oldest readable snapshot",
+      "description": "Snapshots from this one to the latest can still be read."
+    },
+    "gherkin": {
+      "version": "sha256:157d200c48bc7576",
+      "gherkin": {
+        "feature": "Lake metadata catalog",
+        "rules": [
+          {
+            "title": "Publishing",
+            "scenarios": [
+              {
+                "title": "A change publishes as one new snapshot",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a new commit that does not collide and removes only current files"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it is published"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "all of its added and removed files take effect in one new snapshot"
+                  }
+                ]
+              },
+              {
+                "title": "A conflicting change is refused",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a new commit that collides with commits after its base, or removes a file that is no longer current"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it is published"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it is refused"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "nothing changes"
+                  }
+                ]
+              },
+              {
+                "title": "A published commit is never run again",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a commit that was already published"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it is sent again"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it is answered as published"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "nothing changes"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Time travel and cleanup",
+            "scenarios": [
+              {
+                "title": "A retained snapshot reads the same files",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a retained snapshot"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "newer snapshots are published"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "reading it returns the same files as before"
+                  }
+                ]
+              },
+              {
+                "title": "Expired snapshots are not readable",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a snapshot older than the oldest readable one"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "someone tries to list its files"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the request is not allowed"
+                  }
+                ]
+              },
+              {
+                "title": "A file still needed is not forgotten",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a file contained in some retained snapshot"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "cleanup tries to forget it"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the request is not allowed"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "inv:state": {
+      "version": "sha256:50ed277086d71ee6",
+      "title": "Lake consistency rules",
+      "description": "REQ-4: retained snapshots form the most recent stretch of history; every file starts no later than the latest snapshot and ends, if it ends, after it starts and no later than the latest."
+    },
+    "module": {
+      "version": "sha256:4d653a6f5e2ec9e4",
+      "title": "Lake metadata catalog",
+      "summary": "Module business rules for the snapshot history of a lake: which files each retained snapshot contains and which commits were published."
+    },
+    "op:expire": {
+      "version": "sha256:df4e16872b28be5e",
+      "title": "Expire old snapshots",
+      "description": "REQ-4: only moves the oldest readable snapshot forward (or keeps it), never past the latest."
+    },
+    "op:filesAt": {
+      "version": "sha256:e62b1efec6b2c5c5",
+      "title": "List files of a snapshot",
+      "description": "REQ-4: a retained snapshot always gives the same files, however far the lake has moved on."
+    },
+    "op:forget": {
+      "version": "sha256:64294eead5202d0b",
+      "title": "Forget a file",
+      "description": "REQ-4: a file is forgotten only after it has ended and no retained snapshot contains it."
+    },
+    "op:publish": {
+      "version": "sha256:2f591477ee8ce1b6",
+      "title": "Publish a commit",
+      "description": "REQ-5, REQ-6, REQ-7: a change becomes one new snapshot entirely or not at all. It is refused when it collides with commits after its base (per the chosen design option) or removes a file that is no longer current; refusing in other cases is also allowed. An already published commit is answered as published and changes nothing. A new commit must have a base no newer than the latest snapshot, add only unknown files, and name written items if it adds or removes files."
+    },
+    "state:Lake": {
+      "version": "sha256:dad54b46d19e3079",
+      "title": "Lake records",
+      "description": "Snapshot history, file lifetimes, published commits and the oldest readable snapshot. Starts empty."
+    },
+    "type:Change": {
+      "version": "sha256:aee526028c4e0e75",
+      "title": "Commit contents",
+      "description": "The items read and written, and the data files added and removed."
+    },
+    "type:CommitId": {
+      "version": "sha256:9c582b195820cba0",
+      "title": "Commit identifier",
+      "description": "Identifies one lake commit. Its format is not fixed here."
+    },
+    "type:Published": {
+      "version": "sha256:a060a171548509c1",
+      "title": "Publish answer",
+      "description": "Either published or refused because of a conflict.",
+      "quotes": {
+        "Published": "Published",
+        "Conflict": "Refused (conflict)"
+      }
+    },
+    "type:Span": {
+      "version": "sha256:2a07624fe70d74da",
+      "title": "File lifetime",
+      "description": "The snapshot where a file appeared and, if it was removed, the snapshot where it ended."
+    }
+  }
+}

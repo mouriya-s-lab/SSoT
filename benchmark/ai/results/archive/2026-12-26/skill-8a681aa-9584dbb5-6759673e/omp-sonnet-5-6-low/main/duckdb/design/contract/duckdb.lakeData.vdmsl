@@ -1,0 +1,30 @@
+-- @title: Lake Data Files
+-- Which data files exist. A file is written once and never rewritten in place.
+module duckdb_lakeData
+exports
+  types
+    FileId
+  operations
+    putFile : FileId ==> ();
+    remove : FileId ==> ()
+definitions
+types
+  FileId = token;
+
+state Objects of
+  files : set of FileId
+init s == s = mk_Objects({})
+end
+
+operations
+  -- An existing file is never overwritten in place.
+  putFile(f : FileId)
+  ext wr files
+  pre f not in set files
+  post files = files~ union {f};
+
+  remove(f : FileId)
+  ext wr files
+  post files = files~ \ {f};
+
+end duckdb_lakeData

@@ -1,0 +1,46 @@
+-- @title: Room Key Backup
+-- A copy is never replaced by one that is no better in any respect.
+-- The preference between copies that are better in different respects stays open. Backup versioning is left to code.
+module elementIm_homeserver_keyBackup
+exports
+  types
+    SessionId; struct Copy; struct PutResult; struct Lookup; struct Missing
+  operations
+    storeCopy : SessionId * Copy ==> PutResult;
+    fetch : SessionId ==> Lookup
+definitions
+types
+  SessionId = token;
+  -- verified is asserted by the uploading client; the server cannot check it.
+  Copy :: verified : bool
+          firstIndex : nat
+          forwards : nat;
+  PutResult = <Stored> | <Kept>;
+  Missing = <Missing>;
+  Lookup = Copy | Missing;
+
+functions
+  noWorse : Copy * Copy -> bool
+  noWorse(a, b) ==
+    (b.verified => a.verified) and a.firstIndex <= b.firstIndex and a.forwards <= b.forwards;
+
+state Backup of
+  copies : map SessionId to Copy
+init s == s = mk_Backup({|->})
+end
+
+operations
+  -- REQ-5: a weaker upload from another device does not displace a copy that is at least as good in every respect.
+  storeCopy(s : SessionId, c : Copy) r : PutResult
+  ext wr copies
+  post (r = <Stored> and copies = copies~ ++ {s |-> c} and
+        (s in set dom copies~ => not noWorse(copies~(s), c))) or
+       (r = <Kept> and s in set dom copies~ and copies = copies~ and
+        not (noWorse(c, copies~(s)) and c <> copies~(s)));
+
+  -- REQ-5: a new device recovers the retained copy.
+  fetch(s : SessionId) r : Lookup
+  ext rd copies
+  post (s in set dom copies and r = copies(s)) or (s not in set dom copies and r = <Missing>);
+
+end elementIm_homeserver_keyBackup

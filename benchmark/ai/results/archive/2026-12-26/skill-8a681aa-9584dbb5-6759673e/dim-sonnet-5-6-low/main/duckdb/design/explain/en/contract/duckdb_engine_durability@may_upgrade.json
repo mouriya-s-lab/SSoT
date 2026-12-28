@@ -1,0 +1,361 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "duckdb_engine_durability",
+  "items": {
+    "field:format": {
+      "version": "sha256:51afcab415255913",
+      "title": "File storage format",
+      "summary": "Format version of the database file."
+    },
+    "field:image": {
+      "version": "sha256:c322ea3f9dd62134",
+      "title": "Commits in the database file",
+      "summary": "Commits already contained in the file."
+    },
+    "field:log": {
+      "version": "sha256:ffc6695d4ba86aa6",
+      "title": "Commit log",
+      "summary": "Records appended in order."
+    },
+    "field:staged": {
+      "version": "sha256:d13958af1f61223c",
+      "title": "Checkpoint in progress",
+      "summary": "Commits the unpublished checkpoint will contain; none when no checkpoint runs."
+    },
+    "fn:known": {
+      "version": "sha256:b579940e27741f7e",
+      "title": "Commits already present",
+      "summary": "Commits in the file or anywhere in the log."
+    },
+    "fn:logged": {
+      "version": "sha256:848ad83f159190ba",
+      "title": "Completely logged commits",
+      "summary": "Commits with a complete record."
+    },
+    "gherkin": {
+      "version": "sha256:86111ead69a2ba3a",
+      "gherkin": {
+        "feature": "Commit log, checkpoint and recovery",
+        "narrative": "Commits that must survive restarts, and file compatibility across versions.",
+        "rules": [
+          {
+            "id": "rule:inv:state",
+            "title": "Data consistency rules",
+            "description": "Only the last log record may be incomplete.",
+            "sourceKeys": [
+              "inv:state"
+            ],
+            "scenarios": [
+              {
+                "id": "inv:state:1",
+                "title": "Incomplete records stay at the end",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "any stored data"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "any operation runs"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "an incomplete record, if present, is the last one"
+                  }
+                ],
+                "sourceKeys": [
+                  "inv:state"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:op:logCommit",
+            "title": "Logging a commit",
+            "description": "REQ-3",
+            "sourceKeys": [
+              "op:logCommit"
+            ],
+            "scenarios": [
+              {
+                "id": "op:logCommit:1",
+                "title": "A new commit is logged",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a commit not yet present and a log whose end is intact"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the commit is logged"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "a complete record is appended and survives restarts"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:logCommit"
+                ]
+              },
+              {
+                "id": "op:logCommit:2",
+                "title": "A repeated commit is refused",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a commit already present"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it is logged again"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the request is refused"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:logCommit"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:op:publishCheckpoint",
+            "title": "Publishing a checkpoint",
+            "description": "A checkpoint may rewrite the file in the writer's newer format, so older readers can no longer open it (design option: may upgrade). REQ-3, REQ-4",
+            "sourceKeys": [
+              "op:publishCheckpoint"
+            ],
+            "scenarios": [
+              {
+                "id": "op:publishCheckpoint:1",
+                "title": "Publication is all at once",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a checkpoint in progress and new commits logged meanwhile"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the checkpoint is published"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the file holds the checkpointed commits and only their log records are removed"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:publishCheckpoint"
+                ]
+              },
+              {
+                "id": "op:publishCheckpoint:2",
+                "title": "Storage format after publication",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a writer at least as new as the file"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the checkpoint is published"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the file keeps its format or takes the writer's format (chosen by the implementation)"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:publishCheckpoint"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:op:recover",
+            "title": "Recovery after restart",
+            "description": "REQ-3",
+            "sourceKeys": [
+              "op:recover"
+            ],
+            "scenarios": [
+              {
+                "id": "op:recover:1",
+                "title": "An incomplete tail is discarded",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "no damaged record but an incomplete last record"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the database is opened"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it opens and only the incomplete record is dropped"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:recover"
+                ]
+              },
+              {
+                "id": "op:recover:2",
+                "title": "Damaged content stops the open",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a damaged record in the log"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the database is opened"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it reports corruption and leaves the log untouched"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:recover"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:op:canOpen",
+            "title": "Version compatibility",
+            "description": "REQ-4",
+            "sourceKeys": [
+              "op:canOpen"
+            ],
+            "scenarios": [
+              {
+                "id": "op:canOpen:1",
+                "title": "A newer reader opens older files",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a reader at least as new as the file format"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it asks whether it can open the file"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the answer is yes"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:canOpen"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "inv:state": {
+      "version": "sha256:46bcf03533ef0978",
+      "title": "Only the last entry may be incomplete",
+      "summary": "An incomplete record can only be at the end of the log."
+    },
+    "module": {
+      "version": "sha256:c2b3fc34d3a134a4",
+      "title": "Commit log, checkpoint and recovery",
+      "summary": "Which commits survive a restart and which versions can open the file. REQ-3, REQ-4"
+    },
+    "op:beginCheckpoint": {
+      "version": "sha256:3e953af350bb5a4c",
+      "title": "Begin a checkpoint",
+      "summary": "Gathers the commits for the new file."
+    },
+    "op:canOpen": {
+      "version": "sha256:6c7fd0f6af7912f5",
+      "title": "Check whether a version can open the file",
+      "summary": "A reader at least as new as the file can open it. REQ-4"
+    },
+    "op:damageEntry": {
+      "version": "sha256:5f417c73efc9425d",
+      "title": "Storage damages a record",
+      "summary": "A complete record becomes damaged."
+    },
+    "op:logCommit": {
+      "version": "sha256:b9979061f399bdae",
+      "title": "Log a commit",
+      "summary": "The commit is durable once this returns. REQ-3"
+    },
+    "op:publishCheckpoint": {
+      "version": "sha256:be6cfc5466dbd090",
+      "title": "Publish a checkpoint",
+      "summary": "A checkpoint may rewrite the file in the writer's newer format, so older readers can no longer open it (design option: may upgrade). Commits logged meanwhile stay. REQ-3, REQ-4"
+    },
+    "op:recover": {
+      "version": "sha256:64830950c5f8a676",
+      "title": "Recover after restart",
+      "summary": "Drops only an incomplete last record; damaged records stop the open. REQ-3"
+    },
+    "op:tearAppend": {
+      "version": "sha256:44f25365dd096000",
+      "title": "Crash during a log append",
+      "summary": "Leaves an incomplete last record."
+    },
+    "state:Storage": {
+      "version": "sha256:ed80fe1cb430fbdd",
+      "title": "Durable storage",
+      "summary": "The database file, its log and any checkpoint in progress."
+    },
+    "type:Complete": {
+      "version": "sha256:ed7bc765c089ba74",
+      "title": "Complete log entry",
+      "summary": "A fully written record of one commit."
+    },
+    "type:Damaged": {
+      "version": "sha256:a1fcfbf3b90fcece",
+      "title": "Damaged log entry",
+      "summary": "A complete record later harmed by storage damage."
+    },
+    "type:Entry": {
+      "version": "sha256:06d98bd51f3e7ae3",
+      "title": "Log entry",
+      "summary": "One of: complete, incomplete or damaged."
+    },
+    "type:Format": {
+      "version": "sha256:e1c6d52eacaa4344",
+      "title": "Storage format version",
+      "summary": "A positive version number; larger means newer."
+    },
+    "type:OpenResult": {
+      "version": "sha256:468cb3d24ce9e9c0",
+      "title": "Open outcome",
+      "summary": "Result of opening the database after a restart.",
+      "quotes": {
+        "Opened": "Opened",
+        "Corrupt": "Corrupted"
+      }
+    },
+    "type:Torn": {
+      "version": "sha256:ebb7c6dd2eee3ac6",
+      "title": "Incomplete log entry",
+      "summary": "A record cut short by a crash while being appended."
+    },
+    "type:TxId": {
+      "version": "sha256:8c6241634126cd8b",
+      "title": "Transaction identifier",
+      "summary": "Identifies one transaction."
+    }
+  }
+}

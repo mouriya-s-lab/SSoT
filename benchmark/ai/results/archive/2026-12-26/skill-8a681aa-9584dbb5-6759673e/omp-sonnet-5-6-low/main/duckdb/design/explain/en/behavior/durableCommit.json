@@ -1,0 +1,350 @@
+{
+  "schema": 1,
+  "carrier": "quint",
+  "module": "durableCommit",
+  "items": {
+    "action:abortTxn": {
+      "version": "sha256:13f38eac5793aa33",
+      "title": "Roll back a refused transaction",
+      "description": "The refused transaction is undone."
+    },
+    "action:beginTxn": {
+      "version": "sha256:ee2178a047db4c45",
+      "title": "Begin a transaction",
+      "description": "A session starts a transaction with an unused identifier."
+    },
+    "action:crash": {
+      "version": "sha256:806f33f5d19b5eb7",
+      "title": "Process crash",
+      "description": "Unsynced records may be lost and work in progress is forgotten."
+    },
+    "action:makeVisible": {
+      "version": "sha256:8bc1c775804aff1e",
+      "title": "Make the commit visible",
+      "description": "A synced commit becomes visible to others."
+    },
+    "action:reportSuccess": {
+      "version": "sha256:17c45b3bbd5644d6",
+      "title": "Report success",
+      "description": "The caller is told the commit succeeded."
+    },
+    "action:requestCommit": {
+      "version": "sha256:f932cee1cbfd5481",
+      "title": "Ask to commit",
+      "description": "The commit is admitted and queued for logging, or refused and queued for rollback."
+    },
+    "action:restartFrom": {
+      "version": "sha256:464638af21036074",
+      "title": "Restart from recovered commits",
+      "description": "Exactly the recovered commits become visible."
+    },
+    "action:switchHeader": {
+      "version": "sha256:5650f86b28f80dae",
+      "title": "Publish a checkpoint",
+      "description": "REQ-2: synced commits move into the checkpoint image; the log drops only what the image holds."
+    },
+    "action:syncLog": {
+      "version": "sha256:2fe3dc4e0bcb18a7",
+      "title": "Sync the log",
+      "description": "REQ-2: one sync makes every appended commit durable; only then may any of them become visible."
+    },
+    "action:writeLog": {
+      "version": "sha256:43b80a3c8efdd3fe",
+      "title": "Write the commit to the log",
+      "description": "The record is appended but not yet durable."
+    },
+    "gherkin": {
+      "version": "sha256:52f89c700615bb17",
+      "gherkin": {
+        "feature": "Durable commit, checkpoint and crash recovery",
+        "rules": [
+          {
+            "title": "Normal commit",
+            "scenarios": [
+              {
+                "title": "Success is reported only after the commit is durable and visible",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a transaction whose commit is admitted"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it is logged, synced and made visible"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the caller is told it succeeded"
+                  }
+                ]
+              },
+              {
+                "title": "A refused commit is rolled back",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a transaction whose commit is refused"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the session rolls it back"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it has no visible effect"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Crashes and recovery",
+            "scenarios": [
+              {
+                "title": "A reported commit survives a crash",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a commit that was reported successful"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the process crashes and restarts"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the commit is still visible"
+                  }
+                ]
+              },
+              {
+                "title": "An unsynced commit may be lost",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a commit written to the log but not synced"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the process crashes and restarts"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the commit may be gone"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "nobody had been able to see it"
+                  }
+                ]
+              },
+              {
+                "title": "An unseen logged commit can come back",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a logged commit that was never shown"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the process crashes and restarts"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the commit may be recovered and become visible"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Checkpoint",
+            "scenarios": [
+              {
+                "title": "Recovery after a checkpoint keeps checkpointed commits",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "commits moved into the checkpoint image"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the process crashes and restarts"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "they are recovered"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Business red lines",
+            "scenarios": [
+              {
+                "title": "No reported or visible commit is ever lost",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "any order of commits, syncs, checkpoints and crashes"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the system is running"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "every reported or visible commit is durable and visible"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:f4906e923ce2bb18",
+      "title": "Durable commit, checkpoint and crash recovery",
+      "summary": "Collaboration flow among sessions, the committer, the checkpointer and crashes (REQ-1, REQ-2). The risk: a commit reported successful or already visible goes missing after a crash during commit or checkpoint."
+    },
+    "participant:checkpointer": {
+      "version": "sha256:1cd67ff887934c85",
+      "title": "Checkpointer",
+      "description": "Moves synced commits from the log into the checkpoint image."
+    },
+    "participant:committer": {
+      "version": "sha256:27efa87010a52c6d",
+      "title": "Committer",
+      "description": "Writes and syncs the log, makes commits visible and restarts the system."
+    },
+    "participant:crashEnv": {
+      "version": "sha256:9ef8a328bbe89323",
+      "title": "Crash",
+      "description": "The process may crash at any moment."
+    },
+    "participant:session": {
+      "version": "sha256:4df7d4774b8ccb26",
+      "title": "Session",
+      "description": "Starts transactions, asks to commit, rolls back and tells the caller the result."
+    },
+    "property:ackedDurable": {
+      "version": "sha256:7d130a9c71beb932",
+      "title": "Reported commits stay recoverable",
+      "description": "REQ-1, REQ-2: every commit reported successful is synced or checkpointed."
+    },
+    "property:observedStaysVisible": {
+      "version": "sha256:571fe1144aeba64d",
+      "title": "Seen commits stay visible",
+      "description": "REQ-1, REQ-2: once running again, everything ever visible or reported is visible."
+    },
+    "property:safety": {
+      "version": "sha256:46132906e63718df",
+      "title": "Business red-line rule: no reported or visible commit is lost",
+      "description": "All three rules below always hold."
+    },
+    "property:visibleDurable": {
+      "version": "sha256:7f1cd4ad5bc84c24",
+      "title": "Visible commits are durable",
+      "description": "REQ-2: nobody sees a commit that a crash could still take away."
+    },
+    "target:witnessAckedSurvivesCrash": {
+      "version": "sha256:82cbd6caafa77dd4",
+      "title": "Key business scenario: a reported commit survives a crash",
+      "description": "The system runs again after a crash that followed a success report."
+    },
+    "target:witnessCrashAfterCheckpoint": {
+      "version": "sha256:5514cdcb0099753e",
+      "title": "Key business scenario: crash after a checkpoint",
+      "description": "The system recovers after a crash that followed a checkpoint."
+    },
+    "target:witnessUnshownRecovered": {
+      "version": "sha256:bf0bad250cf8698c",
+      "title": "Key business scenario: an unseen commit is recovered",
+      "description": "REQ-2: a commit logged but never shown before the crash comes back."
+    },
+    "target:witnessUnsyncedLost": {
+      "version": "sha256:f601fd07b943470b",
+      "title": "Key business scenario: an unsynced commit is lost",
+      "description": "After a crash, a logged but unsynced commit is gone."
+    },
+    "var:acked": {
+      "version": "sha256:850b788ea9dbb857",
+      "title": "Reported successful",
+      "description": "Commits whose success the caller has been told."
+    },
+    "var:ackedAtCrash": {
+      "version": "sha256:121f469cf146825e",
+      "title": "Reported before the last crash",
+      "description": "Commits reported successful when the last crash happened."
+    },
+    "var:appended": {
+      "version": "sha256:8826177acfdae45d",
+      "title": "Ever logged",
+      "description": "Commits that were ever written to the log."
+    },
+    "var:epoch": {
+      "version": "sha256:e874c475d8b837e0",
+      "title": "Run number",
+      "description": "How many times the process has crashed and restarted."
+    },
+    "var:freshIds": {
+      "version": "sha256:55590728eb873cec",
+      "title": "Unused transaction identifiers",
+      "description": "Identifiers not yet handed out; this survives restarts."
+    },
+    "var:imagedAtCrash": {
+      "version": "sha256:eae505d4e504cbfb",
+      "title": "Checkpointed before the last crash",
+      "description": "Commits already in the checkpoint image when the last crash happened."
+    },
+    "var:shown": {
+      "version": "sha256:3d4649f7ac51caac",
+      "title": "Ever visible",
+      "description": "Commits readers have already been able to see."
+    },
+    "var:toAck": {
+      "version": "sha256:fc489b5bf254d7ed",
+      "title": "Waiting to report success",
+      "description": "Visible commits whose caller has not been told."
+    },
+    "var:toAppend": {
+      "version": "sha256:f9e041708cd290a4",
+      "title": "Waiting to be logged",
+      "description": "Admitted commits not yet written to the log."
+    },
+    "var:toPrepare": {
+      "version": "sha256:ac51bcc02e583992",
+      "title": "Waiting to be checked",
+      "description": "Transactions that will ask to commit."
+    },
+    "var:toPublish": {
+      "version": "sha256:f22c98c3ff2bf082",
+      "title": "Waiting to become visible",
+      "description": "Synced commits not yet visible."
+    },
+    "var:toRestart": {
+      "version": "sha256:1cf1bbaab4007866",
+      "title": "Pending recovery",
+      "description": "What a crash left to restart from; while pending, nothing else runs."
+    },
+    "var:toRollback": {
+      "version": "sha256:9773f337f49dd693",
+      "title": "Waiting to be rolled back",
+      "description": "Refused transactions awaiting rollback."
+    },
+    "var:toSync": {
+      "version": "sha256:df5420c7321a2ada",
+      "title": "Waiting for sync",
+      "description": "Commits written to the log but not yet synced."
+    }
+  }
+}

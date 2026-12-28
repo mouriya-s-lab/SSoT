@@ -1,0 +1,104 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "duckdb_lakeData",
+  "items": {
+    "field:files": {
+      "version": "sha256:1b3e2111ea1638ea",
+      "title": "Existing files",
+      "description": "The set of data files currently present."
+    },
+    "gherkin": {
+      "version": "sha256:3798f594b0b7baf7",
+      "gherkin": {
+        "feature": "Lake data files",
+        "rules": [
+          {
+            "title": "Writing and deleting",
+            "scenarios": [
+              {
+                "title": "A new file is written",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a file that does not exist yet"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it is written"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it exists"
+                  }
+                ]
+              },
+              {
+                "title": "Overwriting is not allowed",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a file that already exists"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "someone tries to write it again"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the request is not allowed"
+                  }
+                ]
+              },
+              {
+                "title": "Deleting removes the file",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a file"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it is deleted"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it no longer exists"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:1890076b55259a4b",
+      "title": "Lake data files",
+      "summary": "Module business rules for which data files exist. A file is written once and never rewritten in place."
+    },
+    "op:putFile": {
+      "version": "sha256:169182f5b316f1c5",
+      "title": "Write a new file",
+      "description": "An existing file is never overwritten: only a new file can be written."
+    },
+    "op:remove": {
+      "version": "sha256:017ab51190af17e8",
+      "title": "Delete a file",
+      "description": "Removes the file; deleting a file that is already gone changes nothing."
+    },
+    "state:Objects": {
+      "version": "sha256:fbc670105dc995e4",
+      "title": "Stored data files",
+      "description": "The data files that exist. Starts empty."
+    },
+    "type:FileId": {
+      "version": "sha256:ed53720fbb3b60da",
+      "title": "File identifier",
+      "description": "Identifies one data file. Its format is not fixed here."
+    }
+  }
+}

@@ -1,0 +1,48 @@
+-- @title: Event Admission and State
+-- Received events await a verdict; a verdict is recorded once and never depends on a rejected event.
+-- Precision stops at citation dependency and verdict kind; the authorisation rules themselves stay unspecified.
+module im_homeserver_admission
+exports
+  types
+    EventId; struct Verdict
+  operations
+    receive : EventId * set of EventId ==> ();
+    admit : EventId ==> Verdict
+definitions
+types
+  EventId = token;
+  Verdict = <Accepted> | <SoftFailed> | <Rejected>;
+  Pending :: cites : set of EventId;
+  Judged ::
+    cites   : set of EventId
+    verdict : Verdict;
+  Event = Pending | Judged;
+
+state Graph of
+  events : map EventId to Event
+inv mk_Graph(es) ==
+  forall e in set dom es &
+    (is_Judged(es(e)) and es(e).verdict <> <Rejected>) =>
+      forall c in set es(e).cites &
+        c in set dom es and is_Judged(es(c)) and es(c).verdict <> <Rejected>
+init s == s = mk_Graph({|->})
+end
+
+operations
+  -- A received event is kept until judged; receiving it again changes nothing.
+  receive(e : EventId, cites : set of EventId)
+  ext wr events
+  pre e not in set cites
+  post (e in set dom events~ and events = events~) or
+       (e not in set dom events~ and events = events~ munion {e |-> mk_Pending(cites)});
+
+  -- An event citing a rejected event is rejected. Which of the three verdicts any other event
+  -- gets is left to the room's authorisation rules.
+  admit(e : EventId) r : Verdict
+  ext wr events
+  pre e in set dom events and is_Pending(events(e)) and
+      forall c in set events(e).cites & c in set dom events and is_Judged(events(c))
+  post events = events~ ++ {e |-> mk_Judged(events~(e).cites, r)} and
+       ((exists c in set events~(e).cites & events~(c).verdict = <Rejected>) => r = <Rejected>);
+
+end im_homeserver_admission

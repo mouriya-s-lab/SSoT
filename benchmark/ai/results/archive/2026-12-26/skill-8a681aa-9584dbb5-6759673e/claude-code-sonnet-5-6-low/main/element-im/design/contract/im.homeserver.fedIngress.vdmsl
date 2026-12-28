@@ -1,0 +1,54 @@
+-- @title: Federation Authenticity
+-- What a remote server may make take effect: signature coverage and the fields a remote template may supply.
+-- Precision stops at signer identity and event form; signature algorithms stay unspecified.
+module im_homeserver_fedIngress
+exports
+  types
+    ServerName; struct Form; struct Shape; struct Inbound; struct Admission; struct Join; struct Template
+  functions
+    effectiveForm : Inbound +> Form;
+    authenticate : Inbound +> Admission;
+    buildJoin : Join * Template +> Join
+definitions
+types
+  ServerName = token;
+  -- A third-party invite carries its own proof; every other event relies on the sender's server.
+  Form = <Ordinary> | <ThirdPartyInvite>;
+  -- What was sent and what redaction leaves of it; redaction never creates a third-party invite.
+  Shape = <PlainEvent> | <InviteKept> | <InviteLostOnRedaction>;
+  HashCheck = <Match> | <Mismatch>;
+  Inbound ::
+    senderServer : ServerName
+    signers      : set of ServerName
+    shape        : Shape
+    hashMatches  : HashCheck;
+  Admission = <Admitted> | <Dropped>;
+  Join ::
+    room    : token
+    target  : token
+    parents : token;
+  Template ::
+    room    : token
+    target  : token
+    parents : token;
+
+functions
+  -- A content hash mismatch leaves only the redacted form in effect.
+  effectiveForm : Inbound +> Form
+  effectiveForm(e) ==
+    if e.shape = <InviteKept> or (e.shape = <InviteLostOnRedaction> and e.hashMatches = <Match>)
+    then <ThirdPartyInvite>
+    else <Ordinary>;
+
+  -- The invite's own proof is checked elsewhere. The sender's server must have signed unless the form that takes effect is a third-party invite.
+  authenticate : Inbound +> Admission
+  authenticate(e) ==
+    if e.senderServer in set e.signers or effectiveForm(e) = <ThirdPartyInvite>
+    then <Admitted>
+    else <Dropped>;
+
+  -- A remote template supplies only the graph position; room and target stay as requested.
+  buildJoin : Join * Template +> Join
+  buildJoin(req, t) == mk_Join(req.room, req.target, t.parents);
+
+end im_homeserver_fedIngress

@@ -1,0 +1,158 @@
+specification {
+  element actor
+  element system
+  element container
+  element store
+  element component
+
+  tag external
+  tag contract
+
+  deploymentNode host
+}
+
+model {
+  app = actor 'Embedding Application' {
+    description '在自身进程内载入数据库并提交读写请求的应用程序或使用者'
+  }
+
+  duckdb = system 'DuckDB' {
+    description '进程内分析型关系数据库，可选挂载湖仓目录管理远端表数据'
+
+    engine = container 'Database Engine' {
+      technology 'Embedded library'
+      description '执行查询并管理事务、目录与已挂载的数据库'
+
+      session = component 'Session Entry' {
+        description '承接应用的请求并划定事务的起止'
+      }
+      query = component 'Query Processing' {
+        description '把请求转为对数据与目录的读写并执行计算'
+      }
+      catalog = component 'Catalog' {
+        description '维护模式对象及其依赖的多版本定义'
+      }
+      txn = component 'Transaction Commit' {
+        #contract
+        description '裁定并发事务能否生效并保持约束成立'
+      }
+      persistence = component 'Persistence and Recovery' {
+        description '把已提交事实写入数据库文件并在重启后还原'
+      }
+      attachment = component 'Database Attachment' {
+        description '挂载与卸载多个数据库并隔离各库故障'
+      }
+      lakeCommit = component 'Lake Transaction' {
+        description '可选部分，读取湖仓版本，写出数据文件并发布新版本'
+        metadata {
+          group 'Optional lakehouse'
+        }
+      }
+      lakeUpkeep = component 'Lake File Upkeep' {
+        description '可选部分，回收不再被任何版本引用的数据文件'
+        metadata {
+          group 'Optional lakehouse'
+        }
+      }
+    }
+
+    dbFile = store 'Database File and Log' {
+      #contract
+      technology 'Single database file with write-ahead log'
+      description '本地数据库已提交事实的权威来源'
+    }
+
+    lakeCatalog = store 'Lake Metadata Catalog' {
+      #contract
+      technology 'SQL database'
+      description '可选，湖仓版本与其数据文件清单的权威来源'
+    }
+
+    lakeData = store 'Lake Data Files' {
+      technology 'Local or object file storage'
+      description '可选，保存湖仓表的数据文件'
+    }
+  }
+
+  remoteFiles = system 'Remote File Services' {
+    #external
+    description '应用数据所在的远程文件与对象存储服务'
+  }
+  externalDb = system 'External Databases' {
+    #external
+    description '可被挂载查询的其他数据库产品'
+  }
+
+  app -> duckdb '提交读写请求'
+  duckdb -> remoteFiles '读写远程数据'
+  duckdb -> externalDb '查询外部表'
+
+  app -> duckdb.engine '提交读写请求'
+  duckdb.engine -> duckdb.dbFile '读写本地数据库'
+  duckdb.engine -> duckdb.lakeCatalog '读取并发布湖仓版本'
+  duckdb.engine -> duckdb.lakeData '读写与回收数据文件'
+  duckdb.engine -> remoteFiles '读写远程数据'
+  duckdb.engine -> externalDb '查询外部表'
+
+  app -> duckdb.engine.session '提交读写请求'
+  duckdb.engine.session -> duckdb.engine.query '交付请求执行'
+  duckdb.engine.session -> duckdb.engine.txn '提交或放弃事务'
+  duckdb.engine.query -> duckdb.engine.catalog '查找模式对象'
+  duckdb.engine.query -> duckdb.engine.attachment '访问已挂载数据库'
+  duckdb.engine.txn -> duckdb.engine.catalog '核对模式变化'
+  duckdb.engine.txn -> duckdb.engine.persistence '要求持久保存提交'
+  duckdb.engine.persistence -> duckdb.dbFile '写入并恢复已提交事实'
+  duckdb.engine.attachment -> duckdb.engine.persistence '打开本地数据库'
+  duckdb.engine.attachment -> externalDb '查询外部表'
+  duckdb.engine.query -> remoteFiles '读写远程数据'
+  duckdb.engine.session -> duckdb.engine.lakeCommit '提交湖仓事务'
+  duckdb.engine.query -> duckdb.engine.lakeCommit '读写湖仓表'
+  duckdb.engine.query -> duckdb.engine.persistence '读取本地表数据'
+  duckdb.engine.session -> duckdb.engine.lakeUpkeep '发起文件回收'
+  duckdb.engine.lakeCommit -> duckdb.lakeData '读写数据文件'
+  duckdb.engine.lakeCommit -> duckdb.lakeCatalog '读取并发布版本'
+  duckdb.engine.lakeUpkeep -> duckdb.lakeCatalog '确认并标记可回收文件'
+  duckdb.engine.lakeUpkeep -> duckdb.lakeData '删除无人引用的文件'
+}
+
+deployment {
+  host appHost 'Application Host' {
+    description '应用进程及其嵌入引擎与本地数据库文件所在主机'
+    instanceOf duckdb.engine
+    instanceOf duckdb.dbFile
+  }
+  host catalogHost 'Catalog Database Host' {
+    description '可选的湖仓元数据库运行位置'
+    instanceOf duckdb.lakeCatalog
+  }
+  host objectHost 'Object Storage' {
+    description '可选的湖仓数据文件存放位置'
+    instanceOf duckdb.lakeData
+  }
+}
+
+views {
+  view index {
+    title 'DuckDB 系统上下文'
+    description 'DuckDB 为谁服务，又访问哪些外部系统'
+    include *
+  }
+  view duckdbView of duckdb {
+    title 'DuckDB 容器图'
+    description 'DuckDB 由引擎与哪些权威存储组成'
+    include *
+  }
+  view engineView of duckdb.engine {
+    title 'Database Engine 组件图'
+    description '引擎内部职责划分以及它们访问哪些存储与外部系统'
+    include *
+  }
+  deployment view deployed {
+    title 'DuckDB 部署图'
+    description '引擎与各存储运行在哪里'
+    include appHost.**
+    include catalogHost.**
+    include objectHost.**
+    exclude * -> * where source.kind is component or target.kind is component
+  }
+}

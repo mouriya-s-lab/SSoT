@@ -1,0 +1,432 @@
+{
+  "generatedBy": "ssot gen",
+  "elements": [
+    {
+      "fqn": "app",
+      "kind": "actor",
+      "parent": null,
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "duckdb",
+      "kind": "system",
+      "parent": null,
+      "children": [
+        "duckdb.commitServer",
+        "duckdb.dbFile",
+        "duckdb.engine",
+        "duckdb.lakeData",
+        "duckdb.lakeMeta",
+        "duckdb.wal"
+      ],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "duckdb.commitServer",
+      "kind": "container",
+      "parent": "duckdb",
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "duckdb.dbFile",
+      "kind": "store",
+      "parent": "duckdb",
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "duckdb.engine",
+      "kind": "container",
+      "parent": "duckdb",
+      "children": [
+        "duckdb.engine.catalog",
+        "duckdb.engine.checkpoint",
+        "duckdb.engine.durability",
+        "duckdb.engine.lakeCommit",
+        "duckdb.engine.lakeUpkeep",
+        "duckdb.engine.query",
+        "duckdb.engine.tables",
+        "duckdb.engine.txn"
+      ],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "duckdb.engine.catalog",
+      "kind": "component",
+      "parent": "duckdb.engine",
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "duckdb.engine.checkpoint",
+      "kind": "component",
+      "parent": "duckdb.engine",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": null,
+      "business": false,
+      "contract": {
+        "module": "duckdb_engine_checkpoint"
+      }
+    },
+    {
+      "fqn": "duckdb.engine.durability",
+      "kind": "component",
+      "parent": "duckdb.engine",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": null,
+      "business": false,
+      "contract": {
+        "module": "duckdb_engine_durability"
+      }
+    },
+    {
+      "fqn": "duckdb.engine.lakeCommit",
+      "kind": "component",
+      "parent": "duckdb.engine",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": null,
+      "business": false,
+      "contract": {
+        "module": "duckdb_engine_lakeCommit"
+      }
+    },
+    {
+      "fqn": "duckdb.engine.lakeUpkeep",
+      "kind": "component",
+      "parent": "duckdb.engine",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": null,
+      "business": false,
+      "contract": {
+        "module": "duckdb_engine_lakeUpkeep"
+      }
+    },
+    {
+      "fqn": "duckdb.engine.query",
+      "kind": "component",
+      "parent": "duckdb.engine",
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "duckdb.engine.tables",
+      "kind": "component",
+      "parent": "duckdb.engine",
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "duckdb.engine.txn",
+      "kind": "component",
+      "parent": "duckdb.engine",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": null,
+      "business": false,
+      "contract": {
+        "module": "duckdb_engine_txn"
+      }
+    },
+    {
+      "fqn": "duckdb.lakeData",
+      "kind": "store",
+      "parent": "duckdb",
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "duckdb.lakeMeta",
+      "kind": "store",
+      "parent": "duckdb",
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "duckdb.wal",
+      "kind": "store",
+      "parent": "duckdb",
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "otherWriters",
+      "kind": "system",
+      "parent": null,
+      "children": [],
+      "tags": [
+        "external"
+      ],
+      "group": null,
+      "business": false,
+      "contract": null
+    }
+  ],
+  "relations": [
+    {
+      "source": "app",
+      "target": "duckdb",
+      "title": "runs SQL"
+    },
+    {
+      "source": "app",
+      "target": "duckdb.engine",
+      "title": "runs SQL"
+    },
+    {
+      "source": "app",
+      "target": "duckdb.engine.query",
+      "title": "runs SQL"
+    },
+    {
+      "source": "duckdb.commitServer",
+      "target": "duckdb.lakeMeta",
+      "title": "publishes queued commits"
+    },
+    {
+      "source": "duckdb.engine",
+      "target": "duckdb.commitServer",
+      "title": "submits lake commits"
+    },
+    {
+      "source": "duckdb.engine",
+      "target": "duckdb.dbFile",
+      "title": "reads and checkpoints"
+    },
+    {
+      "source": "duckdb.engine",
+      "target": "duckdb.lakeData",
+      "title": "writes, reads and deletes files"
+    },
+    {
+      "source": "duckdb.engine",
+      "target": "duckdb.lakeMeta",
+      "title": "reads and updates lake catalog"
+    },
+    {
+      "source": "duckdb.engine",
+      "target": "duckdb.wal",
+      "title": "logs and replays commits"
+    },
+    {
+      "source": "duckdb.engine.checkpoint",
+      "target": "duckdb.dbFile",
+      "title": "writes new database state"
+    },
+    {
+      "source": "duckdb.engine.checkpoint",
+      "target": "duckdb.engine.durability",
+      "title": "retires folded log"
+    },
+    {
+      "source": "duckdb.engine.durability",
+      "target": "duckdb.engine.catalog",
+      "title": "restores schema"
+    },
+    {
+      "source": "duckdb.engine.durability",
+      "target": "duckdb.engine.tables",
+      "title": "restores rows"
+    },
+    {
+      "source": "duckdb.engine.durability",
+      "target": "duckdb.wal",
+      "title": "appends and replays"
+    },
+    {
+      "source": "duckdb.engine.lakeCommit",
+      "target": "duckdb.commitServer",
+      "title": "submits remote commits"
+    },
+    {
+      "source": "duckdb.engine.lakeCommit",
+      "target": "duckdb.lakeData",
+      "title": "writes data files"
+    },
+    {
+      "source": "duckdb.engine.lakeCommit",
+      "target": "duckdb.lakeMeta",
+      "title": "publishes snapshots"
+    },
+    {
+      "source": "duckdb.engine.lakeUpkeep",
+      "target": "duckdb.lakeData",
+      "title": "deletes unneeded files"
+    },
+    {
+      "source": "duckdb.engine.lakeUpkeep",
+      "target": "duckdb.lakeMeta",
+      "title": "expires snapshots and queues files"
+    },
+    {
+      "source": "duckdb.engine.query",
+      "target": "duckdb.engine.catalog",
+      "title": "looks up and changes schema"
+    },
+    {
+      "source": "duckdb.engine.query",
+      "target": "duckdb.engine.lakeCommit",
+      "title": "changes lake tables"
+    },
+    {
+      "source": "duckdb.engine.query",
+      "target": "duckdb.engine.lakeUpkeep",
+      "title": "requests lake maintenance"
+    },
+    {
+      "source": "duckdb.engine.query",
+      "target": "duckdb.engine.tables",
+      "title": "reads and writes rows"
+    },
+    {
+      "source": "duckdb.engine.query",
+      "target": "duckdb.engine.txn",
+      "title": "runs statements in transactions"
+    },
+    {
+      "source": "duckdb.engine.query",
+      "target": "duckdb.lakeData",
+      "title": "reads lake rows"
+    },
+    {
+      "source": "duckdb.engine.query",
+      "target": "duckdb.lakeMeta",
+      "title": "reads snapshots"
+    },
+    {
+      "source": "duckdb.engine.tables",
+      "target": "duckdb.dbFile",
+      "title": "reads stored rows"
+    },
+    {
+      "source": "duckdb.engine.txn",
+      "target": "duckdb.engine.catalog",
+      "title": "commits schema versions"
+    },
+    {
+      "source": "duckdb.engine.txn",
+      "target": "duckdb.engine.checkpoint",
+      "title": "requests checkpoints"
+    },
+    {
+      "source": "duckdb.engine.txn",
+      "target": "duckdb.engine.durability",
+      "title": "records commits"
+    },
+    {
+      "source": "duckdb.engine.txn",
+      "target": "duckdb.engine.tables",
+      "title": "commits row versions"
+    },
+    {
+      "source": "otherWriters",
+      "target": "duckdb",
+      "title": "publishes lake changes"
+    },
+    {
+      "source": "otherWriters",
+      "target": "duckdb.lakeData",
+      "title": "writes data files"
+    },
+    {
+      "source": "otherWriters",
+      "target": "duckdb.lakeMeta",
+      "title": "publishes snapshots"
+    }
+  ],
+  "views": [
+    {
+      "id": "duckdbView",
+      "of": "duckdb",
+      "nodes": [
+        "app",
+        "duckdb",
+        "duckdb.commitServer",
+        "duckdb.dbFile",
+        "duckdb.engine",
+        "duckdb.lakeData",
+        "duckdb.lakeMeta",
+        "duckdb.wal",
+        "otherWriters"
+      ]
+    },
+    {
+      "id": "engineView",
+      "of": "duckdb.engine",
+      "nodes": [
+        "app",
+        "duckdb.commitServer",
+        "duckdb.dbFile",
+        "duckdb.engine",
+        "duckdb.engine.catalog",
+        "duckdb.engine.checkpoint",
+        "duckdb.engine.durability",
+        "duckdb.engine.lakeCommit",
+        "duckdb.engine.lakeUpkeep",
+        "duckdb.engine.query",
+        "duckdb.engine.tables",
+        "duckdb.engine.txn",
+        "duckdb.lakeData",
+        "duckdb.lakeMeta",
+        "duckdb.wal"
+      ]
+    },
+    {
+      "id": "index",
+      "of": null,
+      "nodes": [
+        "app",
+        "duckdb",
+        "otherWriters"
+      ]
+    }
+  ]
+}

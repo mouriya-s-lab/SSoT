@@ -1,0 +1,58 @@
+-- @title: Client Device and Identity Trust
+-- Identity trust comes from the user's own verification; under <EveryUnblocked> unsigned devices still receive keys.
+-- Precision stops at who may receive room keys; verification protocols live in the crypto library.
+module im_client_trust
+exports
+  types
+    UserId; IdentityKey; DeviceId; struct Device; struct Recipient; struct Rule; struct Identity
+  operations
+    verifyIdentity : UserId * IdentityKey ==> ();
+    observeIdentity : UserId * IdentityKey ==> Identity;
+    recipients : set of Device * Rule ==> set of Recipient
+definitions
+types
+  UserId = token;
+  IdentityKey = token;
+  DeviceId = token;
+  -- signedBy is the identity whose signature the crypto library has already checked.
+  Device ::
+    id       : DeviceId
+    owner    : UserId
+    signedBy : [IdentityKey]
+    standing : <Allowed> | <Blocked>;
+  -- Device identifiers are only unique per owner.
+  Recipient ::
+    owner : UserId
+    id    : DeviceId;
+  -- The recipient rule the user has chosen.
+  Rule = <EveryUnblocked> | <VerifiedOnly>;
+  Identity = <Trusted> | <Changed> | <Unverified>;
+
+state Pins of
+  pins : map UserId to IdentityKey
+init s == s = mk_Pins({|->})
+end
+
+operations
+  -- Only the user's own verification records a trusted identity.
+  verifyIdentity(u : UserId, k : IdentityKey)
+  ext wr pins
+  post pins = pins~ ++ {u |-> k};
+
+  -- REQ-1: a key served by the homeserver never replaces a verified one; a mismatch is reported.
+  observeIdentity(u : UserId, k : IdentityKey) r : Identity
+  ext rd pins
+  post r = (if u not in set dom pins then <Unverified>
+            elseif pins(u) = k then <Trusted>
+            else <Changed>);
+
+  -- REQ-1: blocked devices never receive keys; under VerifiedOnly a device needs a signature by a verified identity.
+  recipients(devices : set of Device, rule : Rule) r : set of Recipient
+  ext rd pins
+  pre forall a, b in set devices & (a.owner = b.owner and a.id = b.id) => a = b
+  post r = {mk_Recipient(d.owner, d.id) | d in set devices &
+              d.standing = <Allowed> and
+              (rule = <VerifiedOnly> =>
+                 d.owner in set dom pins and d.signedBy = pins(d.owner))};
+
+end im_client_trust

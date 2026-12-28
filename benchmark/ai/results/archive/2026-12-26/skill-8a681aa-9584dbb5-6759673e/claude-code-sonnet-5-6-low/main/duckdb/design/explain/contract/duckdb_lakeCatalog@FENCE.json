@@ -1,0 +1,252 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "duckdb_lakeCatalog",
+  "items": {
+    "field:files": {
+      "version": "sha256:402d4628431e7ac0",
+      "title": "File standing",
+      "description": "For each known file: current, superseded but retained, or fenced off."
+    },
+    "gherkin": {
+      "version": "sha256:2f4232b56880def1",
+      "gherkin": {
+        "feature": "Lake metadata catalog (design option FENCE: fence files before deleting)",
+        "narrative": "Which data files versions use, and how unused ones are identified.",
+        "rules": [
+          {
+            "title": "Publishing a change",
+            "description": "All or nothing (REQ-5).",
+            "sourceKeys": [
+              "op:publish"
+            ],
+            "scenarios": [
+              {
+                "title": "A change takes effect as a whole",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "file f1 is current and f2 is new"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a writer publishes f2 replacing f1"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the answer may be published, making f2 current and keeping f1 as an older file"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the answer may instead be conflict, leaving the catalog unchanged"
+                  }
+                ]
+              },
+              {
+                "title": "A superseded file cannot be superseded again",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "file f1 is no longer current"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a change tries to replace f1"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the answer is conflict and the catalog is unchanged"
+                  }
+                ]
+              },
+              {
+                "title": "Overlapping new and replaced files are refused",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a change lists f1 as both new and replaced"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it is published"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the call is refused"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Expiring old versions",
+            "description": "Current files are never forgotten.",
+            "sourceKeys": [
+              "op:expire"
+            ],
+            "scenarios": [
+              {
+                "title": "An older file is forgotten",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "f1 is superseded"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "f1 expires"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the catalog no longer retains f1"
+                  }
+                ]
+              },
+              {
+                "title": "A current file cannot expire",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "f1 is current"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "f1 is expired"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the call is refused"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Clean-up",
+            "description": "A file is fenced before it can be deleted.",
+            "sourceKeys": [
+              "op:condemn",
+              "op:current"
+            ],
+            "scenarios": [
+              {
+                "title": "An unused file is fenced",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "no version uses f3"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "clean-up asks to fence f3"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "f3 is returned and may be deleted"
+                  }
+                ]
+              },
+              {
+                "title": "A used file is not handed to clean-up",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "f1 is current or retained"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "clean-up asks to fence f1"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "f1 is not returned"
+                  }
+                ]
+              },
+              {
+                "title": "A fenced file can never be published",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "f3 is fenced"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a late commit tries to publish f3"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the answer is conflict"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:3802168fa769415f",
+      "title": "Lake metadata catalog (design option FENCE: fence files before deleting)",
+      "summary": "Which data files are in use; clean-up approach: fence files before deleting.",
+      "description": "The authoritative record of which data files the current and retained versions use. A file identifier covers the file together with its row deletions. Schema, statistics and version labels are not covered."
+    },
+    "op:condemn": {
+      "version": "sha256:74d05c05fa4b2f1a",
+      "title": "Fence files for clean-up",
+      "description": "Returns the candidates that are unknown or already fenced, and fences them. Only these may be deleted, and they can never be published afterwards."
+    },
+    "op:current": {
+      "version": "sha256:d58f55f8e5620690",
+      "title": "Read the current version",
+      "description": "Returns the files of the current version, on which a writer builds its change."
+    },
+    "op:expire": {
+      "version": "sha256:e3e5d07ed8e666d1",
+      "title": "Expire old versions",
+      "description": "Forgets only files the current version no longer uses; any known file listed must be superseded."
+    },
+    "op:publish": {
+      "version": "sha256:53af30660b8bfda1",
+      "title": "Publish a change",
+      "description": "The new and replaced files must not overlap, and a new file already known to the catalog must be fenced off. The change takes effect whole or not at all (REQ-5); a superseded or fenced file cannot be brought back."
+    },
+    "state:Catalog": {
+      "version": "sha256:0a500ffc31b90f83",
+      "title": "Catalog",
+      "description": "The catalog's record of data files."
+    },
+    "type:FileId": {
+      "version": "sha256:ed53720fbb3b60da",
+      "title": "Data file identifier",
+      "description": "A data file together with its row deletions; format left open."
+    },
+    "type:Publication": {
+      "version": "sha256:6b00ef7418b5f4d1",
+      "title": "Publish answer",
+      "description": "Whether a change took effect.",
+      "quotes": {
+        "Published": "Published",
+        "Conflict": "Conflict"
+      }
+    },
+    "type:Standing": {
+      "version": "sha256:1d891a27669f9c5b",
+      "title": "File standing",
+      "description": "Current, superseded or fenced off.",
+      "quotes": {
+        "Current": "Current",
+        "Superseded": "Superseded",
+        "Condemned": "Fenced off"
+      }
+    }
+  }
+}

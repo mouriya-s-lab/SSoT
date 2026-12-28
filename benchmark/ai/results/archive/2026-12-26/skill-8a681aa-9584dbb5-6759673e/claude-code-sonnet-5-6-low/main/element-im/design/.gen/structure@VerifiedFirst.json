@@ -1,0 +1,561 @@
+{
+  "generatedBy": "ssot gen",
+  "elements": [
+    {
+      "fqn": "admin",
+      "kind": "actor",
+      "parent": null,
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "im",
+      "kind": "system",
+      "parent": null,
+      "children": [
+        "im.client",
+        "im.database",
+        "im.homeserver",
+        "im.localStore",
+        "im.media"
+      ],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "im.client",
+      "kind": "container",
+      "parent": "im",
+      "children": [
+        "im.client.crypto",
+        "im.client.rooms",
+        "im.client.session",
+        "im.client.trust",
+        "im.client.widgets"
+      ],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "im.client.crypto",
+      "kind": "component",
+      "parent": "im.client",
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "im.client.rooms",
+      "kind": "component",
+      "parent": "im.client",
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "im.client.session",
+      "kind": "component",
+      "parent": "im.client",
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "im.client.trust",
+      "kind": "component",
+      "parent": "im.client",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": null,
+      "business": false,
+      "contract": {
+        "module": "im_client_trust"
+      }
+    },
+    {
+      "fqn": "im.client.widgets",
+      "kind": "component",
+      "parent": "im.client",
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "im.database",
+      "kind": "store",
+      "parent": "im",
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "im.homeserver",
+      "kind": "container",
+      "parent": "im",
+      "children": [
+        "im.homeserver.admission",
+        "im.homeserver.backup",
+        "im.homeserver.clientApi",
+        "im.homeserver.delivery",
+        "im.homeserver.fedEgress",
+        "im.homeserver.fedIngress",
+        "im.homeserver.keys",
+        "im.homeserver.membership"
+      ],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "im.homeserver.admission",
+      "kind": "component",
+      "parent": "im.homeserver",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": null,
+      "business": false,
+      "contract": {
+        "module": "im_homeserver_admission"
+      }
+    },
+    {
+      "fqn": "im.homeserver.backup",
+      "kind": "component",
+      "parent": "im.homeserver",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": null,
+      "business": false,
+      "contract": {
+        "module": "im_homeserver_backup"
+      }
+    },
+    {
+      "fqn": "im.homeserver.clientApi",
+      "kind": "component",
+      "parent": "im.homeserver",
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "im.homeserver.delivery",
+      "kind": "component",
+      "parent": "im.homeserver",
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "im.homeserver.fedEgress",
+      "kind": "component",
+      "parent": "im.homeserver",
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "im.homeserver.fedIngress",
+      "kind": "component",
+      "parent": "im.homeserver",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": null,
+      "business": false,
+      "contract": {
+        "module": "im_homeserver_fedIngress"
+      }
+    },
+    {
+      "fqn": "im.homeserver.keys",
+      "kind": "component",
+      "parent": "im.homeserver",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": null,
+      "business": false,
+      "contract": {
+        "module": "im_homeserver_keys"
+      }
+    },
+    {
+      "fqn": "im.homeserver.membership",
+      "kind": "component",
+      "parent": "im.homeserver",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": null,
+      "business": false,
+      "contract": {
+        "module": "im_homeserver_membership"
+      }
+    },
+    {
+      "fqn": "im.localStore",
+      "kind": "store",
+      "parent": "im",
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "im.media",
+      "kind": "store",
+      "parent": "im",
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "remote",
+      "kind": "system",
+      "parent": null,
+      "children": [],
+      "tags": [
+        "external"
+      ],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "user",
+      "kind": "actor",
+      "parent": null,
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    }
+  ],
+  "relations": [
+    {
+      "source": "admin",
+      "target": "im",
+      "title": "configures"
+    },
+    {
+      "source": "admin",
+      "target": "im.homeserver",
+      "title": "configures"
+    },
+    {
+      "source": "admin",
+      "target": "im.homeserver.clientApi",
+      "title": "administers"
+    },
+    {
+      "source": "im",
+      "target": "remote",
+      "title": "exchanges room events and keys with"
+    },
+    {
+      "source": "im.client",
+      "target": "im.homeserver",
+      "title": "sends messages to and syncs from"
+    },
+    {
+      "source": "im.client",
+      "target": "im.homeserver.clientApi",
+      "title": "sends requests to"
+    },
+    {
+      "source": "im.client",
+      "target": "im.localStore",
+      "title": "keeps keys and cache in"
+    },
+    {
+      "source": "im.client.crypto",
+      "target": "im.client.trust",
+      "title": "asks for key recipients from"
+    },
+    {
+      "source": "im.client.crypto",
+      "target": "im.homeserver",
+      "title": "publishes and claims keys on"
+    },
+    {
+      "source": "im.client.crypto",
+      "target": "im.localStore",
+      "title": "keeps keys in"
+    },
+    {
+      "source": "im.client.rooms",
+      "target": "im.client.crypto",
+      "title": "asks to encrypt and decrypt"
+    },
+    {
+      "source": "im.client.rooms",
+      "target": "im.client.session",
+      "title": "sends messages through"
+    },
+    {
+      "source": "im.client.rooms",
+      "target": "im.client.widgets",
+      "title": "opens widgets in"
+    },
+    {
+      "source": "im.client.session",
+      "target": "im.client.rooms",
+      "title": "feeds updates to"
+    },
+    {
+      "source": "im.client.session",
+      "target": "im.homeserver",
+      "title": "sends messages to and syncs from"
+    },
+    {
+      "source": "im.client.session",
+      "target": "im.localStore",
+      "title": "caches sync data in"
+    },
+    {
+      "source": "im.homeserver",
+      "target": "im.database",
+      "title": "records rooms and keys in"
+    },
+    {
+      "source": "im.homeserver",
+      "target": "im.media",
+      "title": "stores media in"
+    },
+    {
+      "source": "im.homeserver",
+      "target": "remote",
+      "title": "sends events and queries to"
+    },
+    {
+      "source": "im.homeserver.admission",
+      "target": "im.database",
+      "title": "records events in"
+    },
+    {
+      "source": "im.homeserver.admission",
+      "target": "im.homeserver.fedEgress",
+      "title": "hands new room events to"
+    },
+    {
+      "source": "im.homeserver.backup",
+      "target": "im.database",
+      "title": "records backups in"
+    },
+    {
+      "source": "im.homeserver.clientApi",
+      "target": "im.homeserver.admission",
+      "title": "submits local events to"
+    },
+    {
+      "source": "im.homeserver.clientApi",
+      "target": "im.homeserver.backup",
+      "title": "saves and restores keys in"
+    },
+    {
+      "source": "im.homeserver.clientApi",
+      "target": "im.homeserver.delivery",
+      "title": "fetches updates from"
+    },
+    {
+      "source": "im.homeserver.clientApi",
+      "target": "im.homeserver.keys",
+      "title": "publishes and claims keys in"
+    },
+    {
+      "source": "im.homeserver.clientApi",
+      "target": "im.homeserver.membership",
+      "title": "requests membership changes from"
+    },
+    {
+      "source": "im.homeserver.clientApi",
+      "target": "im.media",
+      "title": "uploads and reads media in"
+    },
+    {
+      "source": "im.homeserver.delivery",
+      "target": "im.database",
+      "title": "reads updates from"
+    },
+    {
+      "source": "im.homeserver.fedEgress",
+      "target": "remote",
+      "title": "sends to"
+    },
+    {
+      "source": "im.homeserver.fedIngress",
+      "target": "im.homeserver.admission",
+      "title": "hands authentic events to"
+    },
+    {
+      "source": "im.homeserver.fedIngress",
+      "target": "im.homeserver.keys",
+      "title": "queries keys from"
+    },
+    {
+      "source": "im.homeserver.fedIngress",
+      "target": "im.homeserver.membership",
+      "title": "hands remote invites to"
+    },
+    {
+      "source": "im.homeserver.keys",
+      "target": "im.database",
+      "title": "records keys in"
+    },
+    {
+      "source": "im.homeserver.keys",
+      "target": "im.homeserver.fedEgress",
+      "title": "announces device changes through"
+    },
+    {
+      "source": "im.homeserver.membership",
+      "target": "im.database",
+      "title": "records invites in"
+    },
+    {
+      "source": "im.homeserver.membership",
+      "target": "im.homeserver.admission",
+      "title": "submits membership events to"
+    },
+    {
+      "source": "im.homeserver.membership",
+      "target": "im.homeserver.fedEgress",
+      "title": "asks remote servers through"
+    },
+    {
+      "source": "remote",
+      "target": "im",
+      "title": "sends room events and queries to"
+    },
+    {
+      "source": "remote",
+      "target": "im.homeserver",
+      "title": "delivers events and queries to"
+    },
+    {
+      "source": "remote",
+      "target": "im.homeserver.fedIngress",
+      "title": "sends events and queries to"
+    },
+    {
+      "source": "user",
+      "target": "im",
+      "title": "chats and verifies devices through"
+    },
+    {
+      "source": "user",
+      "target": "im.client",
+      "title": "chats and verifies devices in"
+    },
+    {
+      "source": "user",
+      "target": "im.client.rooms",
+      "title": "reads and writes messages in"
+    },
+    {
+      "source": "user",
+      "target": "im.client.trust",
+      "title": "verifies devices in"
+    }
+  ],
+  "views": [
+    {
+      "id": "clientView",
+      "of": "im.client",
+      "nodes": [
+        "im.client",
+        "im.client.crypto",
+        "im.client.rooms",
+        "im.client.session",
+        "im.client.trust",
+        "im.client.widgets",
+        "im.homeserver",
+        "im.localStore",
+        "user"
+      ]
+    },
+    {
+      "id": "homeserverView",
+      "of": "im.homeserver",
+      "nodes": [
+        "admin",
+        "im.client",
+        "im.database",
+        "im.homeserver",
+        "im.homeserver.admission",
+        "im.homeserver.backup",
+        "im.homeserver.clientApi",
+        "im.homeserver.delivery",
+        "im.homeserver.fedEgress",
+        "im.homeserver.fedIngress",
+        "im.homeserver.keys",
+        "im.homeserver.membership",
+        "im.media",
+        "remote"
+      ]
+    },
+    {
+      "id": "imView",
+      "of": "im",
+      "nodes": [
+        "admin",
+        "im",
+        "im.client",
+        "im.database",
+        "im.homeserver",
+        "im.localStore",
+        "im.media",
+        "remote",
+        "user"
+      ]
+    },
+    {
+      "id": "index",
+      "of": null,
+      "nodes": [
+        "admin",
+        "im",
+        "remote",
+        "user"
+      ]
+    }
+  ]
+}

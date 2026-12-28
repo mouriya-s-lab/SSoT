@@ -1,0 +1,740 @@
+{
+  "generatedBy": "ssot gen",
+  "elements": [
+    {
+      "fqn": "admin",
+      "kind": "actor",
+      "parent": null,
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "authProvider",
+      "kind": "system",
+      "parent": null,
+      "children": [],
+      "tags": [
+        "external"
+      ],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "bridges",
+      "kind": "system",
+      "parent": null,
+      "children": [],
+      "tags": [
+        "external"
+      ],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "callServices",
+      "kind": "system",
+      "parent": null,
+      "children": [],
+      "tags": [
+        "external"
+      ],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "identity",
+      "kind": "system",
+      "parent": null,
+      "children": [],
+      "tags": [
+        "external"
+      ],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "im",
+      "kind": "system",
+      "parent": null,
+      "children": [
+        "im.database",
+        "im.desktop",
+        "im.deviceStore",
+        "im.homeserver",
+        "im.mediaStore",
+        "im.searchIndex",
+        "im.web"
+      ],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "im.database",
+      "kind": "store",
+      "parent": "im",
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "im.desktop",
+      "kind": "container",
+      "parent": "im",
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "im.deviceStore",
+      "kind": "store",
+      "parent": "im",
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "im.homeserver",
+      "kind": "container",
+      "parent": "im",
+      "children": [
+        "im.homeserver.authorization",
+        "im.homeserver.clientApi",
+        "im.homeserver.delivery",
+        "im.homeserver.federation",
+        "im.homeserver.keys",
+        "im.homeserver.roomEvents",
+        "im.homeserver.services"
+      ],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "im.homeserver.authorization",
+      "kind": "component",
+      "parent": "im.homeserver",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": null,
+      "business": false,
+      "contract": {
+        "module": "im_homeserver_authorization"
+      }
+    },
+    {
+      "fqn": "im.homeserver.clientApi",
+      "kind": "component",
+      "parent": "im.homeserver",
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "im.homeserver.delivery",
+      "kind": "component",
+      "parent": "im.homeserver",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": null,
+      "business": false,
+      "contract": {
+        "module": "im_homeserver_delivery"
+      }
+    },
+    {
+      "fqn": "im.homeserver.federation",
+      "kind": "component",
+      "parent": "im.homeserver",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": null,
+      "business": false,
+      "contract": {
+        "module": "im_homeserver_federation"
+      }
+    },
+    {
+      "fqn": "im.homeserver.keys",
+      "kind": "component",
+      "parent": "im.homeserver",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": null,
+      "business": false,
+      "contract": {
+        "module": "im_homeserver_keys"
+      }
+    },
+    {
+      "fqn": "im.homeserver.roomEvents",
+      "kind": "component",
+      "parent": "im.homeserver",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": null,
+      "business": false,
+      "contract": {
+        "module": "im_homeserver_roomEvents"
+      }
+    },
+    {
+      "fqn": "im.homeserver.services",
+      "kind": "component",
+      "parent": "im.homeserver",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": null,
+      "business": false,
+      "contract": {
+        "module": "im_homeserver_services"
+      }
+    },
+    {
+      "fqn": "im.mediaStore",
+      "kind": "store",
+      "parent": "im",
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "im.searchIndex",
+      "kind": "store",
+      "parent": "im",
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "im.web",
+      "kind": "container",
+      "parent": "im",
+      "children": [
+        "im.web.chat",
+        "im.web.recovery",
+        "im.web.trust"
+      ],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "im.web.chat",
+      "kind": "component",
+      "parent": "im.web",
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "im.web.recovery",
+      "kind": "component",
+      "parent": "im.web",
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "im.web.trust",
+      "kind": "component",
+      "parent": "im.web",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": null,
+      "business": false,
+      "contract": {
+        "module": "im_web_trust"
+      }
+    },
+    {
+      "fqn": "notifications",
+      "kind": "system",
+      "parent": null,
+      "children": [],
+      "tags": [
+        "external"
+      ],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "remoteServers",
+      "kind": "system",
+      "parent": null,
+      "children": [],
+      "tags": [
+        "external"
+      ],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "user",
+      "kind": "actor",
+      "parent": null,
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    }
+  ],
+  "relations": [
+    {
+      "source": "admin",
+      "target": "im",
+      "title": "administers"
+    },
+    {
+      "source": "admin",
+      "target": "im.homeserver",
+      "title": "administers"
+    },
+    {
+      "source": "admin",
+      "target": "im.homeserver.clientApi",
+      "title": "administers"
+    },
+    {
+      "source": "bridges",
+      "target": "im",
+      "title": "acts for users on"
+    },
+    {
+      "source": "bridges",
+      "target": "im.homeserver",
+      "title": "acts for users on"
+    },
+    {
+      "source": "bridges",
+      "target": "im.homeserver.clientApi",
+      "title": "acts for users on"
+    },
+    {
+      "source": "im",
+      "target": "authProvider",
+      "title": "authenticates logins with"
+    },
+    {
+      "source": "im",
+      "target": "bridges",
+      "title": "pushes events to"
+    },
+    {
+      "source": "im",
+      "target": "callServices",
+      "title": "joins calls and widgets at"
+    },
+    {
+      "source": "im",
+      "target": "identity",
+      "title": "resolves invitations at"
+    },
+    {
+      "source": "im",
+      "target": "notifications",
+      "title": "notifies users through"
+    },
+    {
+      "source": "im",
+      "target": "remoteServers",
+      "title": "sends local events and key queries to"
+    },
+    {
+      "source": "im.desktop",
+      "target": "im.searchIndex",
+      "title": "indexes messages in"
+    },
+    {
+      "source": "im.desktop",
+      "target": "im.web",
+      "title": "hosts"
+    },
+    {
+      "source": "im.desktop",
+      "target": "im.web.chat",
+      "title": "hosts"
+    },
+    {
+      "source": "im.homeserver",
+      "target": "authProvider",
+      "title": "authenticates logins with"
+    },
+    {
+      "source": "im.homeserver",
+      "target": "bridges",
+      "title": "pushes events to"
+    },
+    {
+      "source": "im.homeserver",
+      "target": "identity",
+      "title": "resolves invitations at"
+    },
+    {
+      "source": "im.homeserver",
+      "target": "im.database",
+      "title": "records facts in"
+    },
+    {
+      "source": "im.homeserver",
+      "target": "im.mediaStore",
+      "title": "stores media in"
+    },
+    {
+      "source": "im.homeserver",
+      "target": "notifications",
+      "title": "notifies users through"
+    },
+    {
+      "source": "im.homeserver",
+      "target": "remoteServers",
+      "title": "sends local events and key queries to"
+    },
+    {
+      "source": "im.homeserver.clientApi",
+      "target": "authProvider",
+      "title": "authenticates logins with"
+    },
+    {
+      "source": "im.homeserver.clientApi",
+      "target": "im.database",
+      "title": "records accounts and sessions in"
+    },
+    {
+      "source": "im.homeserver.clientApi",
+      "target": "im.homeserver.delivery",
+      "title": "reads changes through"
+    },
+    {
+      "source": "im.homeserver.clientApi",
+      "target": "im.homeserver.keys",
+      "title": "manages keys through"
+    },
+    {
+      "source": "im.homeserver.clientApi",
+      "target": "im.homeserver.roomEvents",
+      "title": "submits events to"
+    },
+    {
+      "source": "im.homeserver.clientApi",
+      "target": "im.homeserver.services",
+      "title": "uploads media and purges history through"
+    },
+    {
+      "source": "im.homeserver.delivery",
+      "target": "im.database",
+      "title": "reads changes from"
+    },
+    {
+      "source": "im.homeserver.delivery",
+      "target": "im.homeserver.services",
+      "title": "triggers notifications in"
+    },
+    {
+      "source": "im.homeserver.federation",
+      "target": "im.homeserver.keys",
+      "title": "relays key queries to"
+    },
+    {
+      "source": "im.homeserver.federation",
+      "target": "im.homeserver.roomEvents",
+      "title": "hands checked events to"
+    },
+    {
+      "source": "im.homeserver.federation",
+      "target": "remoteServers",
+      "title": "sends local events and key queries to"
+    },
+    {
+      "source": "im.homeserver.keys",
+      "target": "im.database",
+      "title": "records keys and pending messages in"
+    },
+    {
+      "source": "im.homeserver.keys",
+      "target": "im.homeserver.delivery",
+      "title": "announces device changes to"
+    },
+    {
+      "source": "im.homeserver.roomEvents",
+      "target": "identity",
+      "title": "resolves invitations at"
+    },
+    {
+      "source": "im.homeserver.roomEvents",
+      "target": "im.database",
+      "title": "records events in"
+    },
+    {
+      "source": "im.homeserver.roomEvents",
+      "target": "im.homeserver.authorization",
+      "title": "asks for authorization and state"
+    },
+    {
+      "source": "im.homeserver.roomEvents",
+      "target": "im.homeserver.delivery",
+      "title": "announces accepted events to"
+    },
+    {
+      "source": "im.homeserver.roomEvents",
+      "target": "im.homeserver.federation",
+      "title": "sends local events out through"
+    },
+    {
+      "source": "im.homeserver.services",
+      "target": "bridges",
+      "title": "pushes events to"
+    },
+    {
+      "source": "im.homeserver.services",
+      "target": "im.database",
+      "title": "removes history from"
+    },
+    {
+      "source": "im.homeserver.services",
+      "target": "im.mediaStore",
+      "title": "stores media in"
+    },
+    {
+      "source": "im.homeserver.services",
+      "target": "notifications",
+      "title": "notifies users through"
+    },
+    {
+      "source": "im.web",
+      "target": "callServices",
+      "title": "joins calls and widgets at"
+    },
+    {
+      "source": "im.web",
+      "target": "identity",
+      "title": "looks up invitees at"
+    },
+    {
+      "source": "im.web",
+      "target": "im.deviceStore",
+      "title": "keeps session and keys in"
+    },
+    {
+      "source": "im.web",
+      "target": "im.homeserver",
+      "title": "sends requests to and syncs from"
+    },
+    {
+      "source": "im.web",
+      "target": "im.homeserver.clientApi",
+      "title": "sends requests to and syncs from"
+    },
+    {
+      "source": "im.web.chat",
+      "target": "callServices",
+      "title": "joins calls and widgets at"
+    },
+    {
+      "source": "im.web.chat",
+      "target": "identity",
+      "title": "looks up invitees at"
+    },
+    {
+      "source": "im.web.chat",
+      "target": "im.deviceStore",
+      "title": "caches sync data in"
+    },
+    {
+      "source": "im.web.chat",
+      "target": "im.homeserver.clientApi",
+      "title": "sends messages and syncs through"
+    },
+    {
+      "source": "im.web.chat",
+      "target": "im.web.trust",
+      "title": "asks for device trust"
+    },
+    {
+      "source": "im.web.recovery",
+      "target": "im.homeserver.clientApi",
+      "title": "backs up and restores keys through"
+    },
+    {
+      "source": "im.web.recovery",
+      "target": "im.web.trust",
+      "title": "establishes identity with"
+    },
+    {
+      "source": "im.web.trust",
+      "target": "im.deviceStore",
+      "title": "keeps device keys in"
+    },
+    {
+      "source": "im.web.trust",
+      "target": "im.homeserver.clientApi",
+      "title": "fetches and publishes keys through"
+    },
+    {
+      "source": "remoteServers",
+      "target": "im",
+      "title": "sends their events and queries to"
+    },
+    {
+      "source": "remoteServers",
+      "target": "im.homeserver",
+      "title": "sends their events and queries to"
+    },
+    {
+      "source": "remoteServers",
+      "target": "im.homeserver.federation",
+      "title": "sends their events and queries to"
+    },
+    {
+      "source": "user",
+      "target": "im",
+      "title": "chats and manages devices with"
+    },
+    {
+      "source": "user",
+      "target": "im.desktop",
+      "title": "opens the client through"
+    },
+    {
+      "source": "user",
+      "target": "im.web",
+      "title": "chats and manages devices with"
+    },
+    {
+      "source": "user",
+      "target": "im.web.chat",
+      "title": "reads and writes messages in"
+    },
+    {
+      "source": "user",
+      "target": "im.web.recovery",
+      "title": "sets up recovery in"
+    },
+    {
+      "source": "user",
+      "target": "im.web.trust",
+      "title": "verifies devices in"
+    }
+  ],
+  "views": [
+    {
+      "id": "homeserverView",
+      "of": "im.homeserver",
+      "nodes": [
+        "admin",
+        "authProvider",
+        "bridges",
+        "identity",
+        "im.database",
+        "im.homeserver",
+        "im.homeserver.authorization",
+        "im.homeserver.clientApi",
+        "im.homeserver.delivery",
+        "im.homeserver.federation",
+        "im.homeserver.keys",
+        "im.homeserver.roomEvents",
+        "im.homeserver.services",
+        "im.mediaStore",
+        "im.web",
+        "notifications",
+        "remoteServers"
+      ]
+    },
+    {
+      "id": "imView",
+      "of": "im",
+      "nodes": [
+        "admin",
+        "authProvider",
+        "bridges",
+        "callServices",
+        "identity",
+        "im",
+        "im.database",
+        "im.desktop",
+        "im.deviceStore",
+        "im.homeserver",
+        "im.mediaStore",
+        "im.searchIndex",
+        "im.web",
+        "notifications",
+        "remoteServers",
+        "user"
+      ]
+    },
+    {
+      "id": "index",
+      "of": null,
+      "nodes": [
+        "admin",
+        "authProvider",
+        "bridges",
+        "callServices",
+        "identity",
+        "im",
+        "notifications",
+        "remoteServers",
+        "user"
+      ]
+    },
+    {
+      "id": "webView",
+      "of": "im.web",
+      "nodes": [
+        "callServices",
+        "identity",
+        "im.desktop",
+        "im.deviceStore",
+        "im.homeserver",
+        "im.web",
+        "im.web.chat",
+        "im.web.recovery",
+        "im.web.trust",
+        "user"
+      ]
+    }
+  ]
+}

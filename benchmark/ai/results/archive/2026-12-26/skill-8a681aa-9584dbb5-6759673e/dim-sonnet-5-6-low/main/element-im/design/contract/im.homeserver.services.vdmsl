@@ -1,0 +1,56 @@
+-- @title: History Removal and Retained State
+-- Room state snapshots and what each one is built from.
+module im_homeserver_services
+exports
+  types
+    StateId; StoreResult; ReclaimResult
+  operations
+    storeState : StateId * set of StateId ==> StoreResult;
+    purgeEvents : StateId ==> ();
+    reclaim : StateId ==> ReclaimResult
+definitions
+types
+  StateId = token;
+  StoreResult = <Stored> | <Refused>;
+  ReclaimResult = <Reclaimed> | <Kept>;
+
+state History of
+  builtFrom : map StateId to set of StateId
+  retained : set of StateId
+  current : [StateId]
+-- REQ-9: retained state and everything it is built from stays readable.
+inv mk_History(b, r, c) ==
+  r subset dom b and (c <> nil => c in set r) and forall s in set dom b & b(s) subset dom b
+init h == h = mk_History({|->}, {}, nil)
+end
+
+operations
+  storeState(s : StateId, base : set of StateId) r : StoreResult
+  ext wr builtFrom
+      wr retained
+      wr current
+  pre s not in set dom builtFrom and s not in set base
+  post
+    if base subset dom builtFrom~
+    then r = <Stored> and builtFrom = builtFrom~ munion {s |-> base} and
+         retained = retained~ union {s} and current = s
+    else r = <Refused> and builtFrom = builtFrom~ and retained = retained~ and current = current~;
+
+  -- REQ-9: purging history never releases the current room state.
+  purgeEvents(s : StateId)
+  ext wr retained
+      rd current
+  pre s <> current
+  post retained = retained~ \ {s};
+
+  -- REQ-9: state still retained or still built upon is never removed; removal may be later.
+  reclaim(s : StateId) r : ReclaimResult
+  ext wr builtFrom
+      rd retained
+  pre s in set dom builtFrom
+  post
+    (r = <Reclaimed> and s not in set retained and
+     (forall t in set dom builtFrom~ & s not in set builtFrom~(t)) and
+     builtFrom = {s} <-: builtFrom~) or
+    (r = <Kept> and builtFrom = builtFrom~);
+end im_homeserver_services

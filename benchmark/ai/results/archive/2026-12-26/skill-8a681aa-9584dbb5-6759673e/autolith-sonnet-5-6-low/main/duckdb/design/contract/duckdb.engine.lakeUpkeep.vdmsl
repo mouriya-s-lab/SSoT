@@ -1,0 +1,52 @@
+-- @title: Lake File Reclamation
+-- Which data files exist, which snapshots need them, and which are still being written.
+module duckdb_engine_lakeUpkeep
+exports
+  types
+    FileId; SnapshotId; struct FileSet
+  operations
+    upload : FileId ==> ();
+    reference : FileId * SnapshotId ==> ();
+    letGo : FileId ==> ();
+    expire : SnapshotId ==> ();
+    reclaim : FileId ==> <Deleted> | <Kept>
+definitions
+types
+  FileId = token;
+  SnapshotId = token;
+  FileSet = set of FileId;
+state Files of
+  refs : map FileId to set of SnapshotId
+  guarded : FileSet
+inv mk_Files(rs, gs) == gs subset dom rs
+init s == s = mk_Files({|->}, {})
+end
+operations
+  upload(f : FileId)
+  ext wr refs, guarded
+  pre f not in set dom refs
+  post refs = refs~ munion {f |-> {}} and guarded = guarded~ union {f};
+
+  reference(f : FileId, s : SnapshotId)
+  ext wr refs, guarded
+  pre f in set dom refs
+  post refs = refs~ ++ {f |-> refs~(f) union {s}} and guarded = guarded~ \ {f};
+
+  -- The writer is finished with a file that no snapshot will take.
+  letGo(f : FileId)
+  ext wr guarded
+  post guarded = guarded~ \ {f};
+
+  expire(s : SnapshotId)
+  ext wr refs
+  post refs = {f |-> refs~(f) \ {s} | f in set dom refs~};
+
+  -- REQ-4: time travel keeps working, because no file of an unexpired snapshot is deleted.
+  -- A file needed by a snapshot or still guarded is never deleted. Keeping an unneeded file is allowed.
+  reclaim(f : FileId) r : <Deleted> | <Kept>
+  ext rd guarded
+      wr refs
+  pre f in set dom refs
+  post (r = <Deleted> => f not in set guarded and refs~(f) = {} and refs = {f} <-: refs~) and
+       (r = <Kept> => refs = refs~);
+end duckdb_engine_lakeUpkeep

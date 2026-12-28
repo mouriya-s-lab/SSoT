@@ -1,0 +1,187 @@
+{
+  "schema": 1,
+  "carrier": "quint",
+  "module": "checkpointRecovery",
+  "items": {
+    "action:freeSpace": {
+      "version": "sha256:210d5b890e7c7f30",
+      "title": "Free leftover blocks",
+      "summary": "After the database stops, unpublished blocks and reader holds are cleared."
+    },
+    "action:logAppend": {
+      "version": "sha256:5e0f107587dd6447",
+      "title": "Log a commit",
+      "summary": "The client submits a commit and it is added to the log."
+    },
+    "action:pinReader": {
+      "version": "sha256:0c13e76114dee129",
+      "title": "Reader starts",
+      "summary": "A reader holds the current image."
+    },
+    "action:powerLoss": {
+      "version": "sha256:cba78f4d40b09194",
+      "title": "Crash",
+      "summary": "Safely stored records survive and the rest may be partly lost."
+    },
+    "action:releaseReader": {
+      "version": "sha256:b23cca84e3fefcdc",
+      "title": "Reader finishes",
+      "summary": "The reader lets go of its blocks."
+    },
+    "action:restartEngine": {
+      "version": "sha256:e0b90011506fd80e",
+      "title": "Restart and read the log",
+      "summary": "Recover commits from the image and the log (REQ-1)."
+    },
+    "action:resync": {
+      "version": "sha256:2b270302ac356000",
+      "title": "Save recovered log and resume",
+      "summary": "Recovered records are saved to disk before serving (REQ-1)."
+    },
+    "action:retireLog": {
+      "version": "sha256:e467f306de33f3f4",
+      "title": "Trim the log",
+      "summary": "Commits held in the image are removed from the log."
+    },
+    "action:startCheckpoint": {
+      "version": "sha256:20d1deed6b9e0f3f",
+      "title": "Start a checkpoint",
+      "summary": "Choose the logged commits to include in a new image."
+    },
+    "action:switchImage": {
+      "version": "sha256:4f5c8523cac0e661",
+      "title": "Switch to the new image",
+      "summary": "The new image replaces the old one in one step."
+    },
+    "action:syncFail": {
+      "version": "sha256:949bf17b186c5719",
+      "title": "Save to disk fails",
+      "summary": "Nothing is confirmed and the database stops serving."
+    },
+    "action:syncOk": {
+      "version": "sha256:b56aa1ba6f271e5b",
+      "title": "Save succeeds and commits are confirmed",
+      "summary": "A commit is confirmed only after a successful save to disk (REQ-1)."
+    },
+    "action:writeBlock": {
+      "version": "sha256:356f55a6c815c8f3",
+      "title": "Write a new image block",
+      "summary": "A free block receives the new image."
+    },
+    "module": {
+      "version": "sha256:a241526b644befe7",
+      "title": "Checkpoint and crash recovery",
+      "summary": "A crash around a checkpoint or a restart must not lose or double a confirmed commit (REQ-1)."
+    },
+    "participant:client": {
+      "version": "sha256:fbbcc86c7295405c",
+      "title": "Client",
+      "summary": "Submits commits."
+    },
+    "participant:crashEnv": {
+      "version": "sha256:e0b6de12cd73ecc2",
+      "title": "Crash source",
+      "summary": "Process or power failure at any moment."
+    },
+    "participant:engine": {
+      "version": "sha256:1a91ed73f904c38d",
+      "title": "Database engine",
+      "summary": "Logs, confirms, checkpoints and restarts."
+    },
+    "property:ackedSurvive": {
+      "version": "sha256:59901198cee2c196",
+      "title": "Confirmed commits survive",
+      "summary": "Every confirmed commit is in the image or safely logged (REQ-1)."
+    },
+    "property:crashesNeverCorrupt": {
+      "version": "sha256:87ef323f379b885a",
+      "title": "A crash never corrupts the log",
+      "summary": "Recovery can always read the log left by a crash."
+    },
+    "property:noCommitTwice": {
+      "version": "sha256:ebd26d52228994ee",
+      "title": "No commit twice",
+      "summary": "Recovery lists each commit once."
+    },
+    "property:safety": {
+      "version": "sha256:a9267534642be833",
+      "title": "Recovery is safe",
+      "summary": "Confirmed commits survive, crashes never corrupt the log and nothing is applied twice."
+    },
+    "target:witnessFoldedStillLogged": {
+      "version": "sha256:7a38ff152c63873a",
+      "title": "Commit both saved and still logged",
+      "summary": "After a crash, a confirmed commit is in the image and also still in the log."
+    },
+    "target:witnessReaderKeepsOldImage": {
+      "version": "sha256:ad9061da96a18647",
+      "title": "Reader keeps an older image",
+      "summary": "A reader still holds old blocks while new ones are being written."
+    },
+    "target:witnessTornTail": {
+      "version": "sha256:ca24df88cc96aa49",
+      "title": "Partly written last record",
+      "summary": "A crash leaves a torn record at the end of the log."
+    },
+    "target:witnessTwoCommitsFolded": {
+      "version": "sha256:6f5ed207a51836a2",
+      "title": "Two commits saved and log emptied",
+      "summary": "After a crash, the image holds at least two commits and the log is empty."
+    },
+    "var:acked": {
+      "version": "sha256:7ce85f9b9b58c68a",
+      "title": "Confirmed commits",
+      "summary": "Commits the client was told are done."
+    },
+    "var:epoch": {
+      "version": "sha256:e874c475d8b837e0",
+      "title": "Crash count",
+      "summary": "How many crashes have happened."
+    },
+    "var:servingEpoch": {
+      "version": "sha256:f4918c6ef42a4da5",
+      "title": "Run now serving",
+      "summary": "The run for which the engine is accepting work."
+    },
+    "var:space": {
+      "version": "sha256:917034e43b7c282a",
+      "title": "Storage space",
+      "summary": "The saved image and block usage."
+    },
+    "var:staging": {
+      "version": "sha256:00483339c20875e7",
+      "title": "Checkpoints being prepared",
+      "summary": "Commit lists chosen for a new image."
+    },
+    "var:toResync": {
+      "version": "sha256:0bb7f63efe976db9",
+      "title": "Restarts awaiting save",
+      "summary": "Recovered logs that must be saved before serving."
+    },
+    "var:toRetire": {
+      "version": "sha256:ef9681d3dd477264",
+      "title": "Log records to remove",
+      "summary": "Commits saved in the image that can leave the log."
+    },
+    "var:unsynced": {
+      "version": "sha256:08467b1dc15bc33c",
+      "title": "Commits awaiting save",
+      "summary": "Logged but not yet safely on disk."
+    },
+    "var:used": {
+      "version": "sha256:5075392a997aea1a",
+      "title": "Commits already submitted",
+      "summary": "Identifiers that have been used."
+    },
+    "var:wal": {
+      "version": "sha256:c5fa8ea90e4ea673",
+      "title": "Write-ahead log",
+      "summary": "The log of commits."
+    },
+    "var:written": {
+      "version": "sha256:d026895a33dac425",
+      "title": "Image blocks written",
+      "summary": "Blocks written for a new image."
+    }
+  }
+}

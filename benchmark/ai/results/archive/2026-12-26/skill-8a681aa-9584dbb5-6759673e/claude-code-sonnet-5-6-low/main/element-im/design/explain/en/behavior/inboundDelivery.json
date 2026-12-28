@@ -1,0 +1,207 @@
+{
+  "schema": 1,
+  "carrier": "quint",
+  "module": "inboundDelivery",
+  "items": {
+    "action:acknowledge": {
+      "version": "sha256:d15185858d660b64",
+      "title": "Acknowledge the event",
+      "description": "Allowed only once the event is stored."
+    },
+    "action:arrive": {
+      "version": "sha256:5d1bcb32d553962c",
+      "title": "Event arrives",
+      "description": "The other server delivers an event."
+    },
+    "action:crashAndRestart": {
+      "version": "sha256:5ff8a8998d564c31",
+      "title": "Process crash & restart",
+      "description": "Memory is lost; waiting events are queued again from stored records."
+    },
+    "action:judge": {
+      "version": "sha256:c7926d99c70bbf2c",
+      "title": "Judge the event",
+      "description": "A queued event is judged after the events it cites."
+    },
+    "action:persist": {
+      "version": "sha256:64e6a4e28edd84a5",
+      "title": "Store the event",
+      "description": "The event is stored and queued for judging; a repeat keeps the first copy."
+    },
+    "gherkin": {
+      "version": "sha256:c3dcdd67e4f485e9",
+      "gherkin": {
+        "feature": "Acknowledged events survive crashes",
+        "narrative": "Another server delivers events and stops resending once they are acknowledged, so an acknowledged event must never be lost or forgotten, even if this server crashes before judging it.",
+        "background": [
+          {
+            "keyword": "Given",
+            "text": "The other server has two events to deliver, the second citing the first."
+          }
+        ],
+        "rules": [
+          {
+            "id": "rule:property:safety",
+            "title": "Acknowledged events are never lost",
+            "description": "This holds across every ordering of steps and crashes.",
+            "sourceKeys": [
+              "property:safety"
+            ],
+            "scenarios": [
+              {
+                "id": "property:safety:1",
+                "title": "Crash after acknowledgement",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "an event has been stored and acknowledged but not judged"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "this server crashes and restarts"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the event is still stored"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "it is queued for judging again"
+                  }
+                ],
+                "sourceKeys": [
+                  "property:safety"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:target:witnessReloadedAfterCrash",
+            "title": "Recovery happens",
+            "description": "A key business scenario.",
+            "sourceKeys": [
+              "target:witnessReloadedAfterCrash"
+            ],
+            "scenarios": [
+              {
+                "id": "target:witnessReloadedAfterCrash:1",
+                "title": "Reload after restart",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "an acknowledged event is waiting for a verdict"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the server restarts"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the event is picked up from stored records"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessReloadedAfterCrash"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:target:witnessJudgedAfterReload",
+            "title": "Recovery leads to a verdict",
+            "description": "A key business scenario.",
+            "sourceKeys": [
+              "target:witnessJudgedAfterReload"
+            ],
+            "scenarios": [
+              {
+                "id": "target:witnessJudgedAfterReload:1",
+                "title": "Judging a reloaded event",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "an event was picked up after a restart"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the events it cites have verdicts and it is judged"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it receives a verdict"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessJudgedAfterReload"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:d5ee1abc30df8968",
+      "title": "Acknowledged events survive crashes",
+      "summary": "Another server delivers events and stops resending once they are acknowledged, so an acknowledged event must never be lost or forgotten, even if this server crashes before judging it."
+    },
+    "participant:homeserver": {
+      "version": "sha256:61b2c8b6fc176e3e",
+      "title": "This server",
+      "description": "Stores, acknowledges and judges events, and may crash."
+    },
+    "participant:remoteServer": {
+      "version": "sha256:c0eb4f6d3517c019",
+      "title": "Other server",
+      "description": "Sends events until they are acknowledged."
+    },
+    "property:safety": {
+      "version": "sha256:417115a8ce98811c",
+      "title": "Acknowledged events are never lost",
+      "description": "Every acknowledged event stays stored and, while waiting, stays queued."
+    },
+    "target:witnessJudgedAfterReload": {
+      "version": "sha256:b6fe6eee75defb48",
+      "title": "Reloaded event is judged",
+      "description": "A picked-up event eventually receives a verdict."
+    },
+    "target:witnessReloadedAfterCrash": {
+      "version": "sha256:e8624c2119aa880e",
+      "title": "Waiting event is reloaded after a restart",
+      "description": "An acknowledged, unjudged event is picked up again."
+    },
+    "var:acked": {
+      "version": "sha256:7ce85f9b9b58c68a",
+      "title": "Acknowledged events",
+      "description": "The other server will not send these again."
+    },
+    "var:epoch": {
+      "version": "sha256:e874c475d8b837e0",
+      "title": "Server run",
+      "description": "Counts process crashes and restarts."
+    },
+    "var:inHand": {
+      "version": "sha256:c042bba385e7c7a5",
+      "title": "Events being handled",
+      "description": "Received but not acknowledged; lost on a crash."
+    },
+    "var:takenOver": {
+      "version": "sha256:24eb8d4528f432b3",
+      "title": "Events picked up after restart",
+      "description": "Waiting events reloaded from stored records."
+    },
+    "var:unsent": {
+      "version": "sha256:79f1da4ce85bc88e",
+      "title": "Events to be resent",
+      "description": "Events the other server still needs to get acknowledged."
+    },
+    "var:work": {
+      "version": "sha256:50eb705f8a78a39d",
+      "title": "Judging queue",
+      "description": "Held in memory; lost on a crash."
+    }
+  }
+}

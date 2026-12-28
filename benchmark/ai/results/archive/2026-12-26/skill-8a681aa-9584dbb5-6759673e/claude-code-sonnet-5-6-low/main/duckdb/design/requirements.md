@@ -1,0 +1,21 @@
+# DuckDB + DuckLake 需求
+
+- REQ-1 DuckDB runs in-process inside your application, so there is no separate server to manage and no external dependencies.
+  - all: structure, code
+- REQ-2 Includes WAL (Write-Ahead Log) for durability
+  - all: contract, behavior
+- REQ-3 ACID transaction management with MVCC
+  - all: contract
+- REQ-4 Single source of truth for database metadata
+  - all: structure
+- REQ-5 DuckLake stores table metadata in a SQL database rather than in metadata files, which removes the need for a separate catalog server while still providing ACID transactions, snapshots, and time travel.
+  - "DuckLake stores table metadata in a SQL database rather than in metadata files, which removes the need for a separate catalog server": structure
+  - "ACID transactions": contract
+  - "snapshots, and time travel": unformalized
+- REQ-6 DuckLake stores metadata in a catalog database, and stores data in Parquet files.
+  - "DuckLake stores metadata in a catalog database, and stores data": structure
+  - "in Parquet files": code
+- REQ-7 A commit that was published is never run again.
+  - all: behavior
+- REQ-8 In every other case the commit can be published. Its request then fails with an IO error that says that it is unknown whether the transaction was committed. A client keeps the files of a commit that fails with an IO error.
+  - all: behavior

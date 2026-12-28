@@ -1,0 +1,225 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "duckdb_engine_txn",
+  "items": {
+    "field:history": {
+      "version": "sha256:26eb9c10dd52c6a1",
+      "title": "Published commits",
+      "description": "The items written by each published commit, in publication order."
+    },
+    "field:txns": {
+      "version": "sha256:1eed7e5a55b79911",
+      "title": "Transactions",
+      "description": "Each transaction is running, admitted but not yet visible, or visible."
+    },
+    "gherkin": {
+      "version": "sha256:b57af53a8e1ed73c",
+      "gherkin": {
+        "feature": "Transaction manager",
+        "rules": [
+          {
+            "title": "Starting and working",
+            "scenarios": [
+              {
+                "title": "A new transaction starts from what is visible",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "some commits are visible"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a transaction begins"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "its snapshot includes exactly those commits and it has read and written nothing"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Checking a commit",
+            "scenarios": [
+              {
+                "title": "A clean commit is admitted",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a running transaction with no collision under the chosen design option"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it asks to commit"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it may be admitted as ready to publish"
+                  }
+                ]
+              },
+              {
+                "title": "A colliding commit is refused",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a running transaction that collides with a later or admitted commit"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it asks to commit"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it is told it conflicts"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "nothing changes"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Publishing and undoing",
+            "scenarios": [
+              {
+                "title": "All changes appear together",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "an admitted transaction"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it is published"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "every one of its changes becomes visible at once"
+                  }
+                ]
+              },
+              {
+                "title": "A rolled back transaction leaves no trace",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a running or admitted transaction"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it is rolled back"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it has no visible effect"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Restart",
+            "scenarios": [
+              {
+                "title": "Only recovered commits are visible after restart",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the set of commits recovered after a crash"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the system restarts"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "exactly those commits are visible"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "no transaction is in progress"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "inv:state": {
+      "version": "sha256:10a34523bee775c4",
+      "title": "Transaction consistency rules",
+      "description": "REQ-1: running or admitted transactions never have a snapshot newer than what is published, and two admitted transactions never write the same item."
+    },
+    "module": {
+      "version": "sha256:bfeea0d39b179185",
+      "title": "Transaction manager",
+      "summary": "Module business rules for snapshots, commit checking and the point at which a commit becomes visible. Checking and publishing are separate steps so that a commit can be made durable between them."
+    },
+    "op:begin": {
+      "version": "sha256:af2cfcb9f6d23f06",
+      "title": "Begin a transaction",
+      "description": "REQ-1: a new transaction sees the commits visible at this moment."
+    },
+    "op:prepare": {
+      "version": "sha256:325df1152240ebb9",
+      "title": "Check a commit",
+      "description": "REQ-1: a running transaction is admitted only if it collides neither with commits after its snapshot nor with admitted commits not yet visible, and would not make any of those collide if it became visible first. Collision follows the chosen design option. A refusal changes nothing, and refusing more often is allowed."
+    },
+    "op:publish": {
+      "version": "sha256:2fbe77a6e4be6fe2",
+      "title": "Make an admitted commit visible",
+      "description": "REQ-1, REQ-5: the whole set of changes becomes visible in one step."
+    },
+    "op:restart": {
+      "version": "sha256:ab5db3799e7d18af",
+      "title": "Restart after a crash",
+      "description": "REQ-2: exactly the recovered commits are visible and nothing is in progress."
+    },
+    "op:rollback": {
+      "version": "sha256:1061c4c382c9bdb9",
+      "title": "Roll back",
+      "description": "REQ-1: a running or admitted transaction is removed and leaves no visible effect."
+    },
+    "op:touch": {
+      "version": "sha256:e10344bfea68b9ae",
+      "title": "Record reads and writes",
+      "description": "Adds the items a running transaction has read or written."
+    },
+    "state:Txns": {
+      "version": "sha256:ffd614e254cbcb08",
+      "title": "Transaction records",
+      "description": "All transactions and the list of published commits. Starts empty."
+    },
+    "type:Txn": {
+      "version": "sha256:f0764c35b3affdaa",
+      "title": "Transaction working set",
+      "description": "The snapshot the transaction started from and the items it has read and written."
+    },
+    "type:TxnId": {
+      "version": "sha256:ccd6e5730aaadc07",
+      "title": "Transaction identifier",
+      "description": "Identifies one transaction. Its format is not fixed here."
+    },
+    "type:Verdict": {
+      "version": "sha256:0139d2362c601c6c",
+      "title": "Commit check result",
+      "description": "Either ready to commit or in conflict.",
+      "quotes": {
+        "Ready": "Ready",
+        "Conflict": "Conflict"
+      }
+    }
+  }
+}

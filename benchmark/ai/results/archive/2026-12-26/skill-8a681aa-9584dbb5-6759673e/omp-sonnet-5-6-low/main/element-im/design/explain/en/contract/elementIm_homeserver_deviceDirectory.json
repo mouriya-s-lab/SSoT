@@ -1,0 +1,184 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "elementIm_homeserver_deviceDirectory",
+  "items": {
+    "field:log": {
+      "version": "sha256:37e9ed973c25f5a2",
+      "title": "Upload history"
+    },
+    "field:visible": {
+      "version": "sha256:9cb61a2b6beb163d",
+      "title": "Visible position",
+      "description": "Number of uploads the answering side can see."
+    },
+    "gherkin": {
+      "version": "sha256:2c02ab4a80a8201a",
+      "gherkin": {
+        "feature": "Device key directory",
+        "narrative": "A query about a notified change never answers with an older key.",
+        "rules": [
+          {
+            "title": "Uploads are numbered in order",
+            "sourceKeys": [
+              "op:upload",
+              "op:advance"
+            ],
+            "scenarios": [
+              {
+                "title": "Uploading a key",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "an upload history"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a device uploads a key"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the key is added at the end"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "its position is returned for the change notice"
+                  }
+                ]
+              },
+              {
+                "title": "The answering side catches up",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "uploads not yet visible to queries"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the answering side advances"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it only moves forward"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "never past the last upload"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Answers are at least as new as the notice",
+            "sourceKeys": [
+              "op:query",
+              "inv:state"
+            ],
+            "scenarios": [
+              {
+                "title": "Answering side is behind",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a change notice for a position not yet visible"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the client queries"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the answer says it has not caught up yet"
+                  }
+                ]
+              },
+              {
+                "title": "Answering side has caught up",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the notified position is visible"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the client queries"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the answer carries a key uploaded by that device at or after that position"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "inv:state": {
+      "version": "sha256:84ec758c62e13515",
+      "title": "The answering side never runs ahead",
+      "description": "The visible position never exceeds the number of uploads."
+    },
+    "module": {
+      "version": "sha256:81b3d70e1167f95c",
+      "title": "Device key directory",
+      "summary": "Device key uploads form an ordered history. The side that answers queries may lag behind the side that accepts uploads. Key contents are not interpreted."
+    },
+    "op:advance": {
+      "version": "sha256:bbd48e02d40b4a8d",
+      "title": "Catch up",
+      "description": "The answering side moves forward. The new position is not before the current one and not past the end of the history."
+    },
+    "op:query": {
+      "version": "sha256:4696e69d5ad18804",
+      "title": "Query a changed device",
+      "description": "Asked with the position of a change notice for that device. If the answering side has not reached that position it says so; otherwise it returns a key this device uploaded at or after that position and already visible (any such upload is allowed)."
+    },
+    "op:upload": {
+      "version": "sha256:2ac7f7fa59082a68",
+      "title": "Upload a key",
+      "description": "Appends the upload to the history and returns its position, which change notices carry."
+    },
+    "state:Directory": {
+      "version": "sha256:a001f52c695e76b0",
+      "title": "Directory records",
+      "description": "The upload history and how far the answering side has caught up. Initially both are empty."
+    },
+    "type:Answer": {
+      "version": "sha256:7afef6e8fc157616",
+      "title": "Query answer",
+      "description": "Either a key, or a notice that the answering side has not caught up yet."
+    },
+    "type:Behind": {
+      "version": "sha256:efed13e0fdc4aeea",
+      "title": "Not caught up yet",
+      "quotes": {
+        "Behind": "Not caught up yet"
+      }
+    },
+    "type:DeviceId": {
+      "version": "sha256:01e35560eb27f984",
+      "title": "Device identifier"
+    },
+    "type:Fresh": {
+      "version": "sha256:d250cc62dec83b87",
+      "title": "Key answer",
+      "description": "An answer carrying a key."
+    },
+    "type:Key": {
+      "version": "sha256:3195bff97c9093a5",
+      "title": "Device key",
+      "description": "Contents are not interpreted."
+    },
+    "type:Upload": {
+      "version": "sha256:a2ad3304e6e615e8",
+      "title": "Key upload",
+      "description": "A device and the key it uploaded."
+    }
+  }
+}

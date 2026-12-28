@@ -1,0 +1,121 @@
+-- @title: Transactions and Schema Changes
+-- Snapshot reads, write conflicts and the interaction of row writes with schema changes.
+-- A snapshot is fixed when a transaction first touches the database.
+module duckdb_engine_txn
+exports
+  types
+    TxnId; RowKey; TableId; struct Version; struct Work
+  functions
+    tableOf : RowKey +> TableId
+  operations
+    touch : TxnId ==> ();
+    read : TxnId * RowKey ==> [TxnId];
+    write : TxnId * RowKey ==> <Accepted> | <Conflict>;
+    alter : TxnId * TableId ==> <Accepted> | <Conflict>;
+    commit : TxnId ==> <Committed> | <Conflict>;
+    rollback : TxnId ==> ()
+definitions
+types
+  TxnId = token;
+  RowKey :: table : TableId
+            key : token;
+  TableId = token;
+  -- One committed row version: when it committed and who wrote it.
+  Version :: stamp : nat1
+             writer : TxnId;
+  Work :: snapshot : nat
+          rows : set of RowKey
+          altered : set of TableId;
+functions
+  tableOf : RowKey +> TableId
+  tableOf(k) == k.table;
+
+  -- Commit stamp of the last schema change of a table.
+  changedAt : map TableId to nat * TableId +> nat
+  changedAt(ts, t) == if t in set dom ts then ts(t) else 0;
+
+  latest : seq of Version * nat +> [TxnId]
+  latest(vs, upTo) ==
+    let visible = {i | i in set inds vs & vs(i).stamp <= upTo} in
+    if visible = {} then nil
+    else let i in set visible be st (forall j in set visible & j <= i) in vs(i).writer;
+
+  changedAfter : map RowKey to seq of Version * RowKey * nat +> bool
+  changedAfter(rs, k, at) ==
+    k in set dom rs and (exists i in set inds rs(k) & rs(k)(i).stamp > at);
+state Db of
+  clock : nat
+  rows : map RowKey to seq1 of Version
+  tables : map TableId to nat
+  active : map TxnId to Work
+  used : set of TxnId
+inv mk_Db(-, -, -, act, u) == dom act subset u
+init s == s = mk_Db(0, {|->}, {|->}, {|->}, {})
+end
+operations
+  touch(t : TxnId)
+  ext rd clock
+      wr active, used
+  pre t not in set used
+  post active = active~ munion {t |-> mk_Work(clock, {}, {})} and used = used~ union {t};
+
+  -- REQ-2: own writes first, then the newest version committed before the snapshot.
+  read(t : TxnId, k : RowKey) r : [TxnId]
+  ext rd rows, active
+  pre t in set dom active
+  post r = if k in set active(t).rows then t
+           else if k in set dom rows then latest(rows(k), active(t).snapshot)
+           else nil;
+
+  -- REQ-3: the first writer wins, nobody waits and a refused transaction is over. Two open inserts of one new key may be refused now or at commit.
+  write(t : TxnId, k : RowKey) r : <Accepted> | <Conflict>
+  ext rd rows, tables
+      wr active
+  pre t in set dom active
+  post let w = active~(t),
+           held = exists o in set dom active~ \ {t} & k in set active~(o).rows,
+           altered = exists o in set dom active~ \ {t} & k.table in set active~(o).altered,
+           stale = changedAfter(rows, k, w.snapshot) or changedAt(tables, k.table) > w.snapshot in
+       (stale or altered or (held and k in set dom rows) => r = <Conflict>) and
+       (not stale and not altered and not held => r = <Accepted>) and
+       (r = <Accepted> => active = active~ ++ {t |-> mk_Work(w.snapshot, w.rows union {k}, w.altered)}) and
+       (r = <Conflict> => active = {t} <-: active~);
+
+  alter(t : TxnId, tb : TableId) r : <Accepted> | <Conflict>
+  ext rd tables
+      wr active
+  pre t in set dom active
+  post let w = active~(t),
+           clash = changedAt(tables, tb) > w.snapshot or
+                   (exists o in set dom active~ \ {t} & tb in set active~(o).altered) in
+       (clash => r = <Conflict>) and
+       (not clash => r = <Accepted>) and
+       (r = <Accepted> => active = active~ ++ {t |-> mk_Work(w.snapshot, w.rows, w.altered union {tb})}) and
+       (r = <Conflict> => active = {t} <-: active~);
+
+  -- REQ-2: all writes of a transaction become visible together or not at all.
+  -- A schema change that overlaps newer committed rows may be refused.
+  commit(t : TxnId) r : <Committed> | <Conflict>
+  ext wr clock, rows, tables, active
+  pre t in set dom active
+  post let w = active~(t),
+           lost = (exists k in set w.rows & changedAfter(rows~, k, w.snapshot) or
+                                            changedAt(tables~, k.table) > w.snapshot),
+           overlaps = (exists k in set dom rows~ & k.table in set w.altered and changedAfter(rows~, k, w.snapshot)) in
+       active = {t} <-: active~ and
+       (lost => r = <Conflict>) and
+       (not lost and not overlaps => r = <Committed>) and
+       (r = <Conflict> => clock = clock~ and rows = rows~ and tables = tables~) and
+       (r = <Committed> =>
+          clock = clock~ + 1 and
+          tables = tables~ ++ {tb |-> clock | tb in set w.altered} and
+          dom rows = dom rows~ union w.rows and
+          (forall k in set dom rows &
+             let old = if k in set dom rows~ then rows~(k) else [] in
+             if k in set w.rows then rows(k) = old ^ [mk_Version(clock, t)] else rows(k) = old));
+
+  rollback(t : TxnId)
+  ext wr active
+  pre t in set dom active
+  post active = {t} <-: active~;
+end duckdb_engine_txn

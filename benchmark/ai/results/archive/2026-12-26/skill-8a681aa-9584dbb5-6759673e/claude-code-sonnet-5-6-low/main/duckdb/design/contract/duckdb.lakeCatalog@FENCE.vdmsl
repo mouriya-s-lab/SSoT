@@ -1,0 +1,54 @@
+-- @title: Lake Metadata Catalog (clean-up fences files before deleting)
+-- Authoritative record of which data files the current and retained versions use.
+-- A FileId stands for a data file together with the row deletions applied to it, so deleting rows
+-- or compacting supersedes it. Schema, statistics and version labels stay unspecified.
+module duckdb_lakeCatalog
+exports
+  types
+    FileId; struct Publication
+  operations
+    publish : set of FileId * set of FileId ==> Publication;
+    expire : set of FileId ==> ();
+    condemn : set of FileId ==> set of FileId;
+    current : () ==> set of FileId
+definitions
+types
+  FileId = token;
+  Publication = <Published> | <Conflict>;
+  -- What the catalog knows of a file: used now, used by a retained older version, or fenced off.
+  Standing = <Current> | <Superseded> | <Condemned>;
+
+state Catalog of
+  files : map FileId to Standing
+init s == s = mk_Catalog({|->})
+end
+
+operations
+  -- REQ-5: a change takes effect whole or not at all. A file another change already superseded cannot be superseded again.
+  publish(adds : set of FileId, removes : set of FileId) r : Publication
+  ext wr files
+  pre adds inter removes = {} and
+      (forall f in set adds inter dom files & files(f) = <Condemned>)
+  post (r = <Published> and adds inter dom files~ = {} and
+        (forall f in set removes & f in set dom files~ and files~(f) = <Current>) and
+        files = (files~ ++ { f |-> <Superseded> | f in set removes }) munion { f |-> <Current> | f in set adds }) or
+       (r = <Conflict> and files = files~);
+
+  -- Expiry forgets only files that the current version no longer uses.
+  expire(old : set of FileId)
+  ext wr files
+  pre forall f in set old & f in set dom files => files(f) = <Superseded>
+  post files = old <-: files~;
+
+  -- Clean-up may delete only what this returns; a condemned file can never be published afterwards.
+  condemn(candidates : set of FileId) r : set of FileId
+  ext wr files
+  post r = { f | f in set candidates & f not in set dom files~ or files~(f) = <Condemned> } and
+       files = files~ ++ { f |-> <Condemned> | f in set r };
+
+  -- A writer builds its change on the files of the version it read.
+  current() r : set of FileId
+  ext rd files
+  post r = { f | f in set dom files & files(f) = <Current> };
+
+end duckdb_lakeCatalog

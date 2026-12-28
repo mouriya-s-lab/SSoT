@@ -1,0 +1,48 @@
+-- @title: Sync Change Delivery
+-- Which followed rooms a client is still owed. Payloads and waiting are not modelled.
+module im_homeserver_delivery
+exports
+  types
+    ClientId; RoomId
+  operations
+    follow : ClientId * RoomId ==> ();
+    roomChanged : RoomId ==> ();
+    completeMembership : RoomId ==> ();
+    sync : ClientId ==> set of RoomId
+definitions
+types
+  ClientId = token;
+  RoomId = token;
+  Feed ::
+    follows : set of RoomId
+    owed : set of RoomId
+  inv f == f.owed subset f.follows;
+
+state Delivery of
+  feeds : map ClientId to Feed
+init s == s = mk_Delivery({|->})
+end
+
+operations
+  follow(c : ClientId, rm : RoomId)
+  ext wr feeds
+  post
+    let old = if c in set dom feeds~ then feeds~(c) else mk_Feed({}, {}) in
+    feeds = feeds~ ++ {c |-> mk_Feed(old.follows union {rm}, old.owed union {rm})};
+
+  roomChanged(rm : RoomId)
+  ext wr feeds
+  post feeds = {c |-> mk_Feed(feeds~(c).follows,
+                  feeds~(c).owed union ({rm} inter feeds~(c).follows)) | c in set dom feeds~};
+
+  -- REQ-8: completing a partial room owes it again to every follower, with no new event.
+  completeMembership(rm : RoomId)
+  ext wr feeds
+  post feeds = {c |-> mk_Feed(feeds~(c).follows,
+                  feeds~(c).owed union ({rm} inter feeds~(c).follows)) | c in set dom feeds~};
+
+  sync(c : ClientId) r : set of RoomId
+  ext wr feeds
+  pre c in set dom feeds
+  post r = feeds~(c).owed and feeds = feeds~ ++ {c |-> mk_Feed(feeds~(c).follows, {})};
+end im_homeserver_delivery

@@ -1,0 +1,171 @@
+specification {
+  element actor
+  element system
+  element container
+  element store
+  element component
+  deploymentNode host
+  tag external
+  tag contract
+  tag untrusted
+}
+model {
+  user = actor 'User' { description 'Chats in rooms and decides which devices and identities to trust' }
+  admin = actor 'Server administrator' { description 'Sets federation and encryption policy of the homeserver' }
+  remote = system 'Remote homeservers' {
+    #external
+    description 'Independently operated servers that co-own shared rooms'
+  }
+  im = system 'Element IM' {
+    description 'Federated instant messaging with end-to-end encrypted rooms'
+    client = container 'Element Web client' {
+      technology 'Browser application'
+      description 'Shows conversations and performs all encryption and trust decisions on the user device'
+      session = component 'Session and sync' { description 'Signs in and keeps the local view in step with the homeserver' }
+      rooms = component 'Room and timeline UI' { description 'Presents rooms and messages' }
+      trust = component 'Trust and recovery' {
+        #contract
+        description 'Judges device and identity trust, selects who may receive room keys and guides recovery setup'
+      }
+      crypto = component 'Crypto stack' { description 'Encrypts and decrypts messages using the Matrix crypto library' }
+      widgets = component 'Widget host' { description 'Grants capabilities to third-party mini applications embedded in rooms' }
+    }
+    localStore = store 'Client local store' {
+      technology 'Browser storage'
+      description 'Holds the session, crypto identity, room keys and sync cache'
+    }
+    homeserver = container 'Synapse homeserver' {
+      technology 'Service process'
+      description 'Accepts client and federation traffic and keeps shared room history and published keys'
+      clientApi = component 'Client API' { description 'Authenticates local users and routes their requests' }
+      fedIngress = component 'Federation ingress' {
+        #contract
+        description 'Authenticates remote servers and the events they send'
+      }
+      membership = component 'Membership' {
+        #contract
+        description 'Handles invites, joins and leaves of local users'
+      }
+      admission = component 'Event admission and state' {
+        #contract
+        description 'Accepts, rejects or soft-fails room events and resolves conflicting room state'
+      }
+      keys = component 'Key directory' {
+        #contract
+        description 'Publishes device keys, hands out one-time keys and announces device changes'
+      }
+      backup = component 'Key backup' {
+        #contract
+        description 'Keeps encrypted copies of room keys for recovery'
+      }
+      delivery = component 'Sync delivery' { description 'Delivers messages and device changes to clients' }
+      fedEgress = component 'Federation egress' { description 'Sends events and queries to remote servers' }
+    }
+    database = store 'Homeserver database' {
+      technology 'Relational database'
+      description 'Source of truth for events, room state, published keys, key backups and memberships'
+    }
+    media = store 'Media repository' {
+      technology 'File or object storage'
+      description 'Holds uploaded media'
+    }
+  }
+
+  user -> im 'chats and verifies devices through'
+  admin -> im 'configures'
+  im -> remote 'exchanges room events and keys with'
+  remote -> im 'sends room events and queries to'
+
+  user -> im.client 'chats and verifies devices in'
+  admin -> im.homeserver 'configures'
+  im.client -> im.homeserver 'sends messages to and syncs from'
+  im.client -> im.localStore 'keeps keys and cache in'
+  im.homeserver -> im.database 'records rooms and keys in'
+  im.homeserver -> im.media 'stores media in'
+  im.homeserver -> remote 'sends events and queries to'
+  remote -> im.homeserver 'delivers events and queries to'
+
+  user -> im.client.rooms 'reads and writes messages in'
+  user -> im.client.trust 'verifies devices in'
+  im.client.session -> im.homeserver 'sends messages to and syncs from'
+  im.client.rooms -> im.client.session 'sends messages through'
+  im.client.session -> im.localStore 'caches sync data in'
+  im.client.session -> im.client.rooms 'feeds updates to'
+  im.client.rooms -> im.client.crypto 'asks to encrypt and decrypt'
+  im.client.rooms -> im.client.widgets 'opens widgets in'
+  im.client.crypto -> im.client.trust 'asks for key recipients from'
+  im.client.crypto -> im.localStore 'keeps keys in'
+  im.client.crypto -> im.homeserver 'publishes and claims keys on'
+
+  im.client -> im.homeserver.clientApi 'sends requests to'
+  admin -> im.homeserver.clientApi 'administers'
+  im.homeserver.clientApi -> im.homeserver.membership 'requests membership changes from'
+  im.homeserver.clientApi -> im.homeserver.admission 'submits local events to'
+  im.homeserver.clientApi -> im.homeserver.keys 'publishes and claims keys in'
+  im.homeserver.clientApi -> im.homeserver.backup 'saves and restores keys in'
+  im.homeserver.clientApi -> im.homeserver.delivery 'fetches updates from'
+  remote -> im.homeserver.fedIngress 'sends events and queries to'
+  im.homeserver.fedIngress -> im.homeserver.admission 'hands authentic events to'
+  im.homeserver.fedIngress -> im.homeserver.membership 'hands remote invites to'
+  im.homeserver.fedIngress -> im.homeserver.keys 'queries keys from'
+  im.homeserver.membership -> im.homeserver.admission 'submits membership events to'
+  im.homeserver.membership -> im.homeserver.fedEgress 'asks remote servers through'
+  im.homeserver.keys -> im.homeserver.fedEgress 'announces device changes through'
+  im.homeserver.fedEgress -> remote 'sends to'
+  im.homeserver.admission -> im.database 'records events in'
+  im.homeserver.admission -> im.homeserver.fedEgress 'hands new room events to'
+  im.homeserver.membership -> im.database 'records invites in'
+  im.homeserver.keys -> im.database 'records keys in'
+  im.homeserver.backup -> im.database 'records backups in'
+  im.homeserver.delivery -> im.database 'reads updates from'
+  im.homeserver.clientApi -> im.media 'uploads and reads media in'
+}
+deployment {
+  host userDevice 'User device' {
+    description 'Trusted for message content and device identity'
+    instanceOf im.client
+    instanceOf im.localStore
+  }
+  host serverHost 'Homeserver host' {
+    #untrusted
+    description 'Not trusted with message content or to vouch for device identity'
+    instanceOf im.homeserver
+    instanceOf im.database
+    instanceOf im.media
+  }
+  host elsewhere 'Other operators' {
+    #untrusted
+    description 'Servers run by other parties'
+    instanceOf remote
+  }
+}
+views {
+  view index {
+    title 'Element IM system context'
+    description 'Who uses Element IM and which outside systems it talks to'
+    include *
+  }
+  view imView of im {
+    title 'Element IM containers'
+    description 'The running parts and stores of Element IM'
+    include *
+  }
+  view clientView of im.client {
+    title 'Web client components'
+    description 'Where trust decisions sit inside the client'
+    include *
+  }
+  view homeserverView of im.homeserver {
+    title 'Homeserver components'
+    description 'How requests from users and remote servers reach room and key facts'
+    include *
+  }
+  deployment view deployed {
+    title 'Element IM trust boundaries'
+    description 'Which parts run where and which hosts are untrusted'
+    include userDevice.**
+    include serverHost.**
+    include elsewhere.**
+    exclude * -> * where source.kind is component or target.kind is component
+  }
+}

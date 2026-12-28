@@ -1,0 +1,89 @@
+-- @title: Lake Metadata Catalog
+-- Snapshot history of a lake: which files each retained snapshot contains and which commits were published.
+module duckdb_lakeMetadata
+imports
+  from versioning
+    types ObjKey
+    functions liveAt; collides,
+  from duckdb_lakeData
+    types FileId
+exports
+  types
+    CommitId; struct Change; struct Span; struct Published
+  operations
+    publish : CommitId * nat * Change ==> Published;
+    filesAt : nat ==> set of duckdb_lakeData`FileId;
+    expire : nat ==> ();
+    forget : duckdb_lakeData`FileId ==> ()
+definitions
+types
+  CommitId = token;
+  Change :: reads : set of versioning`ObjKey
+            writes : set of versioning`ObjKey
+            adds : set of duckdb_lakeData`FileId
+            removes : set of duckdb_lakeData`FileId;
+  Span :: born : nat
+          ended : [nat];
+  Published = <Published> | <Conflict>;
+
+functions
+  liveFiles : map duckdb_lakeData`FileId to Span * nat +> set of duckdb_lakeData`FileId
+  liveFiles(fs, s) == {f | f in set dom fs & versioning`liveAt(fs(f).born, fs(f).ended, s)};
+
+  laterThan : seq of set of versioning`ObjKey * nat +> set of versioning`ObjKey
+  laterThan(history, base) == dunion {history(i) | i in set inds history & i > base};
+
+state Lake of
+  history   : seq of set of versioning`ObjKey
+  files     : map duckdb_lakeData`FileId to Span
+  published : set of CommitId
+  retained  : nat
+-- REQ-4: retained snapshots are a suffix of history.
+inv mk_Lake(h, fs, -, r) ==
+  r <= len h and forall f in set dom fs & fs(f).born <= len h and
+    (fs(f).ended <> nil => fs(f).born < fs(f).ended and fs(f).ended <= len h)
+init s == s = mk_Lake([], {|->}, {}, 0)
+end
+
+operations
+  -- REQ-5, REQ-6: a change publishes entirely as one new snapshot, or not at all; it is refused when it
+  -- collides with commits after its base or removes a file that is no longer current.
+  -- REQ-7: a commit already published is answered as published and changes nothing.
+  publish(c : CommitId, base : nat, change : Change) r : Published
+  ext wr history, files, published
+  pre base <= len history and change.adds inter dom files = {} and
+      (change.adds union change.removes <> {} => change.writes <> {})
+      or c in set published
+  post (c in set published~ and r = <Published> and
+        history = history~ and files = files~ and published = published~) or
+       (c not in set published~ and r = <Published> and
+        not versioning`collides(change.reads, change.writes, laterThan(history~, base)) and
+        change.removes subset liveFiles(files~, len history~) and
+        history = history~ ^ [change.writes] and published = published~ union {c} and
+        files = files~ ++
+          ({f |-> mk_Span(files~(f).born, len history) | f in set change.removes} munion
+           {f |-> mk_Span(len history, nil) | f in set change.adds})) or
+       (c not in set published~ and r = <Conflict> and
+        history = history~ and files = files~ and published = published~);
+
+  -- REQ-4: reading a retained snapshot gives the same files however far the lake has moved on.
+  filesAt(snapshot : nat) r : set of duckdb_lakeData`FileId
+  ext rd history, files, retained
+  pre retained <= snapshot and snapshot <= len history
+  post r = liveFiles(files, snapshot);
+
+  -- REQ-4: expiry only moves the oldest readable snapshot forward.
+  expire(oldest : nat)
+  ext rd history
+      wr retained
+  pre retained <= oldest and oldest <= len history
+  post retained = oldest;
+
+  -- REQ-4: a file is forgotten only once no retained snapshot contains it.
+  forget(f : duckdb_lakeData`FileId)
+  ext wr files
+      rd retained
+  pre f in set dom files and files(f).ended <> nil and files(f).ended <= retained
+  post files = {f} <-: files~;
+
+end duckdb_lakeMetadata

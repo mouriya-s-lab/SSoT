@@ -1,0 +1,137 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "BackupCopy",
+  "items": {
+    "fn:law_verifiedNeverDowngraded": {
+      "version": "sha256:2d4f5d23801b9d7c",
+      "title": "Verified copies are never downgraded",
+      "description": "REQ-12: an unverified copy never replaces a verified one."
+    },
+    "fn:supersedes": {
+      "version": "sha256:9823d5285e2e2654",
+      "title": "Should the new copy replace the kept one",
+      "description": "REQ-12: a verified copy always wins over an unverified one. Between equally verified copies, reaching further back in history or having been forwarded fewer times is each enough on its own to replace the kept copy. Design option (anyMeasure)."
+    },
+    "gherkin": {
+      "version": "sha256:da93b5bab732983d",
+      "gherkin": {
+        "feature": "Which backed-up room key copy to keep",
+        "narrative": "Which of two backed-up copies of one session key is kept. Design option (anyMeasure). Between equally verified copies, reaching further back in history or having been forwarded fewer times is each enough on its own to replace the kept copy.",
+        "rules": [
+          {
+            "title": "Choosing which copy to keep",
+            "sourceKeys": [
+              "fn:supersedes"
+            ],
+            "scenarios": [
+              {
+                "title": "A verified copy replaces an unverified one",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the kept copy is unverified"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a verified copy of the same session arrives"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the new copy replaces the kept one"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:supersedes"
+                ]
+              },
+              {
+                "title": "Equally verified copies",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "both copies are equally verified"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the new copy reaches further back but was forwarded more often"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the new copy replaces the kept one"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:supersedes"
+                ]
+              },
+              {
+                "title": "Forwarding count",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "both copies are equally verified and the new one was forwarded fewer times"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the new copy reaches less far back than the kept one"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the new copy replaces the kept one"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:supersedes"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "A verified copy is never downgraded",
+            "sourceKeys": [
+              "fn:law_verifiedNeverDowngraded"
+            ],
+            "scenarios": [
+              {
+                "title": "An unverified copy cannot take over",
+                "kind": "law",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the kept copy is verified"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "an unverified copy arrives"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the verified copy stays"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:law_verifiedNeverDowngraded"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:8de3858076eef7d5",
+      "title": "Which backed-up room key copy to keep",
+      "summary": "Which of two backed-up copies of one session key is kept. Design option (anyMeasure). Between equally verified copies, reaching further back in history or having been forwarded fewer times is each enough on its own to replace the kept copy.",
+      "description": "Which of two backed-up copies of one session key is kept. Design option (anyMeasure). Between equally verified copies, reaching further back in history or having been forwarded fewer times is each enough on its own to replace the kept copy."
+    },
+    "type:KeyCopy": {
+      "version": "sha256:29351b64d11dd0b4",
+      "title": "Backed-up key copy",
+      "description": "One saved copy of a session key: whether it is verified, how far back it reaches, and how many times it was forwarded."
+    }
+  }
+}

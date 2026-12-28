@@ -1,0 +1,43 @@
+-- @title: Widget Capability Grants
+-- What an embedded third-party page may do.
+-- Hazard: an embedded page or integration manager exercises a power the user never approved.
+-- Precision stops at approval before use; how widgets are identified and how approvals are collected stay open.
+module elementIm_webApp_widgetHost
+exports
+  types
+    Widget; Capability
+  operations
+    approve : Widget * set of Capability ==> ();
+    negotiate : Widget * set of Capability ==> set of Capability;
+    exercise : Widget * Capability ==> ()
+definitions
+types
+  Widget = token;
+  Capability = token;
+
+state Grants of
+  approved : map Widget to set of Capability
+  granted : map Widget to set of Capability
+inv mk_Grants(a, g) ==
+  forall w in set dom g & w in set dom a and g(w) subset a(w)
+init s == s = mk_Grants({|->}, {|->})
+end
+
+operations
+  -- Approval comes from the user or from trusted deployment configuration, never from the widget.
+  approve(w : Widget, cs : set of Capability)
+  ext wr approved
+  post approved = approved~ ++ {w |-> cs union (if w in set dom approved~ then approved~(w) else {})};
+
+  negotiate(w : Widget, asked : set of Capability) r : set of Capability
+  ext rd approved
+      wr granted
+  pre w in set dom approved
+  post r = asked inter approved(w) and granted = granted~ ++ {w |-> r};
+
+  exercise(w : Widget, c : Capability)
+  ext rd granted
+  pre w in set dom granted and c in set granted(w)
+  post true;
+
+end elementIm_webApp_widgetHost

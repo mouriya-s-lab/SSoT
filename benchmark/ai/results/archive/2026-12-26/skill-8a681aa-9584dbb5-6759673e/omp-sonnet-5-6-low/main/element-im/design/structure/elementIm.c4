@@ -1,0 +1,247 @@
+specification {
+  element actor
+  element system
+  element container
+  element store
+  element component
+
+  tag external
+  tag contract
+  tag untrusted
+
+  deploymentNode host
+}
+
+model {
+  user = actor 'User' {
+    description 'Person who chats, manages their devices and keys, and approves actions taken on their behalf'
+  }
+  admin = actor 'Server admin' {
+    description 'Operator who administers the local homeserver'
+  }
+
+  elementIm = system 'Element IM' {
+    description 'Federated instant messaging with end-to-end encryption: the Element client and the Synapse homeserver it uses'
+
+    client = container 'Element client' {
+      technology 'Browser application'
+      description 'Holds the user private keys, encrypts and decrypts messages, and decides which devices receive room keys'
+
+      interface = component 'Chat interface' {
+        description 'Shows rooms and messages and collects user decisions'
+      }
+      cryptoSession = component 'Encryption session' {
+        description 'Encrypts and decrypts messages and hands room keys to recipient devices'
+      }
+      deviceTrust = component 'Device trust' {
+        #contract
+        description 'Decides which devices of another user may receive room keys and records identities the user approved'
+      }
+      recovery = component 'Recovery setup' {
+        description 'Sets up the recovery key, verifies the user own devices, and restores history from backup'
+      }
+      widgetGate = component 'Widget permissions' {
+        description 'Lets widgets and integration managers act only after the user approves'
+      }
+    }
+
+    clientStore = store 'Client local store' {
+      technology 'Browser storage'
+      description 'Device private keys, room keys and synchronised data held on the user device'
+    }
+
+    homeserver = container 'Synapse homeserver' {
+      technology 'Service process'
+      description 'Serves clients, federates with other homeservers, and keeps authoritative room, device and backup facts'
+
+      clientApi = component 'Client interface' {
+        description 'Authenticates client requests and passes them to the responsible component'
+      }
+      federationInbound = component 'Federation intake' {
+        #contract
+        description 'Accepts events and requests from remote homeservers and holds events until they have been judged'
+      }
+      federationOutbound = component 'Federation delivery' {
+        description 'Sends local events and requests to remote homeservers'
+      }
+      roomAuthority = component 'Room event authority' {
+        #contract
+        description 'Judges events against room authorization rules and determines which events form the current room state'
+      }
+      membership = component 'Room membership' {
+        #contract
+        description 'Handles joining, leaving and invitations, including invitations to rooms this server is not in'
+      }
+      eventPipeline = component 'Event creation' {
+        description 'Builds, signs and stores events created by local users'
+      }
+      sync = component 'Synchronisation' {
+        description 'Delivers room updates and change notices to clients'
+      }
+      deviceDirectory = component 'Device key directory' {
+        #contract
+        description 'Publishes device keys and tells interested clients when they change'
+      }
+      keyBackup = component 'Room key backup' {
+        #contract
+        description 'Keeps client-encrypted copies of room keys for recovery'
+      }
+      periphery = component 'Peripherals' {
+        description 'Handles uploaded media, sends push and application service notices for new events, and offers administration'
+      }
+    }
+
+    database = store 'Homeserver database' {
+      technology 'Relational database'
+      description 'Event graph, room state, device keys and encrypted key backups'
+    }
+    media = store 'Media store' {
+      technology 'File or object storage'
+      description 'Uploaded media, encrypted when sent in encrypted rooms'
+    }
+    replication = container 'Worker channel' {
+      technology 'Redis'
+      description 'Carries change notices between homeserver processes when workers are used'
+    }
+  }
+
+  remoteHomeserver = system 'Remote homeservers' {
+    #external
+    description 'Matrix servers run by others that share rooms through federation'
+  }
+  identityProvider = system 'Identity services' {
+    #external
+    description 'Sign-on providers and identity servers used for login and third-party invitations'
+  }
+  integrations = system 'Integrations' {
+    #external
+    description 'Third-party web add-ons that ask the client to act for the user'
+  }
+  notifications = system 'Push and app services' {
+    #external
+    description 'External receivers of notifications and bridged events'
+  }
+
+  user -> elementIm 'chats and manages keys'
+  admin -> elementIm 'administers the server'
+  elementIm -> remoteHomeserver 'sends events and requests'
+  remoteHomeserver -> elementIm 'sends events and requests'
+  elementIm -> identityProvider 'verifies identities'
+  integrations -> elementIm 'ask to act for the user'
+  elementIm -> notifications 'sends notifications'
+
+  user -> elementIm.client 'chats and approves trust'
+  admin -> elementIm.homeserver 'administers'
+  integrations -> elementIm.client 'ask to act for the user'
+  elementIm.client -> elementIm.clientStore 'keeps keys and synced data'
+  elementIm.client -> elementIm.homeserver 'calls the client interface'
+  elementIm.homeserver -> elementIm.database 'reads and writes facts'
+  elementIm.homeserver -> elementIm.media 'stores media'
+  elementIm.homeserver -> elementIm.replication 'exchanges change notices'
+  elementIm.homeserver -> remoteHomeserver 'sends events and requests'
+  remoteHomeserver -> elementIm.homeserver 'sends events and requests'
+  elementIm.homeserver -> identityProvider 'verifies identities'
+  elementIm.homeserver -> notifications 'sends notifications'
+
+  user -> elementIm.client.interface 'chats and approves'
+  integrations -> elementIm.client.widgetGate 'ask to act for the user'
+  elementIm.client.widgetGate -> elementIm.client.interface 'asks for approval'
+  elementIm.client.interface -> elementIm.client.cryptoSession 'sends and reads messages'
+  elementIm.client.interface -> elementIm.client.recovery 'starts setup and restore'
+  elementIm.client.interface -> elementIm.client.deviceTrust 'records trust decisions'
+  elementIm.client.cryptoSession -> elementIm.client.deviceTrust 'asks who may receive keys'
+  elementIm.client.cryptoSession -> elementIm.clientStore 'keeps keys'
+  elementIm.client.recovery -> elementIm.clientStore 'saves restored keys and own device verification'
+  elementIm.client.interface -> elementIm.clientStore 'keeps synced data'
+  elementIm.client.cryptoSession -> elementIm.homeserver.clientApi 'calls the client interface'
+  elementIm.client.recovery -> elementIm.homeserver.clientApi 'calls the client interface'
+
+  elementIm.homeserver.clientApi -> elementIm.homeserver.membership 'requests membership changes'
+  elementIm.homeserver.clientApi -> elementIm.homeserver.eventPipeline 'submits events'
+  elementIm.homeserver.clientApi -> elementIm.homeserver.sync 'requests updates'
+  elementIm.homeserver.clientApi -> elementIm.homeserver.deviceDirectory 'publishes and queries keys'
+  elementIm.homeserver.clientApi -> elementIm.homeserver.keyBackup 'stores and fetches key copies'
+  elementIm.homeserver.clientApi -> elementIm.homeserver.periphery 'uploads media and administers'
+  admin -> elementIm.homeserver.clientApi 'administers'
+  remoteHomeserver -> elementIm.homeserver.federationInbound 'sends events and requests'
+  elementIm.homeserver.federationInbound -> elementIm.homeserver.roomAuthority 'submits events for judgement'
+  elementIm.homeserver.federationInbound -> elementIm.homeserver.membership 'passes invitations'
+  elementIm.homeserver.eventPipeline -> elementIm.homeserver.roomAuthority 'submits events for judgement'
+  elementIm.homeserver.eventPipeline -> elementIm.homeserver.federationOutbound 'hands over events'
+  elementIm.homeserver.membership -> elementIm.homeserver.eventPipeline 'creates membership events'
+  elementIm.homeserver.membership -> elementIm.homeserver.federationOutbound 'asks remote servers'
+  elementIm.homeserver.sync -> elementIm.homeserver.membership 'reads pending invitations'
+  elementIm.homeserver.sync -> elementIm.homeserver.deviceDirectory 'reads key change notices'
+  elementIm.homeserver.eventPipeline -> elementIm.database 'stores events'
+  elementIm.homeserver.sync -> elementIm.homeserver.periphery 'announces new events'
+  elementIm.homeserver.sync -> elementIm.database 'reads room updates'
+  elementIm.homeserver.sync -> elementIm.replication 'receives change notices'
+  elementIm.homeserver.federationOutbound -> remoteHomeserver 'sends events and requests'
+  elementIm.homeserver.roomAuthority -> elementIm.database 'keeps event verdicts'
+  elementIm.homeserver.federationInbound -> elementIm.database 'keeps waiting events'
+  elementIm.homeserver.deviceDirectory -> elementIm.database 'keeps device keys'
+  elementIm.homeserver.deviceDirectory -> elementIm.replication 'announces changes'
+  elementIm.homeserver.keyBackup -> elementIm.database 'keeps key copies'
+  elementIm.homeserver.periphery -> elementIm.media 'stores media'
+  elementIm.homeserver.periphery -> notifications 'sends notifications'
+  elementIm.homeserver.clientApi -> identityProvider 'verifies identities'
+}
+
+deployment {
+  host userDevice 'User device' {
+    description 'Trusted by its user; the only place private keys and plaintext exist'
+    instanceOf elementIm.client
+    instanceOf elementIm.clientStore
+  }
+  host serverSite 'Homeserver site' {
+    #untrusted
+    description 'Run by the server operator; not trusted with message keys or with claims about device identity'
+    instanceOf elementIm.homeserver
+    instanceOf elementIm.database
+    instanceOf elementIm.media
+    instanceOf elementIm.replication
+  }
+  host federation 'Remote federation domain' {
+    #untrusted
+    description 'Servers run by unknown parties that may send forged, partial or reordered data'
+    instanceOf remoteHomeserver
+  }
+}
+
+views {
+  view index {
+    title 'Element IM system context'
+    description 'Who uses Element IM and which external systems it talks to'
+    include *
+  }
+  view elementImView of elementIm {
+    title 'Element IM containers'
+    description 'Running parts of Element IM and how they call each other'
+    include *
+  }
+  view clientView of elementIm.client {
+    title 'Element client components'
+    description 'Where encryption, trust, recovery and approval decisions live in the client'
+    include *
+  }
+  view homeserverView of elementIm.homeserver {
+    title 'Homeserver components: rooms and federation'
+    description 'How local and remote events and memberships are judged and delivered'
+    include *
+    exclude elementIm.homeserver.deviceDirectory, elementIm.homeserver.keyBackup, elementIm.homeserver.periphery
+  }
+  view homeserverKeysView of elementIm.homeserver {
+    title 'Homeserver components: keys, media and administration'
+    description 'How device keys, key backups, media and notifications are served'
+    include *
+    exclude elementIm.homeserver.federationInbound, elementIm.homeserver.federationOutbound, elementIm.homeserver.roomAuthority, elementIm.homeserver.membership, elementIm.homeserver.eventPipeline
+  }
+  deployment view deployed {
+    title 'Element IM deployment and trust domains'
+    description 'Where the parts run and which places are not trusted'
+    include userDevice.**
+    include serverSite.**
+    include federation.**
+    exclude * -> * where source.kind is component or target.kind is component
+  }
+}

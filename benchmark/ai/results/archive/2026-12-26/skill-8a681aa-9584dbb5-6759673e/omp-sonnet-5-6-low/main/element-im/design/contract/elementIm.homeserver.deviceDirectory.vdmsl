@@ -1,0 +1,49 @@
+-- @title: Device Key Directory
+-- Key uploads form an ordered log; readers may lag behind the writer. Key material stays opaque.
+module elementIm_homeserver_deviceDirectory
+exports
+  types
+    DeviceId; Key; struct Upload; struct Fresh; struct Behind; struct Answer
+  operations
+    upload : DeviceId * Key ==> nat1;
+    advance : nat ==> ();
+    query : DeviceId * nat1 ==> Answer
+definitions
+types
+  DeviceId = token;
+  Key = token;
+  Upload :: device : DeviceId
+            key : Key;
+  Fresh :: key : Key;
+  Behind = <Behind>;
+  Answer = Fresh | Behind;
+
+state Directory of
+  log     : seq of Upload
+  visible : nat
+inv mk_Directory(l, v) == v <= len l
+init s == s = mk_Directory([], 0)
+end
+
+operations
+  -- The returned position is what change notices carry.
+  upload(d : DeviceId, k : Key) p : nat1
+  ext wr log
+  post log = log~ ^ [mk_Upload(d, k)] and p = len log;
+
+  -- The reading side catches up with the writer.
+  advance(upto : nat)
+  ext rd log
+      wr visible
+  pre visible <= upto and upto <= len log
+  post visible = upto;
+
+  -- A query for a notified change answers with a key at least as new as the notice, or says it is behind.
+  query(d : DeviceId, since : nat1) r : Answer
+  ext rd log, visible
+  pre since <= len log and log(since).device = d
+  post (since > visible and r = <Behind>) or
+       (since <= visible and
+        exists i in set {since, ..., visible} & log(i).device = d and r = mk_Fresh(log(i).key));
+
+end elementIm_homeserver_deviceDirectory

@@ -1,0 +1,48 @@
+- REQ-1 Federation is the process by which users on different servers can participate in the same room.
+  - all: structure
+- REQ-2 If there are entries which were themselves rejected under the checks performed on receipt of a PDU, reject.
+  - all: contract
+- REQ-3 Before signing the returned template and calling /send_join, the sending server MUST verify that: the room_id is equal to the roomId path parameter. both the sender and state_key are equal to the userId path parameter. the type of the event is m.room.member. the membership field inside content is join.
+  - all: contract
+- REQ-4 For room versions 3 and later, unless the event is a 3rd party invite, only the signature(s) from the originating server (the server the sender belongs to) are required for verification.
+  - all: contract
+- REQ-5 If the join_rule is invite or knock then allow if membership state is invite or join.
+  - all: contract
+- REQ-6 `/rooms/{roomId}/forget` has to fail while the user is still invited or knocking.
+  - all: contract
+- REQ-7 A resident server typically sends an event right after it accepted our `/send_join`, before we have persisted the join. …… events received meanwhile wait ……
+  - all: contract, behavior
+- REQ-8 Fix sliding sync never sending a room again once its partial state (faster joins) was resolved, leaving its member count stale.
+  - all: contract
+- REQ-9 Room state data (such as joins, leaves, topic) is always preserved.
+  - all: contract
+- REQ-10 Fix a bug where a new …… dehydrated device was announced to other users before its keys were stored, so they could miss it.
+  - all: contract
+- REQ-11 Returns 403 Forbidden if the version in question is not the most recently created version
+  - all: contract
+- REQ-12 is_verified sessions always win over unverified sessions / older first_message_index always win over newer sessions / lower forwarded_count always wins
+  - all: theory
+- REQ-13 delete any to-device messages before that token (since we now know that the device has received them)
+  - all: contract, behavior
+- REQ-14 Resending exactly the same keys should just 200 OK …… first-time setup …… is allowed without UIA
+  - all: contract
+- REQ-15 Convergence of state is a desirable property as it ensures that all users in the room have a (mostly) consistent view of the state of the room.
+  - all: unformalized
+- REQ-16 Events that have been rejected due to failing auth based on the state at the event (rather than based on their auth chain) are handled as usual by the algorithm, unless otherwise specified.
+  - all: unformalized
+- REQ-17 By default, Element will create encrypted DM rooms if the user you are chatting with has keys uploaded on their account.
+  - all: code
+- REQ-18 `force_verification`: If true, users must verify new logins (eg. with another device / their recovery key). Defaults to true.
+  - all: code
+- REQ-19 By default, Element strongly encourages (but does not require) users to set up recovery so that you can access history on your new devices as well as retain access to your message history and cryptographic identity when you lose all of your devices.
+  - all: code
+- REQ-20 Under **no circumstances** should the replication listener be exposed to the public internet
+  - all: code
+- REQ-21 remote homeservers can make Synapse sign arbitrary events as its own users
+  - all: contract
+- REQ-22 If the event is not validly signed by the homeserver of the user ID denoted by the key, reject.
+  - all: contract
+- REQ-23 This can happen if the origin doesn't receive our acknowledgement
+  - all: contract, behavior
+- REQ-24 remote homeservers can enable any local user to join any local room
+  - all: contract

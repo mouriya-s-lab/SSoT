@@ -1,0 +1,458 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "im_homeserver_federation",
+  "items": {
+    "field:rooms": {
+      "version": "sha256:a445c9aa99364052",
+      "title": "Room records",
+      "description": "Events kept or processed for each room."
+    },
+    "fn:admit": {
+      "version": "sha256:9ff42f070af22cef",
+      "title": "Admit a received event",
+      "description": "REQ-4: judged on the final form; the sender server's signature is required except for a third party invite, which needs its own proof. REQ-22: a restricted join also needs the authorising server's signature."
+    },
+    "fn:countersignInvite": {
+      "version": "sha256:2ebc07567df26a45",
+      "title": "Countersign an invite",
+      "description": "REQ-21: signed only when another server asks, the sender belongs to that asking server, and the invitee is local."
+    },
+    "fn:signTemplate": {
+      "version": "sha256:c6147365a4632ba6",
+      "title": "Sign a returned draft",
+      "description": "REQ-3: the draft is signed only if it is a membership event for the requested room, its sender and target are the requesting user, and it makes the requested change."
+    },
+    "gherkin": {
+      "version": "sha256:521c7ac3cba0e3ff",
+      "gherkin": {
+        "feature": "Federation trust boundary",
+        "narrative": "What this server signs or admits for other servers, and what happens to events arriving while it joins a room.",
+        "rules": [
+          {
+            "title": "Sign only what was asked for",
+            "sourceKeys": [
+              "fn:signTemplate"
+            ],
+            "scenarios": [
+              {
+                "title": "Matching draft",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a draft matching the requested room, user and membership change"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "this server is asked to sign it"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it signs"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:signTemplate"
+                ]
+              },
+              {
+                "title": "Altered draft",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a draft whose room, sender, target, kind or change differs from the request"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "this server is asked to sign it"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it refuses (REQ-3)"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:signTemplate"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Countersign only legitimate invites",
+            "sourceKeys": [
+              "fn:countersignInvite"
+            ],
+            "scenarios": [
+              {
+                "title": "Proper invite",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "another server sends an invite from its own user to a local user"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "countersigning is requested"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "this server signs"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:countersignInvite"
+                ]
+              },
+              {
+                "title": "Improper invite",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the sender is not from the asking server, the invitee is not local, or the request claims to be from this server"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "countersigning is requested"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "this server refuses (REQ-21)"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:countersignInvite"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Required signatures",
+            "sourceKeys": [
+              "fn:admit"
+            ],
+            "scenarios": [
+              {
+                "title": "Ordinary event",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "an ordinary event"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it is checked"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it is admitted only if the sender's server signed it (REQ-4)"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:admit"
+                ]
+              },
+              {
+                "title": "Third party invite",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a third party invite"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it is checked"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it is admitted only if the third party proof holds"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:admit"
+                ]
+              },
+              {
+                "title": "Restricted join",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a restricted join"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it is checked"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it is admitted only if both the sender's server and the authorising server signed it (REQ-22)"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:admit"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Events during a join are not lost",
+            "sourceKeys": [
+              "op:startJoin",
+              "op:receive",
+              "op:finishJoin",
+              "op:abortJoin"
+            ],
+            "scenarios": [
+              {
+                "title": "Event arrives during the join",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a join is in progress"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "an event arrives"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it is kept"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:startJoin",
+                  "op:receive",
+                  "op:finishJoin",
+                  "op:abortJoin"
+                ]
+              },
+              {
+                "title": "Join completes",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "events were kept during the join"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the join is recorded"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "every kept event is processed (REQ-7)"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:startJoin",
+                  "op:receive",
+                  "op:finishJoin",
+                  "op:abortJoin"
+                ]
+              },
+              {
+                "title": "Join is given up",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a join is in progress"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the join is abandoned"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the room and its kept events are removed"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:startJoin",
+                  "op:receive",
+                  "op:finishJoin",
+                  "op:abortJoin"
+                ]
+              },
+              {
+                "title": "Unknown room",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a room this server is neither joining nor in"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "an event arrives"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it is ignored"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:startJoin",
+                  "op:receive",
+                  "op:finishJoin",
+                  "op:abortJoin"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:cd2c4dc0b8063931",
+      "title": "Federation trust boundary",
+      "summary": "What this server signs or admits for other servers, and what happens to events arriving while it joins a room.",
+      "description": "What this server signs or admits for other servers, and what happens to events arriving while it joins a room."
+    },
+    "op:abortJoin": {
+      "version": "sha256:2ac834cbbd131f7a",
+      "title": "Give up the join",
+      "description": "The room being joined is removed together with its kept events."
+    },
+    "op:finishJoin": {
+      "version": "sha256:df7ff38c5363e77c",
+      "title": "Complete the join",
+      "description": "REQ-7: every kept event is processed once the join is recorded."
+    },
+    "op:receive": {
+      "version": "sha256:7dae16252e6296c1",
+      "title": "Receive a room event",
+      "description": "REQ-7: events for a room being joined are kept; events for a joined room are processed; events for unknown rooms are ignored."
+    },
+    "op:startJoin": {
+      "version": "sha256:9d1acf7544fb4fd6",
+      "title": "Start joining a room",
+      "description": "Records a join in progress for a room not yet known."
+    },
+    "state:Federation": {
+      "version": "sha256:5f1f8d2cdfe04689",
+      "title": "Rooms this server takes part in",
+      "description": "Each room is either being joined or joined."
+    },
+    "type:Admission": {
+      "version": "sha256:ae3374efd06df703",
+      "title": "Admission decision",
+      "description": "Whether a received event is admitted.",
+      "quotes": {
+        "Admitted": "Admitted",
+        "Refused": "Refused"
+      }
+    },
+    "type:Arrival": {
+      "version": "sha256:52537415721734a5",
+      "title": "Handling of an arriving event",
+      "description": "What happens to the event.",
+      "quotes": {
+        "Held": "Kept until the join completes",
+        "Processed": "Processed",
+        "Ignored": "Ignored"
+      }
+    },
+    "type:Change": {
+      "version": "sha256:c1584f40283a8bf8",
+      "title": "Membership change",
+      "description": "The requested change.",
+      "quotes": {
+        "Join": "Join",
+        "Leave": "Leave",
+        "Knock": "Ask to join"
+      }
+    },
+    "type:EventId": {
+      "version": "sha256:490651ea290cf53b",
+      "title": "Event identifier",
+      "description": "Event identifier (the exact format is left open)."
+    },
+    "type:Form": {
+      "version": "sha256:3a023cc4b70214b5",
+      "title": "Final form of a received event",
+      "description": "Sender's server, form of the event and the servers that signed it."
+    },
+    "type:Invite": {
+      "version": "sha256:2b9aa4aa720dd68f",
+      "title": "Invite from another server",
+      "description": "The sender's server and the invitee's server."
+    },
+    "type:Kind": {
+      "version": "sha256:de4ec5ca15699428",
+      "title": "Event kind",
+      "description": "Whether the event is about room membership.",
+      "quotes": {
+        "Member": "Membership event",
+        "Other": "Other event"
+      }
+    },
+    "type:Ordinary": {
+      "version": "sha256:24b4f1eedd93a0e0",
+      "title": "Ordinary event",
+      "description": "A normal event.",
+      "quotes": {
+        "Ordinary": "Ordinary"
+      }
+    },
+    "type:Request": {
+      "version": "sha256:127ccbd2b3220916",
+      "title": "Membership request",
+      "description": "The room, user and change this server asked for."
+    },
+    "type:Restricted": {
+      "version": "sha256:5f40de987ccac503",
+      "title": "Restricted join",
+      "description": "A join approved by an authorising server."
+    },
+    "type:RoomId": {
+      "version": "sha256:0f62cc845a122f6a",
+      "title": "Room identifier",
+      "description": "Room identifier (the exact format is left open)."
+    },
+    "type:ServerId": {
+      "version": "sha256:385b853b2b7c374a",
+      "title": "Server identifier",
+      "description": "Server identifier (the exact format is left open)."
+    },
+    "type:Shape": {
+      "version": "sha256:260bb026ce231057",
+      "title": "Form of the event",
+      "description": "Ordinary, third party invite, or restricted join."
+    },
+    "type:Signing": {
+      "version": "sha256:6ecfac9171e16f8e",
+      "title": "Signing decision",
+      "description": "Whether this server signs.",
+      "quotes": {
+        "Signed": "Signed",
+        "Refused": "Refused"
+      }
+    },
+    "type:Template": {
+      "version": "sha256:5b0d2a4af459546b",
+      "title": "Returned draft event",
+      "description": "The draft returned by the other server for signing."
+    },
+    "type:ThirdParty": {
+      "version": "sha256:cb42e6c8b068dbdc",
+      "title": "Third party invite",
+      "description": "An invite issued through a third party.",
+      "quotes": {
+        "ThirdParty": "Third party invite"
+      }
+    },
+    "type:UserId": {
+      "version": "sha256:f23acfd0db94ae57",
+      "title": "User identifier",
+      "description": "User identifier (the exact format is left open)."
+    }
+  }
+}

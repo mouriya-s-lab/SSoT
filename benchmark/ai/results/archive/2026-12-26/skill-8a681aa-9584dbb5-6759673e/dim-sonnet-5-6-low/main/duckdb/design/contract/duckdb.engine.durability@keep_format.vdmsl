@@ -1,0 +1,97 @@
+-- @title: Commit Log, Checkpoint and Recovery
+-- Precision stops at which commits survive restart and which readers can open the file.
+-- Block layout, log encoding and flush mechanics stay unspecified.
+module duckdb_engine_durability
+exports
+  types
+    TxId; struct OpenResult
+  operations
+    logCommit : TxId ==> ();
+    tearAppend : TxId ==> ();
+    damageEntry : TxId ==> ();
+    beginCheckpoint : () ==> ();
+    publishCheckpoint : Format ==> ();
+    recover : () ==> OpenResult;
+    canOpen : Format ==> bool
+definitions
+types
+  TxId = token;
+  Format = nat1;
+  OpenResult = <Opened> | <Corrupt>;
+  Complete :: tx : TxId;
+  Torn :: tx : TxId;
+  Damaged :: tx : TxId;
+  Entry = Complete | Torn | Damaged;
+
+state Storage of
+  image  : set of TxId
+  log    : seq of Entry
+  staged : [set of TxId]
+  format : Format
+inv mk_Storage(-, l, -, -) ==
+  forall i in set inds l & is_Torn(l(i)) => i = len l
+init s == s = mk_Storage({}, [], nil, 1)
+end
+
+functions
+  logged : seq of Entry -> set of TxId
+  logged(l) == {l(i).tx | i in set inds l & is_Complete(l(i))};
+
+  known : set of TxId * seq of Entry -> set of TxId
+  known(im, l) == im union {l(i).tx | i in set inds l};
+
+operations
+  -- REQ-3: a complete log entry is durable from the moment this operation returns.
+  logCommit(t : TxId)
+  ext rd image
+      wr log
+  pre t not in set known(image, log) and (log = [] or not is_Torn(log(len log)))
+  post log = log~ ^ [mk_Complete(t)];
+
+  -- A crash in the middle of an append leaves an incomplete last entry.
+  tearAppend(t : TxId)
+  ext rd image
+      wr log
+  pre t not in set known(image, log) and (log = [] or not is_Torn(log(len log)))
+  post log = log~ ^ [mk_Torn(t)];
+
+  -- Storage damage to a completely written entry; recovery must report it rather than skip it.
+  damageEntry(t : TxId)
+  ext wr log
+  pre t in set logged(log)
+  post len log = len log~ and
+       forall i in set inds log~ &
+         log(i) = (if log~(i) = mk_Complete(t) then mk_Damaged(t) else log~(i));
+
+  beginCheckpoint()
+  ext rd image, log
+      wr staged
+  pre staged = nil and forall i in set inds log & not is_Damaged(log(i))
+  post staged = image union logged(log);
+
+  -- A checkpoint keeps the storage format of the file, so every reader that could open it still can.
+  -- REQ-3, REQ-4: publication is atomic and drops only log entries the new image already contains,
+  -- so commits logged while the checkpoint ran survive.
+  publishCheckpoint(writer : Format)
+  ext wr image, log, staged, format
+  pre staged <> nil and writer >= format
+  post image = staged~ and staged = nil and
+       log = [log~(i) | i in set inds log~ & log~(i).tx not in set staged~] and
+       format = format~;
+
+  -- REQ-3: only an incomplete last entry may be discarded; damaged committed content stops the open
+  -- and leaves the files untouched.
+  recover() res : OpenResult
+  ext wr log, staged
+  post staged = nil and
+       ((exists i in set inds log~ & is_Damaged(log~(i))) =>
+          res = <Corrupt> and log = log~) and
+       ((not exists i in set inds log~ & is_Damaged(log~(i))) =>
+          res = <Opened> and log = [log~(i) | i in set inds log~ & not is_Torn(log~(i))]);
+
+  -- REQ-4: a reader at least as new as the file format can open it.
+  canOpen(reader : Format) res : bool
+  ext rd format
+  post reader >= format => res;
+
+end duckdb_engine_durability

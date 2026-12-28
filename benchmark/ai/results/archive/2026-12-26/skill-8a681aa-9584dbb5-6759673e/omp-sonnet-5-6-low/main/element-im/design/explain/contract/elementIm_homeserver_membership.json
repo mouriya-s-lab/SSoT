@@ -1,0 +1,257 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "elementIm_homeserver_membership",
+  "items": {
+    "field:relations": {
+      "version": "sha256:801a3db597a793b9",
+      "title": "用户关系",
+      "quotes": {
+        "Joined": "已加入",
+        "Asserted": "仅为远端声称的邀请",
+        "Proven": "已证实的邀请"
+      }
+    },
+    "gherkin": {
+      "version": "sha256:30414c4e2e864573",
+      "gherkin": {
+        "feature": "仅限邀请房间的成员身份",
+        "narrative": "只有房间自身的记录才能直接让用户加入。",
+        "rules": [
+          {
+            "title": "邀请",
+            "sourceKeys": [
+              "op:recordRemoteInvite",
+              "op:recordRoomInvite",
+              "op:standing"
+            ],
+            "scenarios": [
+              {
+                "title": "展示远端声称的邀请",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "用户与房间没有任何关系"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "远端服务器声称发出了邀请"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "用户显示为受邀"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "该邀请仍未证实"
+                  }
+                ]
+              },
+              {
+                "title": "邀请得到证实",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "用户尚未加入"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "房间记录了邀请"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "邀请视为已证实"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "title": "加入",
+            "sourceKeys": [
+              "op:join",
+              "op:recordResidentJoin"
+            ],
+            "scenarios": [
+              {
+                "title": "已证实受邀者加入",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "邀请已证实"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "用户加入"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "准许加入并成为成员"
+                  }
+                ]
+              },
+              {
+                "title": "仅被声称受邀者加入",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "邀请只是远端声称"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "用户加入"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "由房间所在服务器决定"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "暂时没有变化"
+                  }
+                ]
+              },
+              {
+                "title": "房间所在服务器接受",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "邀请只是远端声称"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "房间所在服务器接受加入"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "用户成为成员"
+                  }
+                ]
+              },
+              {
+                "title": "没有邀请",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "用户与房间没有任何关系"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "尝试加入"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "被拒绝"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "title": "随时可以离开",
+            "sourceKeys": [
+              "op:leave"
+            ],
+            "scenarios": [
+              {
+                "title": "退出或拒绝",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "一位成员或受邀者"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "退出或拒绝邀请"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "不再与房间有关系"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:c5a58d596cd7eb71",
+      "title": "仅限邀请房间的成员身份",
+      "summary": "区分房间记录证实的邀请与远端服务器仅仅声称的邀请。"
+    },
+    "op:join": {
+      "version": "sha256:c46c5026bb4f8d46",
+      "title": "加入房间",
+      "description": "成员或已证实受邀者准许加入；仅被声称受邀者交由房间所在服务器决定；其他人拒绝。"
+    },
+    "op:leave": {
+      "version": "sha256:fc47cf55c7149747",
+      "title": "退出或拒绝邀请",
+      "description": "随时可行，即使邀请方服务器没有回应。"
+    },
+    "op:recordRemoteInvite": {
+      "version": "sha256:bd206e831eeb797d",
+      "title": "记录远端邀请",
+      "description": "即使未经证实也向用户展示；已有关系保持不变。"
+    },
+    "op:recordResidentJoin": {
+      "version": "sha256:f743d87d57d9f644",
+      "title": "记录房间所在服务器的接受",
+      "description": "仅限被声称受邀的用户，随后成为成员。"
+    },
+    "op:recordRoomInvite": {
+      "version": "sha256:29251bdcd81601eb",
+      "title": "记录已证实的邀请",
+      "description": "将邀请标为已证实；已加入者不变。"
+    },
+    "op:standing": {
+      "version": "sha256:2f3d0b539daa459d",
+      "title": "查看身份",
+      "description": "成员、受邀（无论是否证实）或不在房间。"
+    },
+    "state:Membership": {
+      "version": "sha256:c3e63c926105e8fe",
+      "title": "成员记录",
+      "description": "每个用户与房间的关系，起初为空。"
+    },
+    "type:JoinResult": {
+      "version": "sha256:76796a566c7a28ef",
+      "title": "加入结果",
+      "quotes": {
+        "Admitted": "准许加入",
+        "ResidentDecides": "由房间所在服务器决定",
+        "Refused": "拒绝"
+      }
+    },
+    "type:Relation": {
+      "version": "sha256:4aae24b01fdfb088",
+      "title": "与房间的关系",
+      "quotes": {
+        "Joined": "已加入",
+        "Asserted": "仅为远端声称的邀请",
+        "Proven": "已证实的邀请"
+      }
+    },
+    "type:Standing": {
+      "version": "sha256:98767ffba09cb484",
+      "title": "向用户展示的身份",
+      "quotes": {
+        "Invited": "受邀",
+        "Member": "成员",
+        "Absent": "不在房间"
+      }
+    },
+    "type:UserId": {
+      "version": "sha256:f23acfd0db94ae57",
+      "title": "用户"
+    }
+  }
+}

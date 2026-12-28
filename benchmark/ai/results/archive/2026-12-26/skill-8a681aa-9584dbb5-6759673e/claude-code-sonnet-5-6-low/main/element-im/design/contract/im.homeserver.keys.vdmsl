@@ -1,0 +1,52 @@
+-- @title: Device Key Directory
+-- Published device identity keys, and the change stream that announces them.
+-- Precision stops at availability at announcement; key material stays opaque.
+module im_homeserver_keys
+exports
+  types
+    DeviceId; struct Listing
+  operations
+    registerDevice : DeviceId ==> ();
+    uploadDeviceKeys : DeviceId ==> ();
+    queryDevice : DeviceId ==> Listing;
+    changesSince : nat ==> seq of DeviceId
+definitions
+types
+  DeviceId = token;
+  Listing = <Unknown> | <NoKeys> | <HasKeys>;
+
+state Directory of
+  devices : set of DeviceId
+  keyed   : set of DeviceId
+  changes : seq of DeviceId
+inv mk_Directory(ds, ks, -) == ks subset ds
+init s == s = mk_Directory({}, {}, [])
+end
+
+operations
+  -- Whether a device is announced before it has keys is left to the implementation.
+  registerDevice(d : DeviceId)
+  ext wr devices, changes
+  post devices = devices~ union {d} and (changes = changes~ or changes = changes~ ^ [d]);
+
+  -- Keys that become available are announced, so an earlier empty answer is corrected.
+  uploadDeviceKeys(d : DeviceId)
+  ext rd devices
+      wr keyed, changes
+  pre d in set devices
+  post keyed = keyed~ union {d} and changes = changes~ ^ [d];
+
+  queryDevice(d : DeviceId) r : Listing
+  ext rd devices, keyed
+  post r = (if d in set keyed then <HasKeys>
+            elseif d in set devices then <NoKeys>
+            else <Unknown>);
+
+  -- Subscribers read the announcements they have not processed yet.
+  changesSince(position : nat) r : seq of DeviceId
+  ext rd changes
+  pre position <= len changes
+  post len r = len changes - position and
+       forall i in set inds r & r(i) = changes(position + i);
+
+end im_homeserver_keys

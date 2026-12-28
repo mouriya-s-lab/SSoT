@@ -1,0 +1,145 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "versioning",
+  "items": {
+    "fn:collides": {
+      "version": "sha256:5962e9dec699e430",
+      "title": "Does a commit collide?",
+      "description": "REQ-1, REQ-6: A transaction collides only when something it writes was also written by a commit made after its snapshot. Overwritten reads alone do not collide."
+    },
+    "fn:law_disjointNeverCollides": {
+      "version": "sha256:b41baeffd49ea575",
+      "title": "Unrelated changes never collide",
+      "description": "Always true: if nothing read or written overlaps the later changes, there is no collision."
+    },
+    "fn:law_overwriteAlwaysCollides": {
+      "version": "sha256:b33c79cce46cfd95",
+      "title": "Overwriting a later change always collides",
+      "description": "Always true: writing an item that a later commit also wrote is a collision."
+    },
+    "fn:liveAt": {
+      "version": "sha256:73a4f11d24156789",
+      "title": "Is a version visible to a snapshot?",
+      "description": "REQ-1, REQ-4: a version is visible when it was created at or before the snapshot and had not yet ended at that snapshot."
+    },
+    "gherkin": {
+      "version": "sha256:b4007aec70f1b6c7",
+      "gherkin": {
+        "feature": "Snapshot visibility and commit collisions (Design option: snapshot isolation)",
+        "rules": [
+          {
+            "title": "What a snapshot sees",
+            "scenarios": [
+              {
+                "title": "A version still current at the snapshot is visible",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a version created at or before my snapshot that has not ended by then"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "I read with that snapshot"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "I see the version"
+                  }
+                ]
+              },
+              {
+                "title": "A version that ended or was not yet created is hidden",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a version created after my snapshot, or ended at or before it"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "I read with that snapshot"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "I do not see the version"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "title": "When a commit collides",
+            "scenarios": [
+              {
+                "title": "Overwriting a later change collides",
+                "kind": "law",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "another commit after my snapshot wrote item X"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "I try to commit a change that also writes item X"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "my commit collides"
+                  }
+                ]
+              },
+              {
+                "title": "Unrelated changes never collide",
+                "kind": "law",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "nothing I read or wrote was written by any later commit"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "I try to commit"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "my commit does not collide"
+                  }
+                ]
+              },
+              {
+                "title": "A stale read alone does not collide",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "I read item X and intend to write item Y"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a later commit wrote item X but not item Y"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "my commit does not collide"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:57bb2e1a9611f89b",
+      "title": "Snapshot visibility and commit collisions (Design option: snapshot isolation)",
+      "summary": "Shared business rules (REQ-1, REQ-4, REQ-6): which versions a snapshot sees, and when a commit collides with later commits. A transaction collides only when something it writes was also written by a commit made after its snapshot. Overwritten reads alone do not collide."
+    },
+    "type:ObjKey": {
+      "version": "sha256:aefc7f8ef93bd004",
+      "title": "Item identifier",
+      "description": "Identifies one thing that can be read or written. Its format is not fixed here."
+    }
+  }
+}

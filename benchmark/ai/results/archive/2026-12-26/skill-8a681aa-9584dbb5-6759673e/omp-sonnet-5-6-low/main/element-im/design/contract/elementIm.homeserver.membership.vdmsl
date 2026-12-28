@@ -1,0 +1,65 @@
+-- @title: Room Membership for an Invite-only Room
+-- Separates invitations proven by room state from invitations merely asserted by a remote server.
+module elementIm_homeserver_membership
+exports
+  types
+    UserId; struct JoinResult; struct Standing
+  operations
+    recordRemoteInvite : UserId ==> ();
+    recordRoomInvite : UserId ==> ();
+    join : UserId ==> JoinResult;
+    recordResidentJoin : UserId ==> ();
+    leave : UserId ==> ();
+    standing : UserId ==> Standing
+definitions
+types
+  UserId = token;
+  JoinResult = <Admitted> | <ResidentDecides> | <Refused>;
+  Standing = <Invited> | <Member> | <Absent>;
+  -- Asserted: only a remote server claims the invitation; Proven: room state carries it.
+  Relation = <Joined> | <Asserted> | <Proven>;
+
+state Membership of
+  relations : map UserId to Relation
+init s == s = mk_Membership({|->})
+end
+
+operations
+  -- A remote invitation is shown to the user even though no room state backs it.
+  recordRemoteInvite(u : UserId)
+  ext wr relations
+  post relations = (if u in set dom relations~ then relations~ else relations~ ++ {u |-> <Asserted>});
+
+  recordRoomInvite(u : UserId)
+  ext wr relations
+  post relations = (if u in set dom relations~ and relations~(u) = <Joined> then relations~
+                    else relations~ ++ {u |-> <Proven>});
+
+  -- Only room state admits locally; a remote assertion only lets the join be put to the resident server.
+  join(u : UserId) r : JoinResult
+  ext wr relations
+  post (u in set dom relations~ and relations~(u) <> <Asserted> and r = <Admitted> and
+        relations = relations~ ++ {u |-> <Joined>}) or
+       (u in set dom relations~ and relations~(u) = <Asserted> and r = <ResidentDecides> and
+        relations = relations~) or
+       (u not in set dom relations~ and r = <Refused> and relations = relations~);
+
+  -- The resident server accepted a join that was put to it.
+  recordResidentJoin(u : UserId)
+  ext wr relations
+  pre u in set dom relations and relations(u) = <Asserted>
+  post relations = relations~ ++ {u |-> <Joined>};
+
+  -- A user can always leave or decline, whether or not the inviting server answers.
+  leave(u : UserId)
+  ext wr relations
+  post relations = {u} <-: relations~;
+
+  -- The client view of a pending invitation or membership.
+  standing(u : UserId) r : Standing
+  ext rd relations
+  post (u not in set dom relations and r = <Absent>) or
+       (u in set dom relations and relations(u) = <Joined> and r = <Member>) or
+       (u in set dom relations and relations(u) <> <Joined> and r = <Invited>);
+
+end elementIm_homeserver_membership

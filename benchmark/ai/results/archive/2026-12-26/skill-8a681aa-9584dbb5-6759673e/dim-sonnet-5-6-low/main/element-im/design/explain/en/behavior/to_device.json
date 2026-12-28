@@ -1,0 +1,238 @@
+{
+  "schema": 1,
+  "carrier": "quint",
+  "module": "to_device",
+  "items": {
+    "action:deliver": {
+      "version": "sha256:88ef7f63ca333d0a",
+      "title": "Deliver a message",
+      "description": "The receiving server queues it unless seen before."
+    },
+    "action:loseReply": {
+      "version": "sha256:7835071dffc7f2df",
+      "title": "Reply is lost",
+      "description": "The device's position does not advance."
+    },
+    "action:requestSync": {
+      "version": "sha256:a14395db052fa25a",
+      "title": "Device asks for messages",
+      "description": "The server removes confirmed messages and replies with the rest."
+    },
+    "action:send": {
+      "version": "sha256:ee25bb983a7798e0",
+      "title": "Send a message",
+      "description": "The sending server puts it on its way."
+    },
+    "action:takeReply": {
+      "version": "sha256:e4240a019a17da40",
+      "title": "Device receives the reply",
+      "description": "It keeps the messages and advances its position."
+    },
+    "gherkin": {
+      "version": "sha256:f637f3621044a2b8",
+      "gherkin": {
+        "feature": "Delivery of messages addressed to a device",
+        "narrative": "A message must not be removed before its device holds it (REQ-13), and a redelivery after removal must not queue it again (REQ-23).",
+        "rules": [
+          {
+            "title": "Messages are neither lost nor queued again",
+            "sourceKeys": [
+              "property:safety",
+              "property:noLoss",
+              "property:neverQueuedAgain"
+            ],
+            "scenarios": [
+              {
+                "title": "No loss",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "messages are delivered and replies may be lost"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the device syncs"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "every queued message is on the device or still on the server (REQ-13)"
+                  }
+                ],
+                "sourceKeys": [
+                  "property:safety",
+                  "property:noLoss",
+                  "property:neverQueuedAgain"
+                ]
+              },
+              {
+                "title": "No requeue",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a message has left the server"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it is delivered again"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it is not queued again (REQ-23)"
+                  }
+                ],
+                "sourceKeys": [
+                  "property:safety",
+                  "property:noLoss",
+                  "property:neverQueuedAgain"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Key situations",
+            "sourceKeys": [
+              "target:witnessRecoveredAfterLoss",
+              "target:witnessRedeliveredAfterRemoval"
+            ],
+            "scenarios": [
+              {
+                "title": "A lost reply is recovered",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a sync reply is lost"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the device syncs again"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the messages reach the device"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessRecoveredAfterLoss",
+                  "target:witnessRedeliveredAfterRemoval"
+                ],
+                "traceTarget": "witnessRecoveredAfterLoss"
+              },
+              {
+                "title": "A removed message is redelivered",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a message was confirmed and removed"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the sending server delivers it again"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it is not queued again"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessRecoveredAfterLoss",
+                  "target:witnessRedeliveredAfterRemoval"
+                ],
+                "traceTarget": "witnessRedeliveredAfterRemoval"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:601c4a70c41d1326",
+      "title": "Delivery of messages addressed to a device",
+      "summary": "A message must not be removed before its device holds it (REQ-13), and a redelivery after removal must not queue it again (REQ-23).",
+      "description": "A message must not be removed before its device holds it (REQ-13), and a redelivery after removal must not queue it again (REQ-23)."
+    },
+    "participant:network": {
+      "version": "sha256:1984e6479ddb7a75",
+      "title": "Network",
+      "description": "May lose a sync reply."
+    },
+    "participant:recipientDevice": {
+      "version": "sha256:4993c10b1b62deea",
+      "title": "Receiving device",
+      "description": "Asks for messages and keeps what arrives."
+    },
+    "participant:sendingServer": {
+      "version": "sha256:b3628b92ae9d1df0",
+      "title": "Sending server",
+      "description": "Sends messages and may deliver them again."
+    },
+    "property:neverQueuedAgain": {
+      "version": "sha256:6dc1d631bf315fb4",
+      "title": "Removed messages stay removed",
+      "description": "REQ-23: a message that left the server is not queued again."
+    },
+    "property:noLoss": {
+      "version": "sha256:36b4d5831e599f64",
+      "title": "No message is lost",
+      "description": "REQ-13: every queued message is held by the device or still on the server."
+    },
+    "property:safety": {
+      "version": "sha256:e6c1de351c776dd3",
+      "title": "No loss and no requeue",
+      "description": "Both delivery rules hold together."
+    },
+    "target:witnessRecoveredAfterLoss": {
+      "version": "sha256:3cd375139a9a36aa",
+      "title": "Recovered after a lost reply",
+      "description": "Messages in a lost reply still reach the device."
+    },
+    "target:witnessRedeliveredAfterRemoval": {
+      "version": "sha256:33843673ad355f6a",
+      "title": "Redelivery after removal",
+      "description": "A removed message is delivered again and is not queued."
+    },
+    "var:cursor": {
+      "version": "sha256:8c703cc264740d2c",
+      "title": "Device's confirmed position",
+      "description": "The position the device presents at its next sync."
+    },
+    "var:lost": {
+      "version": "sha256:e51e492358d1eb6c",
+      "title": "Messages in lost replies",
+      "description": "Carried by a reply that never arrived."
+    },
+    "var:queuedOnce": {
+      "version": "sha256:84ece3c577a270d0",
+      "title": "Messages ever queued",
+      "description": "Every message the server has accepted."
+    },
+    "var:received": {
+      "version": "sha256:c0d6d4db48478ee1",
+      "title": "Messages held by the device",
+      "description": "What the device has received."
+    },
+    "var:redelivered": {
+      "version": "sha256:04efed9eaf2d42f6",
+      "title": "Redelivered after removal",
+      "description": "Delivered again after leaving the server."
+    },
+    "var:removed": {
+      "version": "sha256:3e4a3508920cf6e9",
+      "title": "Messages removed from the server",
+      "description": "No longer waiting."
+    },
+    "var:replies": {
+      "version": "sha256:c44e0cba57116534",
+      "title": "Replies on the way",
+      "description": "Sync replies not yet received."
+    },
+    "var:wire": {
+      "version": "sha256:11813c2110e24049",
+      "title": "Messages being sent",
+      "description": "May be delivered again at any time."
+    }
+  }
+}

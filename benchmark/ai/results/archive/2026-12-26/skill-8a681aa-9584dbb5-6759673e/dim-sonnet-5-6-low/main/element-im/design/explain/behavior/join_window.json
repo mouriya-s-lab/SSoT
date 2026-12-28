@@ -1,0 +1,196 @@
+{
+  "schema": 1,
+  "carrier": "quint",
+  "module": "join_window",
+  "items": {
+    "action:beginJoin": {
+      "version": "sha256:f6c38bdd39f62c92",
+      "title": "Record the join as in progress",
+      "description": "Done before asking the other server."
+    },
+    "action:failJoin": {
+      "version": "sha256:b2f4f669a2fb09b2",
+      "title": "Give up the join",
+      "description": "The room and its kept events are removed."
+    },
+    "action:receiveEvent": {
+      "version": "sha256:f769b8a9cae76dde",
+      "title": "Receive an event",
+      "description": "The event is kept, processed or ignored."
+    },
+    "action:recordJoin": {
+      "version": "sha256:fdadbcc5a06d1a89",
+      "title": "Complete the join",
+      "description": "Kept events are processed."
+    },
+    "action:requestJoin": {
+      "version": "sha256:3c0e40afb642b51d",
+      "title": "Request the join",
+      "description": "Only after it is recorded as in progress."
+    },
+    "action:residentSends": {
+      "version": "sha256:43cc7628bd133439",
+      "title": "Other server sends an event",
+      "description": "Possible as soon as the join is requested."
+    },
+    "gherkin": {
+      "version": "sha256:85bf3e369fca0bde",
+      "gherkin": {
+        "feature": "Events arriving while a room join is in progress",
+        "narrative": "An event this server has acknowledged during its own join must not be lost (REQ-7).",
+        "rules": [
+          {
+            "title": "No acknowledged event is lost",
+            "sourceKeys": [
+              "property:safety"
+            ],
+            "scenarios": [
+              {
+                "title": "Events around a join",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a join is recorded before it is requested"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "events arrive during or after the join"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "each answered event is kept or processed unless the join is given up (REQ-7)"
+                  }
+                ],
+                "sourceKeys": [
+                  "property:safety"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Key situations",
+            "sourceKeys": [
+              "target:witnessHeldThenProcessed",
+              "target:witnessFailedJoin"
+            ],
+            "scenarios": [
+              {
+                "title": "Waiting event is processed",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "an event arrives while the join is in progress"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the join completes"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the event is processed"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessHeldThenProcessed",
+                  "target:witnessFailedJoin"
+                ],
+                "traceTarget": "witnessHeldThenProcessed"
+              },
+              {
+                "title": "Join is given up",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "an event is waiting for a join"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the join is abandoned"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the waiting event is discarded together with the room"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessHeldThenProcessed",
+                  "target:witnessFailedJoin"
+                ],
+                "traceTarget": "witnessFailedJoin"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:dd769e85f9639717",
+      "title": "Events arriving while a room join is in progress",
+      "summary": "An event this server has acknowledged during its own join must not be lost (REQ-7).",
+      "description": "An event this server has acknowledged during its own join must not be lost (REQ-7)."
+    },
+    "participant:joiningServer": {
+      "version": "sha256:e9f8157167592d04",
+      "title": "Joining server",
+      "description": "Records, requests, completes or gives up the join."
+    },
+    "participant:receiver": {
+      "version": "sha256:963a794c3a2a4260",
+      "title": "Incoming event handler",
+      "description": "Answers events sent to this server."
+    },
+    "participant:residentServer": {
+      "version": "sha256:0a800fb74004b28b",
+      "title": "Server already in the room",
+      "description": "Sends events as soon as it has accepted the join."
+    },
+    "property:safety": {
+      "version": "sha256:5a89b92ab8b8c4b9",
+      "title": "No acknowledged event is lost",
+      "description": "REQ-7: every answered event is kept or processed, unless the join was given up."
+    },
+    "target:witnessFailedJoin": {
+      "version": "sha256:77fb45c43f07800f",
+      "title": "A join with waiting events is given up",
+      "description": "An event was kept and the join was then abandoned."
+    },
+    "target:witnessHeldThenProcessed": {
+      "version": "sha256:69429be455491a49",
+      "title": "A waiting event is processed after the join",
+      "description": "An event kept during the join is processed once the join completes."
+    },
+    "var:aborted": {
+      "version": "sha256:0231479a617f0edb",
+      "title": "Abandoned joins",
+      "description": "Rooms whose join was given up."
+    },
+    "var:answered": {
+      "version": "sha256:6cff03d751c2d067",
+      "title": "Answered events",
+      "description": "Every event this server has answered."
+    },
+    "var:asked": {
+      "version": "sha256:0b78b01f65016eea",
+      "title": "Requested joins",
+      "description": "Rooms whose join was requested."
+    },
+    "var:inflight": {
+      "version": "sha256:e349775159943855",
+      "title": "Events on the way",
+      "description": "Sent but not yet received."
+    },
+    "var:toRequest": {
+      "version": "sha256:42d0778cef607b41",
+      "title": "Joins ready to request",
+      "description": "Recorded as in progress and not yet requested."
+    },
+    "var:waited": {
+      "version": "sha256:accff7c749d6ee36",
+      "title": "Events that had to wait",
+      "description": "Events kept because a join was in progress."
+    }
+  }
+}

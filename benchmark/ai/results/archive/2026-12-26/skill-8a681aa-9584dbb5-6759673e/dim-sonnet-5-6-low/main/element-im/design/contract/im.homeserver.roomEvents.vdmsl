@@ -1,0 +1,67 @@
+-- @title: Room Membership Authority
+-- One invite-only room: standing in room state versus direct invite notices.
+module im_homeserver_roomEvents
+exports
+  types
+    UserId; Standing; JoinResult; ForgetResult
+  operations
+    recordStanding : UserId * Standing ==> ();
+    receiveDirectInvite : UserId ==> ();
+    declineDirectInvite : UserId ==> ();
+    join : UserId ==> JoinResult;
+    forget : UserId ==> ForgetResult
+definitions
+types
+  UserId = token;
+  Standing = <Invite> | <Knock> | <Join> | <Leave> | <Ban>;
+  JoinResult = <Joined> | <Refused>;
+  ForgetResult = <Forgotten> | <Refused>;
+  -- standing comes from room state; notice is a direct invite that room state does not contain.
+  Entry ::
+    standing : [Standing]
+    notice : bool;
+
+state Membership of
+  users : map UserId to Entry
+init m == m = mk_Membership({|->})
+end
+
+functions
+  standingOf : UserId * map UserId to Entry -> [Standing]
+  standingOf(u, m) == if u in set dom m then m(u).standing else nil;
+
+  noticeOf : UserId * map UserId to Entry -> bool
+  noticeOf(u, m) == u in set dom m and m(u).notice;
+
+operations
+  recordStanding(u : UserId, nxt : Standing)
+  ext wr users
+  post users = users~ ++ {u |-> mk_Entry(nxt, noticeOf(u, users~))};
+
+  -- REQ-24: a direct invite from another server is only a notice, never room state.
+  receiveDirectInvite(u : UserId)
+  ext wr users
+  post users = users~ ++ {u |-> mk_Entry(standingOf(u, users~), true)};
+
+  declineDirectInvite(u : UserId)
+  ext wr users
+  pre noticeOf(u, users)
+  post users = users~ ++ {u |-> mk_Entry(standingOf(u, users~), false)};
+
+  -- REQ-5: only an invite or join present in room state admits.
+  -- REQ-24: a direct notice never admits.
+  join(u : UserId) r : JoinResult
+  ext wr users
+  post
+    if standingOf(u, users~) in set {<Invite>, <Join>}
+    then r = <Joined> and users = users~ ++ {u |-> mk_Entry(<Join>, false)}
+    else r = <Refused> and users = users~;
+
+  -- REQ-6: forgetting fails while invited or knocking.
+  forget(u : UserId) r : ForgetResult
+  ext rd users
+  post
+    if noticeOf(u, users) or standingOf(u, users) in set {<Invite>, <Knock>}
+    then r = <Refused>
+    else standingOf(u, users) <> <Join> => r = <Forgotten>;
+end im_homeserver_roomEvents

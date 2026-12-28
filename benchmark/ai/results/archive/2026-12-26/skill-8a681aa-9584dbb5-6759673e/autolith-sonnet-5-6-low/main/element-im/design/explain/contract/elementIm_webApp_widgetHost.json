@@ -1,0 +1,206 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "elementIm_webApp_widgetHost",
+  "items": {
+    "field:approved": {
+      "version": "sha256:4f1cc5ec934c1c93",
+      "title": "Approved permissions",
+      "description": "Approved by the user or trusted deployment settings."
+    },
+    "field:granted": {
+      "version": "sha256:5411f1881bc9b862",
+      "title": "Granted permissions",
+      "description": "What the widget can currently use."
+    },
+    "gherkin": {
+      "version": "sha256:046afd84538fc48e",
+      "gherkin": {
+        "feature": "Widget permissions",
+        "narrative": "A widget can only use what was approved and then granted.",
+        "rules": [
+          {
+            "id": "rule-1",
+            "title": "Approving",
+            "description": "Approvals add up.",
+            "sourceKeys": [
+              "op:approve"
+            ],
+            "scenarios": [
+              {
+                "id": "s-1-1",
+                "title": "A second approval",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a widget is approved to read messages"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the user also approves sending messages"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "both are approved"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:approve"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule-2",
+            "title": "Asking",
+            "description": "The grant replaces the previous one.",
+            "sourceKeys": [
+              "op:negotiate"
+            ],
+            "scenarios": [
+              {
+                "id": "s-2-1",
+                "title": "Asking for more than approved",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "only reading is approved for a widget"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it asks to read and to send"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it is granted reading only"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:negotiate"
+                ]
+              },
+              {
+                "id": "s-2-2",
+                "title": "No approval recorded",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "nothing was ever approved for a widget"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it asks for permissions"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the request is not allowed"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:negotiate"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule-3",
+            "title": "Using",
+            "description": "Use needs a grant.",
+            "sourceKeys": [
+              "op:exercise"
+            ],
+            "scenarios": [
+              {
+                "id": "s-3-1",
+                "title": "Using a granted permission",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a widget was granted reading"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it reads"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the use is allowed"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:exercise"
+                ]
+              },
+              {
+                "id": "s-3-2",
+                "title": "Using something not granted",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a widget was granted reading only"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it tries to send"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the use is not allowed"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:exercise"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "inv:state": {
+      "version": "sha256:399963ccb31e5b8b",
+      "title": "Never more than approved",
+      "description": "A widget only holds permissions that were approved for it."
+    },
+    "module": {
+      "version": "sha256:7be22d9fca6bd2da",
+      "title": "Widget permissions",
+      "summary": "What an embedded third-party page may do. It guards against such a page using a power the user never approved."
+    },
+    "op:approve": {
+      "version": "sha256:f31fce74f19ab72b",
+      "title": "Approve permissions",
+      "description": "Approval never comes from the widget itself. It adds to earlier approvals."
+    },
+    "op:exercise": {
+      "version": "sha256:5e793e1df0ed54e1",
+      "title": "Use a permission",
+      "description": "Allowed only for a granted permission."
+    },
+    "op:negotiate": {
+      "version": "sha256:3ea20b37170222d1",
+      "title": "Widget asks for permissions",
+      "description": "The widget receives what it asked for that is also approved."
+    },
+    "state:Grants": {
+      "version": "sha256:192e0dccdb3f058a",
+      "title": "Approvals and grants",
+      "description": "What was approved for each widget and what it was given."
+    },
+    "type:Capability": {
+      "version": "sha256:b35b411d3f3ac606",
+      "title": "Permission",
+      "description": "One power a widget may ask for."
+    },
+    "type:Widget": {
+      "version": "sha256:7b31ce4a3f04702f",
+      "title": "Widget",
+      "description": "An embedded third-party page."
+    }
+  }
+}

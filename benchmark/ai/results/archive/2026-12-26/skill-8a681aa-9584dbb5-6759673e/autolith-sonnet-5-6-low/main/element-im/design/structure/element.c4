@@ -1,0 +1,203 @@
+specification {
+  element actor
+  element system
+  element container
+  element store
+  element component
+
+  tag external
+  tag contract
+  tag untrusted
+
+  deploymentNode host
+}
+
+model {
+  user = actor 'User' {
+    description 'Sends and reads end-to-end encrypted messages with people on any homeserver'
+  }
+  operator = actor 'Server operator' {
+    description 'Runs and configures the homeserver'
+  }
+
+  elementIm = system 'Element IM' {
+    description 'Federated instant messaging made of the Element client and the Synapse homeserver'
+
+    webApp = container 'Element client' {
+      technology 'Browser or desktop web application'
+      description 'Presents conversations, encrypts and decrypts messages and hosts widgets on the user device'
+
+      shell = component 'Conversation experience' {
+        description 'Sign-in, rooms, timeline, settings and calls'
+      }
+      deviceTrust = component 'Device trust' {
+        #contract
+        description 'Encrypts and decrypts messages and decides which devices receive message keys'
+      }
+      widgetHost = component 'Widget host' {
+        #contract
+        description 'Grants third-party widgets only the powers the user allowed'
+      }
+    }
+    localStore = store 'Device storage' {
+      technology 'Browser database'
+      description 'Session credentials, encryption keys and synced conversations on the user device'
+    }
+
+    homeserver = container 'Synapse homeserver' {
+      technology 'Python and Rust service processes'
+      description 'Serves local users and exchanges room history with other homeservers'
+
+      clientApi = component 'Client service' {
+        description 'Accounts, administration, sending and synchronisation for users and operators'
+      }
+      admission = component 'Federation admission' {
+        #contract
+        description 'Accepts, holds or rejects events received from other homeservers'
+      }
+      membership = component 'Room membership' {
+        #contract
+        description 'Handles invitations, joins and departures of local users'
+      }
+      roomState = component 'Room history and state' {
+        #contract
+        description 'Stores the room event graph and resolves conflicting room state'
+      }
+      keyDirectory = component 'Key directory' {
+        #contract
+        description 'Publishes device identity keys and hands out one-time keys'
+      }
+      delivery = component 'Outbound delivery' {
+        description 'Forwards events and notifications to other servers and services'
+      }
+    }
+    database = store 'Homeserver database' {
+      technology 'PostgreSQL'
+      description 'Accounts, room event graphs, published keys and delivery positions'
+    }
+    bus = container 'Replication bus' {
+      technology 'Redis publish and subscribe'
+      description 'Passes change notices between homeserver processes'
+    }
+  }
+
+  remote = system 'Remote homeservers' {
+    #external
+    description 'Independent servers that may be faulty or hostile'
+  }
+  identity = system 'Identity server' {
+    #external
+    description 'Resolves email addresses and phone numbers to accounts'
+  }
+  widgets = system 'Widget providers' {
+    #external
+    description 'Third-party pages embedded in rooms'
+  }
+  notify = system 'Push and bridge services' {
+    #external
+    description 'Deliver notifications and bridge rooms to other networks'
+  }
+
+  user -> elementIm 'uses for messaging'
+  operator -> elementIm 'administers'
+  elementIm -> remote 'shares rooms with'
+  remote -> elementIm 'sends room traffic to'
+  elementIm -> identity 'looks up contacts in'
+  elementIm -> widgets 'embeds pages from'
+  widgets -> elementIm 'requests actions from'
+  elementIm -> notify 'notifies and bridges through'
+  elementIm.webApp -> elementIm.homeserver 'sends, syncs and fetches keys through'
+  elementIm.webApp -> elementIm.localStore 'keeps session and keys in'
+  elementIm.homeserver -> elementIm.database 'persists in'
+  elementIm.homeserver -> elementIm.bus 'coordinates processes through'
+  elementIm.homeserver -> remote 'joins rooms and sends events to'
+  remote -> elementIm.homeserver 'sends events and invitations to'
+  elementIm.homeserver -> notify 'notifies and bridges through'
+  elementIm.webApp -> widgets 'embeds pages from'
+  widgets -> elementIm.webApp 'requests actions from'
+  elementIm.webApp -> identity 'looks up contacts in'
+  user -> elementIm.webApp 'reads and sends messages'
+  operator -> elementIm.homeserver 'administers'
+  user -> elementIm.webApp.shell 'reads and sends messages'
+  operator -> elementIm.homeserver.clientApi 'administers'
+  elementIm.webApp.shell -> elementIm.homeserver.clientApi 'synchronises and sends through'
+  elementIm.webApp.shell -> elementIm.webApp.deviceTrust 'asks who may read'
+  elementIm.webApp.shell -> elementIm.webApp.widgetHost 'embeds widgets through'
+  elementIm.webApp.shell -> elementIm.localStore 'keeps the session in'
+  elementIm.webApp.deviceTrust -> elementIm.localStore 'keeps trusted identities in'
+  elementIm.webApp.deviceTrust -> elementIm.homeserver.keyDirectory 'fetches device keys from'
+  elementIm.webApp.widgetHost -> widgets 'loads and exchanges messages with'
+  elementIm.webApp.shell -> identity 'looks up contacts in'
+  elementIm.homeserver.clientApi -> elementIm.homeserver.membership 'requests membership changes from'
+  elementIm.homeserver.clientApi -> elementIm.homeserver.roomState 'reads and appends history in'
+  elementIm.homeserver.clientApi -> elementIm.homeserver.keyDirectory 'uploads and queries keys in'
+  elementIm.homeserver.membership -> elementIm.homeserver.roomState 'checks room state in'
+  elementIm.homeserver.admission -> elementIm.homeserver.roomState 'adds accepted events to'
+  elementIm.homeserver.admission -> elementIm.homeserver.membership 'passes invitations to'
+  elementIm.homeserver.roomState -> elementIm.homeserver.delivery 'hands new events to'
+  elementIm.homeserver.roomState -> elementIm.database 'persists'
+  elementIm.homeserver.keyDirectory -> elementIm.database 'persists keys in'
+  elementIm.homeserver.admission -> elementIm.database 'stages received events in'
+  elementIm.homeserver.membership -> elementIm.database 'records local membership in'
+  elementIm.homeserver.clientApi -> elementIm.bus 'follows changes through'
+  elementIm.homeserver.roomState -> elementIm.bus 'announces changes through'
+  elementIm.homeserver.membership -> remote 'joins rooms through'
+  widgets -> elementIm.webApp.widgetHost 'requests actions from'
+  remote -> elementIm.homeserver.admission 'sends events and invitations to'
+  elementIm.homeserver.delivery -> remote 'sends events to'
+  elementIm.homeserver.delivery -> notify 'notifies and bridges through'
+}
+
+deployment {
+  host device 'User device' {
+    description 'Runs the client and its storage under the user control'
+    instanceOf elementIm.webApp
+    instanceOf elementIm.localStore
+  }
+  host serverSide 'Homeserver private network' {
+    #untrusted
+    description 'Operated by the server owner and not trusted with message contents'
+    instanceOf elementIm.homeserver
+    instanceOf elementIm.database
+    instanceOf elementIm.bus
+  }
+  host federation 'Public network' {
+    #untrusted
+    description 'Servers and pages run by other parties'
+    instanceOf remote
+    instanceOf widgets
+    instanceOf identity
+    instanceOf notify
+  }
+}
+
+views {
+  view index {
+    title 'Element IM system context'
+    description 'Whom Element IM serves and which outside systems it talks to'
+    include *
+  }
+  view elementImView of elementIm {
+    title 'Element IM containers'
+    description 'Which running units and stores make up Element IM'
+    include *
+  }
+  view webAppView of elementIm.webApp {
+    title 'Element client components'
+    description 'Where trust decisions sit inside the client'
+    include *
+  }
+  view homeserverView of elementIm.homeserver {
+    title 'Synapse homeserver components'
+    description 'Where admission, membership, state and keys sit inside the homeserver'
+    include *
+  }
+  deployment view deployed {
+    title 'Element IM deployment'
+    description 'Where the units run and which places are not trusted'
+    include device.**
+    include serverSide.**
+    include federation.**
+    exclude * -> * where source.kind is component or target.kind is component
+  }
+}

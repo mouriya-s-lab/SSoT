@@ -1,0 +1,443 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "duckdb_lakeCatalog",
+  "items": {
+    "field:changed": {
+      "version": "sha256:9eca8c4aa959e075",
+      "title": "Tables changed per snapshot",
+      "summary": "Which tables each snapshot wrote."
+    },
+    "field:fate": {
+      "version": "sha256:fc0279388ff46027",
+      "title": "File statuses",
+      "summary": "Files awaiting publication or removed."
+    },
+    "field:head": {
+      "version": "sha256:c14ecb992e4c0811",
+      "title": "Latest snapshot number",
+      "summary": "Number of the newest snapshot."
+    },
+    "field:published": {
+      "version": "sha256:962bc1fe28fe5eb5",
+      "title": "Published commits",
+      "summary": "Identifiers already published."
+    },
+    "field:snapshots": {
+      "version": "sha256:d0f507d630c8a496",
+      "title": "Retained snapshots",
+      "summary": "The files each retained snapshot uses."
+    },
+    "fn:referenced": {
+      "version": "sha256:77b910dd5bbb72e1",
+      "title": "Files in use",
+      "summary": "All files used by retained snapshots."
+    },
+    "gherkin": {
+      "version": "sha256:e5cf43a467cb24d7",
+      "gherkin": {
+        "feature": "Lakehouse metadata catalog",
+        "narrative": "Publishing commits, keeping history and protecting data files.",
+        "rules": [
+          {
+            "id": "rule:inv:state",
+            "title": "Data consistency rules",
+            "description": "Retained snapshots stay readable. REQ-1",
+            "sourceKeys": [
+              "inv:state"
+            ],
+            "scenarios": [
+              {
+                "id": "inv:state:1",
+                "title": "No retained snapshot loses a file",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "any catalog contents"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "any operation runs"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "every retained snapshot still has all its files"
+                  }
+                ],
+                "sourceKeys": [
+                  "inv:state"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:op:stageFile",
+            "title": "Declaring files",
+            "description": "Before publication.",
+            "sourceKeys": [
+              "op:stageFile"
+            ],
+            "scenarios": [
+              {
+                "id": "op:stageFile:1",
+                "title": "A new file is declared",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a file that is neither in use nor already listed"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it is declared"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it is marked as awaiting publication"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:stageFile"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:op:dropStaged",
+            "title": "Abandoning files",
+            "description": "Only declared files.",
+            "sourceKeys": [
+              "op:dropStaged"
+            ],
+            "scenarios": [
+              {
+                "id": "op:dropStaged:1",
+                "title": "A declared file is given up",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a file awaiting publication"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the writer gives it up"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it is no longer marked as awaiting publication"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:dropStaged"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:op:publish",
+            "title": "Publishing commits",
+            "description": "REQ-1, REQ-5, REQ-6, REQ-7",
+            "sourceKeys": [
+              "op:publish"
+            ],
+            "scenarios": [
+              {
+                "id": "op:publish:1",
+                "title": "A commit is published",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a new commit whose tables were not written since its starting snapshot and whose removed files are current"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it is published"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "one new snapshot contains all its changes, unless a conflict is reported instead"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:publish"
+                ]
+              },
+              {
+                "id": "op:publish:2",
+                "title": "A conflicting commit changes nothing",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a new commit that cannot safely be applied"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "publication reports a conflict"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the catalog is unchanged"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:publish"
+                ]
+              },
+              {
+                "id": "op:publish:3",
+                "title": "A published commit is never run again",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "an already published commit identifier"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it is submitted again"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the request is refused"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:publish"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:op:isPublished",
+            "title": "Looking up commits",
+            "description": "Current state only.",
+            "sourceKeys": [
+              "op:isPublished"
+            ],
+            "scenarios": [
+              {
+                "id": "op:isPublished:1",
+                "title": "Lookup answers for now",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a commit identifier"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the client asks whether it is published"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the answer reflects the catalog at that moment"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:isPublished"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:op:filesAt",
+            "title": "Time travel",
+            "description": "REQ-1",
+            "sourceKeys": [
+              "op:filesAt"
+            ],
+            "scenarios": [
+              {
+                "id": "op:filesAt:1",
+                "title": "Old snapshots stay readable",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a retained snapshot"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "its files are listed"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "exactly the files it was published with are returned"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:filesAt"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:op:expireSnapshot",
+            "title": "Expiring snapshots",
+            "description": "Never the latest one.",
+            "sourceKeys": [
+              "op:expireSnapshot"
+            ],
+            "scenarios": [
+              {
+                "id": "op:expireSnapshot:1",
+                "title": "An old snapshot is expired",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a retained snapshot older than the latest"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it is expired"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it is no longer retained"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:expireSnapshot"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:op:reclaim",
+            "title": "Cleaning up files",
+            "description": "REQ-1",
+            "sourceKeys": [
+              "op:reclaim"
+            ],
+            "scenarios": [
+              {
+                "id": "op:reclaim:1",
+                "title": "Needed files are kept",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a file used by a retained snapshot or awaiting publication"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "cleanup examines it"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the file is kept"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:reclaim"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "inv:state": {
+      "version": "sha256:733fec1e995984dd",
+      "title": "Retained snapshots keep their files",
+      "summary": "The latest snapshot exists and no retained snapshot uses a removed file."
+    },
+    "module": {
+      "version": "sha256:1cb9b037fedf0420",
+      "title": "Lakehouse metadata catalog",
+      "summary": "Atomic publication, conflicts with later commits and which data files must be kept. REQ-1, REQ-5"
+    },
+    "op:dropStaged": {
+      "version": "sha256:e85070f4af781ea7",
+      "title": "Give up a declared file",
+      "summary": "The writer abandons it."
+    },
+    "op:expireSnapshot": {
+      "version": "sha256:9861c49d0d3df182",
+      "title": "Expire an old snapshot",
+      "summary": "The latest snapshot cannot be expired."
+    },
+    "op:filesAt": {
+      "version": "sha256:08979caf00102b66",
+      "title": "List the files of a snapshot",
+      "summary": "A retained snapshot stays as published. REQ-1"
+    },
+    "op:isPublished": {
+      "version": "sha256:3fbcaa2cb765f2e1",
+      "title": "Look up a commit",
+      "summary": "Says whether the commit is published now."
+    },
+    "op:publish": {
+      "version": "sha256:4b501dd14f586c2c",
+      "title": "Publish a commit",
+      "summary": "All changes appear in one new snapshot or none; a commit is never run twice. REQ-1, REQ-5, REQ-6, REQ-7"
+    },
+    "op:reclaim": {
+      "version": "sha256:4f6087b476e5b40f",
+      "title": "Clean up a file",
+      "summary": "Files in use or awaiting publication are always kept. REQ-1"
+    },
+    "op:stageFile": {
+      "version": "sha256:a75550b611876bff",
+      "title": "Declare a new data file",
+      "summary": "The file belongs to a commit still in progress."
+    },
+    "state:Catalog": {
+      "version": "sha256:9e896237e984283f",
+      "title": "Catalog",
+      "summary": "Snapshots, published commits and file statuses."
+    },
+    "type:Change": {
+      "version": "sha256:90b30108cf75e9b3",
+      "title": "Change set",
+      "summary": "The starting snapshot, tables read and written, files added and removed."
+    },
+    "type:CommitId": {
+      "version": "sha256:9c582b195820cba0",
+      "title": "Commit identifier",
+      "summary": "Identifies one commit request."
+    },
+    "type:Fate": {
+      "version": "sha256:4b95673d45c2f19f",
+      "title": "File status",
+      "summary": "Declared by a commit in progress, or already removed.",
+      "quotes": {
+        "Staged": "Awaiting publication",
+        "Removed": "Removed"
+      }
+    },
+    "type:FileId": {
+      "version": "sha256:ed53720fbb3b60da",
+      "title": "Data file identifier",
+      "summary": "Identifies one data file."
+    },
+    "type:PublishResult": {
+      "version": "sha256:864a7e57d34fd49a",
+      "title": "Publish outcome",
+      "summary": "Whether the change was published.",
+      "quotes": {
+        "Published": "Published",
+        "Conflict": "Conflict"
+      }
+    },
+    "type:ReclaimResult": {
+      "version": "sha256:771a4e2496330667",
+      "title": "Cleanup outcome",
+      "summary": "Whether the file was removed.",
+      "quotes": {
+        "Removed": "Removed",
+        "Kept": "Kept"
+      }
+    },
+    "type:TableId": {
+      "version": "sha256:c9e5de9d95c104dc",
+      "title": "Table identifier",
+      "summary": "Identifies one table."
+    }
+  }
+}

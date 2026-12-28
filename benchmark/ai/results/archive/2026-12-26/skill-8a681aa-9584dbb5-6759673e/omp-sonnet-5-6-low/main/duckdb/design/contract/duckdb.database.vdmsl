@@ -1,0 +1,50 @@
+-- @title: Database File and Write-Ahead Log
+-- Which commits are durable: unsynced records, synced log records and the checkpoint image.
+-- Record contents, record order and block layout stay opaque.
+module duckdb_database
+imports
+  from duckdb_engine_txn
+    types TxnId
+exports
+  operations
+    appendRecord : duckdb_engine_txn`TxnId ==> ();
+    sync : () ==> ();
+    crashRecover : () ==> set of duckdb_engine_txn`TxnId;
+    publishCheckpoint : set of duckdb_engine_txn`TxnId ==> ()
+definitions
+types
+  -- A commit record is appended but unsynced, synced into the log, or held by the checkpoint image.
+  Place = <Unsynced> | <Logged> | <Imaged>;
+
+state File of
+  records : map duckdb_engine_txn`TxnId to Place
+init s == s = mk_File({|->})
+end
+
+operations
+  -- REQ-2: an appended record is not yet durable.
+  appendRecord(t : duckdb_engine_txn`TxnId)
+  ext wr records
+  pre t not in set dom records
+  post records = records~ munion {t |-> <Unsynced>};
+
+  -- REQ-2: once sync returns every appended record survives a crash.
+  sync()
+  ext wr records
+  post records = records~ ++ {t |-> <Logged> | t in set dom (records~ :> {<Unsynced>})};
+
+  -- REQ-2, REQ-5: a crash keeps every synced record whole, may or may not keep each unsynced one,
+  -- and recovery yields exactly the surviving records.
+  crashRecover() r : set of duckdb_engine_txn`TxnId
+  ext wr records
+  post (exists lost in set power dom (records~ :> {<Unsynced>}) &
+          records = lost <-: (records~ ++ {t |-> <Logged> | t in set dom (records~ :> {<Unsynced>})})) and
+       r = dom records;
+
+  -- REQ-2: a checkpoint takes over synced commits and only then drops them from the log.
+  publishCheckpoint(covered : set of duckdb_engine_txn`TxnId)
+  ext wr records
+  pre covered subset dom (records :> {<Logged>})
+  post records = records~ ++ {t |-> <Imaged> | t in set covered};
+
+end duckdb_database

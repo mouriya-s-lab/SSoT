@@ -1,0 +1,76 @@
+-- @title: Membership and Out-of-band Invites
+-- Invites to rooms this server does not yet share are visible to the invitee but are not room state.
+-- Precision stops at what grants a join and at clearing a pending invite; other room policy stays unspecified.
+module im_homeserver_membership
+exports
+  types
+    Seat; struct Standing; struct JoinRule; struct RoomEvent; struct JoinResult
+  operations
+    receiveRemoteInvite : Seat ==> ();
+    applyRoomState : Seat * RoomEvent ==> ();
+    setJoinRule : token * JoinRule ==> ();
+    join : Seat ==> JoinResult;
+    declineInvite : Seat ==> ()
+definitions
+types
+  -- One user in one room.
+  Seat :: user : token
+          room : token;
+  RoomEvent = <Invited> | <Joined> | <Left> | <Banned>;
+  -- <Offered> is an out-of-band invite; every other standing is room state.
+  Standing = <Offered> | <Invited> | <Joined> | <Left> | <Banned>;
+  JoinRule = <Open> | <InviteOnly>;
+  JoinResult = <Entered> | <Refused>;
+
+state Rooms of
+  shared : set of token
+  open   : set of token
+  seats  : map Seat to Standing
+inv mk_Rooms(sh, opn, table) ==
+  opn subset sh and
+  forall s in set dom table & table(s) <> <Offered> => s.room in set sh
+init s == s = mk_Rooms({}, {}, {|->})
+end
+
+operations
+  -- An out-of-band invite is never authorisation-checked; in a shared room it changes nothing.
+  receiveRemoteInvite(s : Seat)
+  ext rd shared
+      wr seats
+  post if s.room in set shared
+       then seats = seats~
+       else seats = seats~ ++ {s |-> <Offered>};
+
+  -- An already authorised membership event of a room this server takes part in.
+  applyRoomState(s : Seat, m : RoomEvent)
+  ext wr shared, seats
+  post shared = shared~ union {s.room} and seats = seats~ ++ {s |-> m};
+
+  setJoinRule(room : token, rule : JoinRule)
+  ext rd shared
+      wr open
+  pre room in set shared
+  post open = (if rule = <Open> then open~ union {room} else open~ \ {room});
+
+  -- In a shared room only room state decides; a pending out-of-band invite grants nothing.
+  -- For a room not yet shared the inviting server decides.
+  join(s : Seat) r : JoinResult
+  ext rd open
+      wr shared, seats
+  post (s.room in set shared~ =>
+          (r = <Entered> <=>
+             (s in set dom seats~ and seats~(s) in set {<Invited>, <Joined>}) or
+             (s.room in set open and (s not in set dom seats~ or seats~(s) <> <Banned>)))) and
+       ((r = <Entered> and shared = shared~ union {s.room} and seats = seats~ ++ {s |-> <Joined>}) or
+        (r = <Refused> and shared = shared~ and seats = seats~));
+
+  -- A pending invite can always be declined, whether or not the inviting server answers.
+  declineInvite(s : Seat)
+  ext wr seats
+  post if s in set dom seats~ and seats~(s) = <Offered>
+       then seats = {s} <-: seats~
+       elseif s in set dom seats~ and seats~(s) = <Invited>
+       then seats = seats~ ++ {s |-> <Left>}
+       else seats = seats~;
+
+end im_homeserver_membership

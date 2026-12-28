@@ -1,0 +1,29 @@
+-- @title: Federation Intake Staging
+-- Events acknowledged to a remote server wait here until the intake worker releases them; payloads stay opaque.
+module elementIm_homeserver_federationInbound
+imports
+  from elementIm_homeserver_roomAuthority
+    types EventId
+exports
+  operations
+    receive : elementIm_homeserver_roomAuthority`EventId ==> ();
+    complete : elementIm_homeserver_roomAuthority`EventId ==> ()
+definitions
+
+state Intake of
+  waiting : set of elementIm_homeserver_roomAuthority`EventId
+init s == s = mk_Intake({})
+end
+
+operations
+  -- An acknowledged event is retained.
+  receive(e : elementIm_homeserver_roomAuthority`EventId)
+  ext wr waiting
+  post waiting = waiting~ union {e};
+
+  complete(e : elementIm_homeserver_roomAuthority`EventId)
+  ext wr waiting
+  pre e in set waiting
+  post waiting = waiting~ \ {e};
+
+end elementIm_homeserver_federationInbound

@@ -113,7 +113,7 @@ function inferRunDate(
   return isoDateOf();
 }
 
-function inferSkillVersion(
+export function inferSkillVersion(
   mainRuns: readonly MainRunRecord[],
   reviewerResults: readonly ReviewerCaseResult[],
   readerResults: readonly ReaderCaseResult[],
@@ -227,7 +227,9 @@ export function archiveBatchResults(opts: ArchiveBatchOptions): readonly Archive
         }
       }
 
-      finalScores.push(card.finalScore);
+      if (card.finalScore !== null) {
+        finalScores.push(card.finalScore);
+      }
       if (card.peerFinalScore !== null) {
         peerScores.push(card.peerFinalScore);
       }

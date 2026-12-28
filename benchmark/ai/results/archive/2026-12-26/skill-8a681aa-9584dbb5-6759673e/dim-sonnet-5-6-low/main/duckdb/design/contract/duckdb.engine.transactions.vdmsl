@@ -1,0 +1,75 @@
+-- @title: Local Transaction Visibility and Commit
+-- Precision stops at snapshot visibility, all-or-nothing commit and no lost updates.
+-- Conflict detection timing, deletes and schema changes stay unspecified.
+module duckdb_engine_transactions
+exports
+  types
+    TxId; RowId; Value; struct CommitResult
+  operations
+    beginTx : TxId ==> ();
+    writeRow : TxId * RowId * Value ==> ();
+    readRows : TxId ==> map RowId to Value;
+    commitTx : TxId ==> CommitResult;
+    rollbackTx : TxId ==> ()
+definitions
+types
+  TxId = token;
+  RowId = token;
+  Value = token;
+  CommitResult = <Committed> | <Conflict>;
+  Version ::
+    value : Value
+    writer : TxId;
+  Txn ::
+    seen   : map RowId to Version
+    writes : map RowId to Value;
+
+state Database of
+  rows : map RowId to Version
+  open : map TxId to Txn
+inv mk_Database(rs, os) ==
+  forall t in set dom os & forall r in set dom rs & rs(r).writer <> t
+init s == s = mk_Database({|->}, {|->})
+end
+
+operations
+  -- REQ-2: the snapshot of a transaction is the committed rows at its start.
+  beginTx(t : TxId)
+  ext rd rows
+      wr open
+  pre t not in set dom open and forall r in set dom rows & rows(r).writer <> t
+  post open = open~ munion {t |-> mk_Txn(rows, {|->})};
+
+  -- Inserts a new row or updates a row of the snapshot.
+  writeRow(t : TxId, r : RowId, v : Value)
+  ext rd rows
+      wr open
+  pre t in set dom open and (r in set dom open(t).seen or r not in set dom rows)
+  post open = open~ ++ {t |-> mu(open~(t), writes |-> open~(t).writes ++ {r |-> v})};
+
+  -- REQ-2: a read returns the snapshot overlaid with the transaction's own writes only.
+  readRows(t : TxId) res : map RowId to Value
+  ext rd open
+  pre t in set dom open
+  post res = {r |-> open(t).seen(r).value | r in set dom open(t).seen} ++ open(t).writes;
+
+  -- REQ-2: commit is all-or-nothing. A transaction never overwrites a row committed after its
+  -- snapshot; a conflict needs a write and a concurrent commit.
+  commitTx(t : TxId) res : CommitResult
+  ext wr rows, open
+  pre t in set dom open
+  post open = {t} <-: open~ and
+       let x = open~(t) in
+         ((res = <Conflict> and rows = rows~ and x.writes <> {|->} and rows~ <> x.seen) or
+          (res = <Committed> and
+           (forall r in set dom x.writes inter dom rows~ &
+              r in set dom x.seen and rows~(r) = x.seen(r)) and
+           rows = rows~ ++ {r |-> mk_Version(x.writes(r), t) | r in set dom x.writes}));
+
+  -- REQ-2: rolled back writes never become visible.
+  rollbackTx(t : TxId)
+  ext wr open
+  pre t in set dom open
+  post open = {t} <-: open~;
+
+end duckdb_engine_transactions

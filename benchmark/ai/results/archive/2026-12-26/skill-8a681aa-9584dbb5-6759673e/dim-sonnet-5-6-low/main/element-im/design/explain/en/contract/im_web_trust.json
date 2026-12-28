@@ -1,0 +1,214 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "im_web_trust",
+  "items": {
+    "field:known": {
+      "version": "sha256:3616ee9088791540",
+      "title": "Known users",
+      "description": "Each user's identity key and whether it is unchecked, verified or changed."
+    },
+    "gherkin": {
+      "version": "sha256:4a00f762bbbc5261",
+      "gherkin": {
+        "feature": "Client device trust",
+        "narrative": "The server is not trusted: what it reports never creates trust by itself.",
+        "rules": [
+          {
+            "title": "Identity changes are not hidden",
+            "sourceKeys": [
+              "op:observeIdentity",
+              "op:withdraw",
+              "op:verify"
+            ],
+            "scenarios": [
+              {
+                "title": "A verified user's key changes",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a user is verified"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a different key is reported"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the user is shown as identity changed"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:observeIdentity",
+                  "op:withdraw",
+                  "op:verify"
+                ]
+              },
+              {
+                "title": "The change stays flagged",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a change is flagged"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "any further key is reported"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the warning remains until withdrawn"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:observeIdentity",
+                  "op:withdraw",
+                  "op:verify"
+                ]
+              },
+              {
+                "title": "Withdrawing",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a change is flagged"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "verification is withdrawn"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the user is unverified with the current key"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:observeIdentity",
+                  "op:withdraw",
+                  "op:verify"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Trust comes only from verification",
+            "sourceKeys": [
+              "op:userStanding",
+              "op:deviceStanding"
+            ],
+            "scenarios": [
+              {
+                "title": "Listed but unsigned device",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the server lists a device not signed by the verified identity"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "its trust is shown"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it is not verified"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:userStanding",
+                  "op:deviceStanding"
+                ]
+              },
+              {
+                "title": "Signed device of a verified user",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a verified user's identity signed the device"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "its trust is shown"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it is trusted"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:userStanding",
+                  "op:deviceStanding"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:56a74321320c9e99",
+      "title": "Client device trust",
+      "summary": "The server is not trusted: what it reports never creates trust by itself.",
+      "description": "The server is not trusted: what it reports never creates trust by itself."
+    },
+    "op:deviceStanding": {
+      "version": "sha256:e7344d96f4829275",
+      "title": "Show trust in a device",
+      "description": "A device is trusted only through the verified identity, never because the server lists it."
+    },
+    "op:observeIdentity": {
+      "version": "sha256:cf8e62b3d08e619b",
+      "title": "Notice an identity key",
+      "description": "A changed identity of a verified user stays flagged until it is withdrawn; an unverified user's new key is simply recorded."
+    },
+    "op:userStanding": {
+      "version": "sha256:7af6fe8adb69a63b",
+      "title": "Show trust in a user",
+      "description": "Trusted only when verified."
+    },
+    "op:verify": {
+      "version": "sha256:1301d662891744b7",
+      "title": "Verify a user",
+      "description": "A user's own action on the key currently held; not available while a change is flagged."
+    },
+    "op:withdraw": {
+      "version": "sha256:82f4a50b6f6fc24e",
+      "title": "Withdraw verification",
+      "description": "Clears the change warning and leaves the user unverified."
+    },
+    "state:Trusts": {
+      "version": "sha256:fc8ceda9aad88654",
+      "title": "Trust records",
+      "description": "What this client remembers about others."
+    },
+    "type:DeviceId": {
+      "version": "sha256:01e35560eb27f984",
+      "title": "Device identifier",
+      "description": "Device identifier (the exact format is left open)."
+    },
+    "type:IdentityKey": {
+      "version": "sha256:f4566a0cf23108b7",
+      "title": "Identity key",
+      "description": "Identity key (the exact format is left open)."
+    },
+    "type:UserId": {
+      "version": "sha256:f23acfd0db94ae57",
+      "title": "User identifier",
+      "description": "User identifier (the exact format is left open)."
+    },
+    "type:Warning": {
+      "version": "sha256:2db8e27a1e598966",
+      "title": "Trust indication",
+      "description": "What the user is shown.",
+      "quotes": {
+        "Trusted": "Trusted",
+        "Unverified": "Not verified",
+        "IdentityChanged": "Identity changed"
+      }
+    }
+  }
+}

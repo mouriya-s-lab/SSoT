@@ -1,0 +1,201 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "im_homeserver_roomEvents",
+  "items": {
+    "field:users": {
+      "version": "sha256:064cc25db572cd1b",
+      "title": "Users",
+      "description": "What is known about each user."
+    },
+    "gherkin": {
+      "version": "sha256:fb0cbfc601442dd5",
+      "gherkin": {
+        "feature": "Room membership authority",
+        "narrative": "One invite-only room: a user's standing in the room compared with a direct invite notice from elsewhere.",
+        "rules": [
+          {
+            "title": "Only the room's own record admits",
+            "sourceKeys": [
+              "op:join",
+              "op:receiveDirectInvite",
+              "op:recordStanding"
+            ],
+            "scenarios": [
+              {
+                "title": "Invited or already joined",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the room records the user as invited or joined"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the user joins"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the user is joined (REQ-5)"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:join",
+                  "op:receiveDirectInvite",
+                  "op:recordStanding"
+                ]
+              },
+              {
+                "title": "Only a direct notice",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the user has a direct invite notice but no invitation in the room"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the user joins"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the join is refused (REQ-24)"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:join",
+                  "op:receiveDirectInvite",
+                  "op:recordStanding"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Forgetting a room",
+            "sourceKeys": [
+              "op:forget",
+              "op:declineDirectInvite"
+            ],
+            "scenarios": [
+              {
+                "title": "Still invited or asking",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the user is invited, asking to join, or has a pending notice"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the user forgets the room"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it is refused (REQ-6)"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:forget",
+                  "op:declineDirectInvite"
+                ]
+              },
+              {
+                "title": "Has left",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the user has left and has no pending notice"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the user forgets the room"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the room is forgotten"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:forget",
+                  "op:declineDirectInvite"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:1bdce8d4bed8f303",
+      "title": "Room membership authority",
+      "summary": "One invite-only room: a user's standing in the room compared with a direct invite notice from elsewhere.",
+      "description": "One invite-only room: a user's standing in the room compared with a direct invite notice from elsewhere."
+    },
+    "op:declineDirectInvite": {
+      "version": "sha256:f00cb73c89c29781",
+      "title": "Decline a direct invite",
+      "description": "Removes a pending notice."
+    },
+    "op:forget": {
+      "version": "sha256:e424a3fa70e5935c",
+      "title": "Forget the room",
+      "description": "REQ-6: refused while invited or asking to join, or while a direct notice is pending. A user who has left may forget; the result for a current member is left open."
+    },
+    "op:join": {
+      "version": "sha256:016a96edcff33dc2",
+      "title": "Join the room",
+      "description": "REQ-5: only an invitation or membership recorded by the room admits. REQ-24: a direct notice never admits. A successful join clears the notice."
+    },
+    "op:receiveDirectInvite": {
+      "version": "sha256:6f628b4af6152910",
+      "title": "Receive a direct invite",
+      "description": "REQ-24: a direct invite from another server is only a notice and never changes the standing."
+    },
+    "op:recordStanding": {
+      "version": "sha256:64212311dfb3579b",
+      "title": "Record room standing",
+      "description": "Updates the standing and leaves any direct invite notice as it is."
+    },
+    "state:Membership": {
+      "version": "sha256:604bc93d1ae75e01",
+      "title": "Membership records",
+      "description": "Standing and pending direct invite per user."
+    },
+    "type:ForgetResult": {
+      "version": "sha256:93b36d202e505f8e",
+      "title": "Forget result",
+      "description": "Outcome of forgetting the room.",
+      "quotes": {
+        "Forgotten": "Forgotten",
+        "Refused": "Refused"
+      }
+    },
+    "type:JoinResult": {
+      "version": "sha256:1db60a7eff055a7a",
+      "title": "Join result",
+      "description": "Outcome of joining.",
+      "quotes": {
+        "Joined": "Joined",
+        "Refused": "Refused"
+      }
+    },
+    "type:Standing": {
+      "version": "sha256:2405d467a1af68cd",
+      "title": "Standing in the room",
+      "description": "As recorded by the room itself.",
+      "quotes": {
+        "Invite": "Invited",
+        "Knock": "Asking to join",
+        "Join": "Joined",
+        "Leave": "Left",
+        "Ban": "Banned"
+      }
+    },
+    "type:UserId": {
+      "version": "sha256:f23acfd0db94ae57",
+      "title": "User identifier",
+      "description": "User identifier (the exact format is left open)."
+    }
+  }
+}

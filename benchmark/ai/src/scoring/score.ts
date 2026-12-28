@@ -26,14 +26,14 @@ export interface CandidateAggregate {
   readonly candidateLabel: string;
   readonly harness: HarnessKind;
   readonly runCount: number;
-  readonly meanFinalScore: number;
+  readonly meanFinalScore: number | null;
   readonly meanPeerFinalScore: number | null;
   readonly meanD1: number;
-  readonly meanD2: number;
-  readonly meanD3: number;
-  readonly meanD4: number;
-  readonly meanD5: number;
-  readonly meanD6: number;
+  readonly meanD2: number | null;
+  readonly meanD3: number | null;
+  readonly meanD4: number | null;
+  readonly meanD5: number | null;
+  readonly meanD6: number | null;
   readonly meanSelfPreferenceDelta: number | null;
   readonly totalWallMs: number;
   readonly totalTokens: number;
@@ -293,10 +293,10 @@ export function computeArtifactScoreCard(
       ? null
       : round2(Math.max(...allScores) - Math.min(...allScores));
 
-  const dimMean = (pick: (j: JudgeReport) => number): number =>
-    mean(validJudges.map(pick)) ?? 0;
+  const dimMean = (pick: (j: JudgeReport) => number): number | null =>
+    mean(validJudges.map(pick));
 
-  const finalScore = round2(d1GateScore + (allJudgeMean ?? 0));
+  const finalScore = allJudgeMean !== null ? round2(d1GateScore + allJudgeMean) : null;
   const peerFinalScore =
     peerJudgeMean !== null ? round2(d1GateScore + peerJudgeMean) : null;
 
@@ -350,12 +350,8 @@ export function computeCandidateSummary(
     const first = group[0];
     if (first === undefined) continue;
 
-    const peerFinals = group
-      .map((c) => c.peerFinalScore)
-      .filter((v): v is number => v !== null);
-    const deltas = group
-      .map((c) => c.selfPreferenceDelta)
-      .filter((v): v is number => v !== null);
+    const meanOf = (pick: (card: ArtifactScoreCard) => number | null): number | null =>
+      mean(group.map(pick).filter((v): v is number => v !== null));
 
     let totalWallMs = 0;
     let totalTokens = 0;
@@ -378,15 +374,15 @@ export function computeCandidateSummary(
       candidateLabel: first.candidateLabel,
       harness: first.harness,
       runCount: group.length,
-      meanFinalScore: mean(group.map((c) => c.finalScore)) ?? 0,
-      meanPeerFinalScore: mean(peerFinals),
+      meanFinalScore: meanOf((c) => c.finalScore),
+      meanPeerFinalScore: meanOf((c) => c.peerFinalScore),
       meanD1: mean(group.map((c) => c.dimensionMeans.d1)) ?? 0,
-      meanD2: mean(group.map((c) => c.dimensionMeans.d2)) ?? 0,
-      meanD3: mean(group.map((c) => c.dimensionMeans.d3)) ?? 0,
-      meanD4: mean(group.map((c) => c.dimensionMeans.d4)) ?? 0,
-      meanD5: mean(group.map((c) => c.dimensionMeans.d5)) ?? 0,
-      meanD6: mean(group.map((c) => c.dimensionMeans.d6)) ?? 0,
-      meanSelfPreferenceDelta: mean(deltas),
+      meanD2: meanOf((c) => c.dimensionMeans.d2),
+      meanD3: meanOf((c) => c.dimensionMeans.d3),
+      meanD4: meanOf((c) => c.dimensionMeans.d4),
+      meanD5: meanOf((c) => c.dimensionMeans.d5),
+      meanD6: meanOf((c) => c.dimensionMeans.d6),
+      meanSelfPreferenceDelta: meanOf((c) => c.selfPreferenceDelta),
       totalWallMs,
       totalTokens,
       totalCostUsd: hasCost ? round4(costSum) : null,
@@ -395,7 +391,7 @@ export function computeCandidateSummary(
 
   return aggregates.sort(
     (a, b) =>
-      b.meanFinalScore - a.meanFinalScore ||
+      (b.meanFinalScore ?? -1) - (a.meanFinalScore ?? -1) ||
       (b.meanPeerFinalScore ?? -1) - (a.meanPeerFinalScore ?? -1) ||
       a.candidateId.localeCompare(b.candidateId),
   );

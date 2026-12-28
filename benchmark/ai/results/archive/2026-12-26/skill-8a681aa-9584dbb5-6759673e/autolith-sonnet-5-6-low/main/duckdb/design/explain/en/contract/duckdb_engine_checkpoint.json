@@ -1,0 +1,77 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "duckdb_engine_checkpoint",
+  "items": {
+    "field:pins": {
+      "version": "sha256:1b77dc5405ea91f8",
+      "title": "Blocks held by readers",
+      "summary": "The blocks each active reader still needs."
+    },
+    "field:root": {
+      "version": "sha256:b5e167d8c81665eb",
+      "title": "Current saved image",
+      "summary": "The image a restart starts from."
+    },
+    "field:staged": {
+      "version": "sha256:be1f7778a0ac605f",
+      "title": "Newly written blocks",
+      "summary": "Blocks written for the next image and not yet published."
+    },
+    "inv:state": {
+      "version": "sha256:7cad09208142540c",
+      "title": "New writes never overlap live data",
+      "summary": "Newly written blocks are separate from the saved image and from every reader's blocks."
+    },
+    "module": {
+      "version": "sha256:6e0cfd250557083c",
+      "title": "Checkpoint and storage space",
+      "summary": "The saved database image and the rules for reusing storage blocks."
+    },
+    "op:pin": {
+      "version": "sha256:cc6fc7ade2a4e6fc",
+      "title": "Reader starts",
+      "summary": "The reader holds the blocks of the current saved image."
+    },
+    "op:publish": {
+      "version": "sha256:025bf10880e1da53",
+      "title": "Switch to the new image",
+      "summary": "One step replaces the saved image. Commits already included are kept and only added to."
+    },
+    "op:release": {
+      "version": "sha256:9e5d476e4d068527",
+      "title": "Reader finishes",
+      "summary": "The reader's blocks are no longer held."
+    },
+    "op:restart": {
+      "version": "sha256:c22b3e74d3c2afff",
+      "title": "Clean up after a restart",
+      "summary": "Unpublished blocks become free and no reader is left."
+    },
+    "op:write": {
+      "version": "sha256:17d1d73f7168ae2b",
+      "title": "Write a block",
+      "summary": "A block used by the saved image or by a reader is never written over. A free block is accepted."
+    },
+    "state:Space": {
+      "version": "sha256:67a9605a65a923c5",
+      "title": "Storage in use",
+      "summary": "The saved image, newly written blocks and the blocks held by readers."
+    },
+    "type:BlockId": {
+      "version": "sha256:028e4cbf2f6dcea0",
+      "title": "Storage block",
+      "summary": "Identifies one block of storage."
+    },
+    "type:Image": {
+      "version": "sha256:2b00788035b6edee",
+      "title": "Saved database image",
+      "summary": "The commits it includes and the blocks it occupies."
+    },
+    "type:ReaderId": {
+      "version": "sha256:fb6de3fe19e4b6ae",
+      "title": "Reader",
+      "summary": "Identifies one active reader."
+    }
+  }
+}

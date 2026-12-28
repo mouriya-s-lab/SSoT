@@ -1,0 +1,60 @@
+-- @title: Key Backup
+-- One stored copy per room session in the current backup version.
+-- Precision stops at version gating and replacement preference; ciphertext stays opaque.
+-- Candidate reading: verified status takes strict precedence, then earlier start, then fewer forwards.
+module im_homeserver_backup
+exports
+  types
+    SessionId; Version; struct Copy; struct Stored
+  functions
+    replaces : Copy * Copy +> bool
+  operations
+    createVersion : Version ==> ();
+    saveCopy : Version * SessionId * Copy ==> Stored
+definitions
+types
+  SessionId = token;
+  Version = token;
+  Trust = <Verified> | <Unverified>;
+  Copy ::
+    trust      : Trust
+    firstIndex : nat
+    forwards   : nat
+    payload    : token;
+  Stored = <Kept> | <Saved> | <WrongVersion>;
+
+state Backup of
+  current : [Version]
+  used    : set of Version
+  copies  : map SessionId to Copy
+inv mk_Backup(c, u, cs) == (c <> nil => c in set u) and (c = nil => cs = {|->})
+init s == s = mk_Backup(nil, {}, {|->})
+end
+
+functions
+  -- Whether an incoming copy displaces the stored one.
+  replaces : Copy * Copy +> bool
+  replaces(new, old) ==
+    (new.trust = <Verified> and old.trust = <Unverified>) or
+    (new.trust = old.trust and
+      (new.firstIndex < old.firstIndex or
+       (new.firstIndex = old.firstIndex and new.forwards < old.forwards)));
+
+operations
+  -- A new version starts empty.
+  createVersion(v : Version)
+  ext wr current, used, copies
+  pre v not in set used
+  post current = v and used = used~ union {v} and copies = {|->};
+
+  -- Writes reach only the current version.
+  saveCopy(v : Version, s : SessionId, c : Copy) r : Stored
+  ext rd current
+      wr copies
+  post if v <> current
+       then r = <WrongVersion> and copies = copies~
+       elseif s not in set dom copies~ or replaces(c, copies~(s))
+       then r = <Saved> and copies = copies~ ++ {s |-> c}
+       else r = <Kept> and copies = copies~;
+
+end im_homeserver_backup

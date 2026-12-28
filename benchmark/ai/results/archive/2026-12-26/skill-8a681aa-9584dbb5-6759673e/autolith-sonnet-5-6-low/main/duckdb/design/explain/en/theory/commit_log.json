@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "commit_log",
+  "items": {
+    "fn:corrupt": {
+      "version": "sha256:c05f202d5bfb56a9",
+      "title": "When the log counts as corrupt",
+      "summary": "A damaged record, or a torn record followed by a whole one, makes the log corrupt."
+    },
+    "fn:law_foldedCommitsNotReplayed": {
+      "version": "sha256:2b1642577a35f12d",
+      "title": "Saved commits are never applied twice",
+      "summary": "Saving the first logged commit into the database before removing it from the log gives the same recovery result."
+    },
+    "fn:recover": {
+      "version": "sha256:ebc7a09d3afadc7a",
+      "title": "Rebuild commits at restart",
+      "summary": "Saved commits come first, then whole log records not already saved. A torn end is dropped and a corrupt log is reported (REQ-1)."
+    },
+    "module": {
+      "version": "sha256:d8833960f2c43fe3",
+      "title": "Recovering commits after a restart",
+      "summary": "What a restart reads back from commits already saved in the database and the recent log (REQ-1)."
+    },
+    "type:CommitId": {
+      "version": "sha256:9c582b195820cba0",
+      "title": "Commit identifier",
+      "summary": "Identifies one commit."
+    },
+    "type:Health": {
+      "version": "sha256:820b9192a372817a",
+      "title": "Log record condition",
+      "summary": "A record is whole, torn (only partly written) or damaged."
+    },
+    "type:Record": {
+      "version": "sha256:3bb8e60da60aad18",
+      "title": "Log record",
+      "summary": "One commit in the log, with its condition."
+    },
+    "type:Recovered": {
+      "version": "sha256:c117abf024f799ce",
+      "title": "Recovered commits",
+      "summary": "The commits available after a successful recovery, in order."
+    },
+    "type:Recovery": {
+      "version": "sha256:9507e35c001303f0",
+      "title": "Recovery result",
+      "summary": "Either the recovered commits or a report that the log is corrupt."
+    }
+  }
+}

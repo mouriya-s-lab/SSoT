@@ -1,0 +1,198 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "elementIm_homeserver_keyBackup",
+  "items": {
+    "field:copies": {
+      "version": "sha256:0dcc3181ddc3e448",
+      "title": "保留的副本"
+    },
+    "fn:noWorse": {
+      "version": "sha256:dbd4bf35cb1c9b5c",
+      "title": "至少同样好",
+      "description": "若后者已验证则前者也已验证，且前者起点不晚于后者、转发次数不多于后者。"
+    },
+    "gherkin": {
+      "version": "sha256:88410362f1e52036",
+      "gherkin": {
+        "feature": "房间密钥备份",
+        "narrative": "备份让新设备能够找回历史消息（REQ-5）。",
+        "rules": [
+          {
+            "title": "较差副本不能顶掉较好副本（REQ-5）",
+            "sourceKeys": [
+              "op:storeCopy"
+            ],
+            "scenarios": [
+              {
+                "title": "首份副本",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "某会话还没有副本"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "客户端上传一份"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "它被保存"
+                  }
+                ]
+              },
+              {
+                "title": "更好的副本",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "已保留一份副本"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "上传一份各方面都至少同样好的不同副本"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "新副本替换旧副本"
+                  }
+                ]
+              },
+              {
+                "title": "更差或完全相同的副本",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "已保留的副本在各方面都至少同样好"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "上传到达"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "保留原副本"
+                  }
+                ]
+              },
+              {
+                "title": "各有所长的副本",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "两份副本各在某方面更好"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "上传到达"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "保留哪一份由实现决定"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "title": "取回保留的副本（REQ-5）",
+            "sourceKeys": [
+              "op:fetch"
+            ],
+            "scenarios": [
+              {
+                "title": "有副本",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "已保留副本"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "新设备取回该会话"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "得到该副本"
+                  }
+                ]
+              },
+              {
+                "title": "没有备份",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "该会话没有副本"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "设备来取"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "被告知没有副本"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:64c5728e7ed59dec",
+      "title": "房间密钥备份",
+      "summary": "备份副本绝不会被一个各方面都不更好的副本替换。两份副本各有所长时保留哪份未作规定，备份版本管理也不在此规定。"
+    },
+    "op:fetch": {
+      "version": "sha256:52e765c4d0662e0c",
+      "title": "取回副本",
+      "description": "REQ-5。新设备取得保留的副本，或被告知没有。"
+    },
+    "op:storeCopy": {
+      "version": "sha256:f200986e2c2f496b",
+      "title": "保存副本",
+      "description": "REQ-5。首份副本直接保存；各方面都至少同样好的不同副本替换旧副本；各方面都不更好的被拒绝；各有所长时任一均可保留。"
+    },
+    "state:Backup": {
+      "version": "sha256:1c26d72d93548b6f",
+      "title": "备份记录",
+      "description": "每个会话至多保留一份副本，起初为空。"
+    },
+    "type:Copy": {
+      "version": "sha256:b213ad71cbd83000",
+      "title": "备份副本",
+      "description": "上传客户端声称是否已验证（服务器无法核实）、可解密的最早消息位置、转发次数。已验证、起点更早、转发更少者更好。"
+    },
+    "type:Lookup": {
+      "version": "sha256:bac7be1ec1e7f308",
+      "title": "取回结果",
+      "description": "保留的副本，或没有副本。"
+    },
+    "type:Missing": {
+      "version": "sha256:526d2dcc27844f16",
+      "title": "没有副本",
+      "quotes": {
+        "Missing": "没有副本"
+      }
+    },
+    "type:PutResult": {
+      "version": "sha256:26b35c83a61518f6",
+      "title": "上传结果",
+      "quotes": {
+        "Stored": "已保存",
+        "Kept": "保留原副本"
+      }
+    },
+    "type:SessionId": {
+      "version": "sha256:00c7113ddfb85237",
+      "title": "消息密钥会话"
+    }
+  }
+}

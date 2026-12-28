@@ -1,0 +1,360 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "duckdb_dbFile",
+  "items": {
+    "field:image": {
+      "version": "sha256:e1b2b85f350db10b",
+      "title": "Database image",
+      "description": "Commits already contained in the database file."
+    },
+    "field:log": {
+      "version": "sha256:6ad708ca77ae1ffa",
+      "title": "Recovery log",
+      "description": "Ordered records of commits."
+    },
+    "fn:commitsIn": {
+      "version": "sha256:b7b5dabf519a33bd",
+      "title": "Commits in a log record",
+      "description": "The commit in a complete record; an incomplete record holds none."
+    },
+    "fn:recoverLog": {
+      "version": "sha256:335a616d26c949ef",
+      "title": "Read the log",
+      "description": "An incomplete record may be discarded only at the very end of the log; one anywhere else means the database is not opened."
+    },
+    "gherkin": {
+      "version": "sha256:9fb72c148a587748",
+      "gherkin": {
+        "feature": "Database file and recovery log",
+        "narrative": "Which commits survive checkpoints and restarts (REQ-2).",
+        "rules": [
+          {
+            "title": "Writing a commit",
+            "description": "A confirmed commit is fully logged.",
+            "sourceKeys": [
+              "op:writeCommit"
+            ],
+            "scenarios": [
+              {
+                "title": "A confirmed write is in the log",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "commit c1 is in neither the database image nor the log"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the log has no incomplete record"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "commit c1 is written and answered as durable"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the log ends with the complete record for c1"
+                  }
+                ]
+              },
+              {
+                "title": "An unconfirmed write may leave any of three results",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "commit c1 is new"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the write of c1 is not confirmed"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the log may be unchanged, end with an incomplete record, or end with the complete record for c1"
+                  }
+                ]
+              },
+              {
+                "title": "A commit cannot be written twice",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "commit c1 is already in the database image or the log"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "c1 is written again"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the call is refused"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Checkpointing",
+            "description": "Publish first, trim afterwards.",
+            "sourceKeys": [
+              "op:publishImage",
+              "op:trimLog"
+            ],
+            "scenarios": [
+              {
+                "title": "Publishing adds the chosen commits to the image",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the undamaged log holds commit c1"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a new image containing c1 is published"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the image contains c1"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the log still holds c1"
+                  }
+                ]
+              },
+              {
+                "title": "An interrupted publish changes nothing",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the log holds commit c1"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "publishing is interrupted"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the database image is unchanged"
+                  }
+                ]
+              },
+              {
+                "title": "Trimming removes only the listed records",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the log holds commits c1 and c2"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "c1 is trimmed"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "only c2 remains in the log"
+                  }
+                ]
+              },
+              {
+                "title": "A commit that was never logged cannot be published or trimmed",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "commit c3 is not in the log"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "c3 is published or trimmed"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the call is refused"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Recovering after a restart",
+            "description": "No logged commit is lost or applied twice.",
+            "sourceKeys": [
+              "op:recover",
+              "fn:recoverLog",
+              "inv:state"
+            ],
+            "scenarios": [
+              {
+                "title": "Missing commits are applied once",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the image contains c1 and the log holds c1 and c2"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the database restarts"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "c1 is reported as restored from the image"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "c2 is applied from the log"
+                  }
+                ]
+              },
+              {
+                "title": "An incomplete last record is discarded",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the log ends with an incomplete record"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the database restarts"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the incomplete record is removed and the complete commits are recovered"
+                  }
+                ]
+              },
+              {
+                "title": "Damage in the middle of the log stops the restart",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "an incomplete record is followed by other records"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the database restarts"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the open is refused"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the log is left untouched"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "inv:state": {
+      "version": "sha256:3c9a912aeedffb7e",
+      "title": "No duplicate commit records",
+      "description": "The same commit never appears twice in the log."
+    },
+    "module": {
+      "version": "sha256:4bc235c6096d446d",
+      "title": "Database file and recovery log",
+      "summary": "Which commits survive checkpoints and restarts (REQ-2).",
+      "description": "The authoritative record of which commits survive a checkpoint or restart (REQ-2). Page layout and row contents are not covered."
+    },
+    "op:publishImage": {
+      "version": "sha256:d1740cc49209194c",
+      "title": "Publish a new database image",
+      "description": "Requires an undamaged log that holds every chosen commit. The image switches first; the log keeps the records until trimmed. An interrupted publish changes nothing."
+    },
+    "op:recover": {
+      "version": "sha256:da82262dada40484",
+      "title": "Recover after restart",
+      "description": "Applies each logged commit the image lacks, once, and drops a trailing incomplete record; or refuses to open and leaves the log untouched (REQ-2)."
+    },
+    "op:trimLog": {
+      "version": "sha256:7954754de00a280f",
+      "title": "Trim the log",
+      "description": "Requires an undamaged log that holds every listed commit. Exactly the listed records are removed; making sure they are already in the image is the caller's duty."
+    },
+    "op:writeCommit": {
+      "version": "sha256:8092fc1b34b14656",
+      "title": "Write a commit",
+      "description": "Requires a new commit and no incomplete record in the log. A durable answer means the whole record is in the log; an unconfirmed write may leave it whole, incomplete or absent (REQ-2)."
+    },
+    "state:DbFile": {
+      "version": "sha256:e410be412dc1a334",
+      "title": "Database file and log",
+      "description": "The stored database image and the log of commits."
+    },
+    "type:Checkpointed": {
+      "version": "sha256:b2622bd41339de31",
+      "title": "Checkpoint result",
+      "description": "Whether the new database file image took effect.",
+      "quotes": {
+        "Published": "Published",
+        "Interrupted": "Interrupted"
+      }
+    },
+    "type:CommitId": {
+      "version": "sha256:9c582b195820cba0",
+      "title": "Commit identifier",
+      "description": "Identifies one commit; its format is left open."
+    },
+    "type:Committed": {
+      "version": "sha256:d1acc0f8a19615ee",
+      "title": "Commit record",
+      "description": "A complete log record for one commit."
+    },
+    "type:LogRecord": {
+      "version": "sha256:5dd12981b74ee498",
+      "title": "Log record",
+      "description": "Either a complete commit record or an incomplete (torn) one.",
+      "quotes": {
+        "Torn": "Incomplete record"
+      }
+    },
+    "type:Recovery": {
+      "version": "sha256:2fe8d277800f1e46",
+      "title": "Log reading result",
+      "description": "The commits read back, or a refusal to open.",
+      "quotes": {
+        "Refused": "Refused"
+      }
+    },
+    "type:Replayed": {
+      "version": "sha256:4542962a8a96007b",
+      "title": "Replayed commits",
+      "description": "The set of commits read back from the log."
+    },
+    "type:Restarted": {
+      "version": "sha256:7dc053394194f8d5",
+      "title": "Successful restart",
+      "description": "The commits already in the database file and those applied from the log."
+    },
+    "type:Restored": {
+      "version": "sha256:809d406842f991da",
+      "title": "Restart result",
+      "description": "What the restart recovered, or a refusal.",
+      "quotes": {
+        "Refused": "Refused"
+      }
+    },
+    "type:Written": {
+      "version": "sha256:c13733dcc6aca5ee",
+      "title": "Write answer",
+      "description": "Whether the commit is confirmed as saved.",
+      "quotes": {
+        "Durable": "Saved durably",
+        "Unacknowledged": "Not confirmed"
+      }
+    }
+  }
+}

@@ -1,0 +1,257 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "elementIm_homeserver_membership",
+  "items": {
+    "field:relations": {
+      "version": "sha256:801a3db597a793b9",
+      "title": "User relations",
+      "quotes": {
+        "Joined": "Joined",
+        "Asserted": "Invitation claimed only",
+        "Proven": "Invitation proven"
+      }
+    },
+    "gherkin": {
+      "version": "sha256:30414c4e2e864573",
+      "gherkin": {
+        "feature": "Membership of an invite-only room",
+        "narrative": "Only the room's own records admit a user directly.",
+        "rules": [
+          {
+            "title": "Invitations",
+            "sourceKeys": [
+              "op:recordRemoteInvite",
+              "op:recordRoomInvite",
+              "op:standing"
+            ],
+            "scenarios": [
+              {
+                "title": "Claimed invitation is shown",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a user with no relation to the room"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a remote server claims an invitation"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the user is shown as invited"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the invitation stays unproven"
+                  }
+                ]
+              },
+              {
+                "title": "Proven invitation",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a user who has not joined"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the room records an invitation"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the invitation is proven"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Joining",
+            "sourceKeys": [
+              "op:join",
+              "op:recordResidentJoin"
+            ],
+            "scenarios": [
+              {
+                "title": "Proven invitee joins",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a proven invitation"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the user joins"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "they are admitted and become a member"
+                  }
+                ]
+              },
+              {
+                "title": "Claimed invitee joins",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "an invitation only claimed by a remote server"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the user joins"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the hosting server decides"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "nothing changes yet"
+                  }
+                ]
+              },
+              {
+                "title": "Hosting server accepts",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a claimed invitation"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the hosting server accepts the join"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the user becomes a member"
+                  }
+                ]
+              },
+              {
+                "title": "No invitation",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a user with no relation to the room"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "they try to join"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "they are refused"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Leaving is always possible",
+            "sourceKeys": [
+              "op:leave"
+            ],
+            "scenarios": [
+              {
+                "title": "Leave or decline",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a member or an invitee"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "they leave or decline"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "they are no longer in the room"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:c5a58d596cd7eb71",
+      "title": "Membership of an invite-only room",
+      "summary": "Keeps apart invitations proven by the room's records and invitations merely claimed by a remote server."
+    },
+    "op:join": {
+      "version": "sha256:c46c5026bb4f8d46",
+      "title": "Join the room",
+      "description": "A member or a proven invitee is admitted. A merely claimed invitation is passed to the hosting server to decide. Anyone else is refused."
+    },
+    "op:leave": {
+      "version": "sha256:fc47cf55c7149747",
+      "title": "Leave or decline",
+      "description": "Always possible, even if the inviting server does not answer."
+    },
+    "op:recordRemoteInvite": {
+      "version": "sha256:bd206e831eeb797d",
+      "title": "Record a remote invitation",
+      "description": "The invitation is shown even without proof. An existing relation is left unchanged."
+    },
+    "op:recordResidentJoin": {
+      "version": "sha256:f743d87d57d9f644",
+      "title": "Record the hosting server's acceptance",
+      "description": "Allowed only for a claimed invitation; the user becomes a member."
+    },
+    "op:recordRoomInvite": {
+      "version": "sha256:29251bdcd81601eb",
+      "title": "Record a proven invitation",
+      "description": "Marks the invitation as proven, unless the user has already joined."
+    },
+    "op:standing": {
+      "version": "sha256:2f3d0b539daa459d",
+      "title": "Show standing",
+      "description": "Member, invited (claimed or proven), or not in the room."
+    },
+    "state:Membership": {
+      "version": "sha256:c3e63c926105e8fe",
+      "title": "Membership records",
+      "description": "Each user's relation to the room: joined, invitation only claimed, or invitation proven. Initially empty."
+    },
+    "type:JoinResult": {
+      "version": "sha256:76796a566c7a28ef",
+      "title": "Join result",
+      "quotes": {
+        "Admitted": "Admitted",
+        "ResidentDecides": "The server hosting the room decides",
+        "Refused": "Refused"
+      }
+    },
+    "type:Relation": {
+      "version": "sha256:4aae24b01fdfb088",
+      "title": "Relation to the room",
+      "quotes": {
+        "Joined": "Joined",
+        "Asserted": "Invitation claimed only",
+        "Proven": "Invitation proven"
+      }
+    },
+    "type:Standing": {
+      "version": "sha256:98767ffba09cb484",
+      "title": "Standing shown to the user",
+      "quotes": {
+        "Invited": "Invited",
+        "Member": "Member",
+        "Absent": "Not in the room"
+      }
+    },
+    "type:UserId": {
+      "version": "sha256:f23acfd0db94ae57",
+      "title": "User"
+    }
+  }
+}

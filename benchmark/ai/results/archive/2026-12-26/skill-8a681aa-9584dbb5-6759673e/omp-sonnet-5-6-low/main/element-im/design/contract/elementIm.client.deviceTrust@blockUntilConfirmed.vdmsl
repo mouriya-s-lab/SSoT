@@ -1,0 +1,92 @@
+-- @title: Device Trust and Key Recipients
+-- Signatures are assumed to be checked by the encryption library; identities and devices are as advertised by the server.
+-- Precisification blockUntilConfirmed: after an identity change no key is shared until the user confirms it.
+module elementIm_client_deviceTrust
+exports
+  types
+    UserId; DeviceId; Identity; struct Device; struct ConfirmResult; struct IdentityStatus
+  operations
+    observeIdentity : UserId * Identity ==> ();
+    observeDevice : Device ==> ();
+    setExclusion : bool ==> ();
+    confirmIdentity : UserId * Identity ==> ConfirmResult;
+    identityStatus : UserId ==> IdentityStatus;
+    recipients : UserId ==> set of DeviceId
+definitions
+types
+  UserId = token;
+  DeviceId = token;
+  Identity = token;
+  -- A device identifier is unique only within its owner.
+  DeviceRef :: owner : UserId
+               device : DeviceId;
+  Device :: ref : DeviceRef
+            signer : [Identity];
+  IdentityStatus = <Approved> | <Changed>;
+  ConfirmResult = <Confirmed> | <Superseded>;
+  -- current is what the server advertises; pinned is what the user last accepted.
+  Person :: current : Identity
+            pinned : Identity;
+  View :: owner : UserId
+          identity : Identity
+          devices : map DeviceRef to [Identity]
+          excluding : bool;
+
+functions
+  devicesOf : UserId * map DeviceRef to [Identity] -> set of DeviceId
+  devicesOf(u, ds) == {x.device | x in set dom ds & x.owner = u};
+
+  signedOf : UserId * map DeviceRef to [Identity] * Identity -> set of DeviceId
+  signedOf(u, ds, i) == {x.device | x in set dom ds & x.owner = u and ds(x) = i};
+
+  -- REQ-6: with exclusion on, exactly the devices signed by the owner identity receive keys.
+  -- Without it, unsigned devices may or may not be included.
+  allowedRecipients : View * set of DeviceId -> bool
+  allowedRecipients(v, r) ==
+    signedOf(v.owner, v.devices, v.identity) subset r and
+    r subset devicesOf(v.owner, v.devices) and
+    (v.excluding => r = signedOf(v.owner, v.devices, v.identity));
+
+state Trust of
+  people    : map UserId to Person
+  devices   : map DeviceRef to [Identity]
+  excluding : bool
+init s == s = mk_Trust({|->}, {|->}, false)
+end
+
+operations
+  -- The first identity seen is pinned; a later change never replaces the pin by itself.
+  observeIdentity(u : UserId, i : Identity)
+  ext wr people
+  post people = people~ ++ {u |-> mk_Person(i, if u in set dom people~ then people~(u).pinned else i)};
+
+  observeDevice(x : Device)
+  ext wr devices
+  post devices = devices~ ++ {x.ref |-> x.signer};
+
+  setExclusion(on : bool)
+  ext wr excluding
+  post excluding = on;
+
+  -- REQ-9: the user approves only the identity that was shown; a swap in between is not approved.
+  confirmIdentity(u : UserId, shown : Identity) r : ConfirmResult
+  ext wr people
+  pre u in set dom people
+  post (shown = people~(u).current and r = <Confirmed> and
+        people = people~ ++ {u |-> mk_Person(shown, shown)}) or
+       (shown <> people~(u).current and r = <Superseded> and people = people~);
+
+  -- What the user is told about another user's identity.
+  identityStatus(u : UserId) r : IdentityStatus
+  ext rd people
+  pre u in set dom people
+  post r = (if people(u).pinned = people(u).current then <Approved> else <Changed>);
+
+  -- REQ-6, REQ-7, REQ-9: no key is shared with a user whose identity differs from the approved one.
+  recipients(u : UserId) r : set of DeviceId
+  ext rd people, devices, excluding
+  pre u in set dom people
+  post (people(u).pinned <> people(u).current and r = {}) or
+       (people(u).pinned = people(u).current and allowedRecipients(mk_View(u, people(u).current, devices, excluding), r));
+
+end elementIm_client_deviceTrust

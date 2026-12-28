@@ -1,0 +1,155 @@
+-- @title: Key Distribution
+-- Device keys, identity, one-time keys, backup versions and device-addressed messages.
+module im_homeserver_keys
+imports
+  from BackupCopy
+    types KeyCopy
+    functions supersedes
+exports
+  types
+    UserId; DeviceId; IdentityKey; OneTimeKey; SessionId; MessageId;
+    Announcement; Lookup; IdentityResult; WriteResult; struct Queued; struct Batch
+  operations
+    publishDevice : DeviceId ==> ();
+    announceDevice : DeviceId ==> Announcement;
+    queryDevice : DeviceId ==> Lookup;
+    grantReauthorization : UserId ==> ();
+    uploadIdentity : UserId * IdentityKey ==> IdentityResult;
+    uploadOneTimeKey : DeviceId * OneTimeKey ==> ();
+    claimOneTimeKey : DeviceId ==> [OneTimeKey];
+    createBackupVersion : () ==> nat;
+    writeBackup : nat * SessionId * BackupCopy`KeyCopy ==> WriteResult;
+    queueMessage : DeviceId * MessageId ==> ();
+    syncDevice : DeviceId * nat ==> Batch
+definitions
+types
+  UserId = token;
+  DeviceId = token;
+  IdentityKey = token;
+  OneTimeKey = token;
+  SessionId = token;
+  MessageId = token;
+  Announcement = <Announced> | <NotReady>;
+  Lookup = <Available> | <Absent>;
+  IdentityResult = <Accepted> | <NeedsAuthorization>;
+  WriteResult = <Stored> | <Superseded>;
+  Free ::
+    device : DeviceId;
+  Issued = <Issued>;
+  KeyState = Free | Issued;
+  Slot ::
+    version : nat
+    session : SessionId;
+  Queued ::
+    device : DeviceId
+    message : MessageId;
+  Batch ::
+    messages : set of MessageId
+    upto : nat;
+
+state Keys of
+  published : set of DeviceId
+  announced : set of DeviceId
+  identity : map UserId to IdentityKey
+  reauthorized : set of UserId
+  oneTime : map OneTimeKey to KeyState
+  latest : nat
+  copies : map Slot to BackupCopy`KeyCopy
+  inbox : map nat to Queued
+  position : nat
+  seen : set of Queued
+-- REQ-10: an announced device always has retrievable keys.
+inv mk_Keys(p, a, -, -, -, -, -, b, n, -) ==
+  a subset p and
+  forall k in set dom b & k <= n
+init s == s = mk_Keys({}, {}, {|->}, {}, {|->}, 0, {|->}, {|->}, 0, {})
+end
+
+operations
+  publishDevice(d : DeviceId)
+  ext wr published
+  post published = published~ union {d};
+
+  -- REQ-10: a device is announced only after its keys are stored.
+  announceDevice(d : DeviceId) r : Announcement
+  ext rd published
+      wr announced
+  post
+    if d in set published
+    then r = <Announced> and announced = announced~ union {d}
+    else r = <NotReady> and announced = announced~;
+
+  queryDevice(d : DeviceId) r : Lookup
+  ext rd published
+  post r = (if d in set published then <Available> else <Absent>);
+
+  grantReauthorization(u : UserId)
+  ext wr reauthorized
+  post reauthorized = reauthorized~ union {u};
+
+  -- REQ-14: first upload and identical resend pass; replacement needs a fresh authorization.
+  -- Whether that authorization can be used again is left open.
+  uploadIdentity(u : UserId, k : IdentityKey) r : IdentityResult
+  ext wr identity
+      wr reauthorized
+  post
+    if u not in set dom identity~ or identity~(u) = k
+    then r = <Accepted> and identity = identity~ ++ {u |-> k} and reauthorized = reauthorized~
+    else if u in set reauthorized~
+    then r = <Accepted> and identity = identity~ ++ {u |-> k} and
+         (reauthorized = reauthorized~ \ {u} or reauthorized = reauthorized~)
+    else r = <NeedsAuthorization> and identity = identity~ and reauthorized = reauthorized~;
+
+  uploadOneTimeKey(d : DeviceId, k : OneTimeKey)
+  ext wr oneTime
+  pre k not in set dom oneTime
+  post oneTime = oneTime~ munion {k |-> mk_Free(d)};
+
+  -- A one-time key is handed to at most one claimant.
+  claimOneTimeKey(d : DeviceId) r : [OneTimeKey]
+  ext wr oneTime
+  post
+    if exists k in set dom oneTime~ & oneTime~(k) = mk_Free(d)
+    then r <> nil and r in set dom oneTime~ and oneTime~(r) = mk_Free(d) and
+         oneTime = oneTime~ ++ {r |-> <Issued>}
+    else r = nil and oneTime = oneTime~;
+
+  createBackupVersion() r : nat
+  ext wr latest
+  post r = latest~ + 1 and latest = r;
+
+  -- REQ-11: only the newest version accepts writes.
+  writeBackup(v : nat, s : SessionId, c : BackupCopy`KeyCopy) r : WriteResult
+  ext rd latest
+      wr copies
+  post
+    if v <> latest or latest = 0
+    then r = <Superseded> and copies = copies~
+    else r = <Stored> and
+         copies = (if mk_Slot(v, s) not in set dom copies~ or
+                      BackupCopy`supersedes(c, copies~(mk_Slot(v, s)))
+                   then copies~ ++ {mk_Slot(v, s) |-> c}
+                   else copies~);
+
+  -- REQ-23: a redelivered message is not queued a second time.
+  queueMessage(d : DeviceId, m : MessageId)
+  ext wr inbox
+      wr position
+      wr seen
+  post
+    if mk_Queued(d, m) in set seen~
+    then inbox = inbox~ and position = position~ and seen = seen~
+    else position = position~ + 1 and
+         inbox = inbox~ munion {position |-> mk_Queued(d, m)} and
+         seen = seen~ union {mk_Queued(d, m)};
+
+  -- REQ-13: messages are removed only up to the position the device presents.
+  syncDevice(d : DeviceId, acked : nat) r : Batch
+  ext wr inbox
+      rd position
+  pre acked <= position
+  post
+    inbox = {k |-> inbox~(k) | k in set dom inbox~ & inbox~(k).device <> d or k > acked} and
+    acked <= r.upto and r.upto <= position and
+    r.messages = {inbox(k).message | k in set dom inbox & inbox(k).device = d and k <= r.upto};
+end im_homeserver_keys

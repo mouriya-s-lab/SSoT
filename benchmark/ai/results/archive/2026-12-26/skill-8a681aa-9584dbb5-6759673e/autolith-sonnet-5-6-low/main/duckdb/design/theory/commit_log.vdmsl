@@ -1,0 +1,40 @@
+-- @title: Commit Log Recovery
+-- What a restart reads back from folded commits plus a log tail.
+module commit_log
+exports
+  types
+    CommitId; struct Health; struct Record; struct Recovered; struct Recovery
+  functions
+    recover : seq of CommitId * seq of Record +> Recovery;
+    law_foldedCommitsNotReplayed : seq of CommitId * seq of Record +> bool
+definitions
+types
+  CommitId = token;
+  Health = <Whole> | <Torn> | <Damaged>;
+  Record :: id : CommitId
+            health : Health;
+  Recovered :: commits : seq of CommitId;
+  Recovery = Recovered | <Corrupt>;
+functions
+  -- A damaged record, or an incomplete record followed by a whole one, is corruption.
+  corrupt : seq of Record +> bool
+  corrupt(log) ==
+    (exists i in set inds log & log(i).health = <Damaged>) or
+    (exists i, j in set inds log & i < j and log(i).health = <Torn> and log(j).health = <Whole>);
+
+  -- REQ-1: an incomplete tail is dropped; folded commits are not applied again.
+  recover : seq of CommitId * seq of Record +> Recovery
+  recover(folded, log) ==
+    if corrupt(log) then <Corrupt>
+    else mk_Recovered(folded ^ [log(i).id | i in set inds log &
+                                 log(i).health = <Whole> and log(i).id not in set elems folded]);
+
+  -- Folding the first logged commit before retiring it changes nothing.
+  law_foldedCommitsNotReplayed : seq of CommitId * seq of Record +> bool
+  law_foldedCommitsNotReplayed(folded, log) ==
+    recover(folded ^ [log(1).id], log) = recover(folded, log)
+  pre len log > 0 and log(1).health = <Whole> and
+      log(1).id not in set elems folded and
+      (forall i in set inds log & i > 1 and log(i).health = <Whole> => log(i).id <> log(1).id)
+  post RESULT;
+end commit_log

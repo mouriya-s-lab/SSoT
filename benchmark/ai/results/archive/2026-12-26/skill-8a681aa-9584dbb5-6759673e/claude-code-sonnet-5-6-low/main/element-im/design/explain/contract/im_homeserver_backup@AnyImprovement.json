@@ -1,0 +1,382 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "im_homeserver_backup",
+  "items": {
+    "field:copies": {
+      "version": "sha256:a633876ddecbea02",
+      "title": "Stored copies",
+      "description": "One copy per session."
+    },
+    "field:current": {
+      "version": "sha256:045384bdf6d581f9",
+      "title": "Current version",
+      "description": "May be empty before any backup is created."
+    },
+    "field:used": {
+      "version": "sha256:887add22f66a31cc",
+      "title": "Used versions",
+      "description": "Version names that cannot be used again."
+    },
+    "fn:replaces": {
+      "version": "sha256:7381579858d2dee9",
+      "title": "Does the new copy replace the old one?",
+      "description": "Design option (AnyImprovement): the new copy wins if it is better in any one way (verified instead of unverified, earlier start, or fewer forwards), even if worse in another."
+    },
+    "gherkin": {
+      "version": "sha256:2946c16bbc1a6c0a",
+      "gherkin": {
+        "feature": "Key backup",
+        "narrative": "One stored copy of each conversation session key in the current backup version. Design option (AnyImprovement): the new copy wins if it is better in any one way (verified instead of unverified, earlier start, or fewer forwards), even if worse in another.",
+        "background": [
+          {
+            "keyword": "Given",
+            "text": "The server holds a key backup organised into versions."
+          }
+        ],
+        "rules": [
+          {
+            "id": "rule:op:createVersion",
+            "title": "A new version starts empty",
+            "description": "A version name is never reused.",
+            "sourceKeys": [
+              "op:createVersion"
+            ],
+            "scenarios": [
+              {
+                "id": "op:createVersion:1",
+                "title": "Creating a version",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "version V has never been used"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "V is created"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "V becomes current"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "it holds no copies"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:createVersion"
+                ]
+              },
+              {
+                "id": "op:createVersion:2",
+                "title": "Reusing a version name",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "version V has been used before"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "V is created again"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the request is not accepted"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:createVersion"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:op:saveCopy",
+            "title": "Only the current version accepts writes",
+            "description": "Saving follows the rule for which copy is kept.",
+            "sourceKeys": [
+              "op:saveCopy"
+            ],
+            "scenarios": [
+              {
+                "id": "op:saveCopy:1",
+                "title": "Outdated version",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the current version is V2"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a copy is saved to V1"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the answer is 'not the current version'"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "nothing changes"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:saveCopy"
+                ]
+              },
+              {
+                "id": "op:saveCopy:2",
+                "title": "First copy for a session",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the session has no stored copy"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a copy is saved to the current version"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it is saved"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:saveCopy"
+                ]
+              },
+              {
+                "id": "op:saveCopy:3",
+                "title": "Preferred copy",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the session already has a copy"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a copy preferred by the replacement rule arrives"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it replaces the stored copy"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:saveCopy"
+                ]
+              },
+              {
+                "id": "op:saveCopy:4",
+                "title": "Copy not preferred",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the session already has a copy"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a copy not preferred by the rule arrives"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the stored copy is kept"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:saveCopy"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:fn:replaces",
+            "title": "Which copy is kept",
+            "description": "Design option (AnyImprovement): the new copy wins if it is better in any one way (verified instead of unverified, earlier start, or fewer forwards), even if worse in another.",
+            "sourceKeys": [
+              "fn:replaces"
+            ],
+            "scenarios": [
+              {
+                "id": "fn:replaces:1",
+                "title": "Verified beats unverified",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the stored copy is unverified"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a verified copy arrives"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the new copy replaces it"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:replaces"
+                ]
+              },
+              {
+                "id": "fn:replaces:2",
+                "title": "Earlier start displaces a verified copy",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the stored copy is verified"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "an unverified copy that starts earlier arrives"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the new copy replaces it"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:replaces"
+                ]
+              },
+              {
+                "id": "fn:replaces:3",
+                "title": "Fewer forwards but later start",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the new copy starts later than the stored one"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it was forwarded fewer times"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the new copy replaces the stored one"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:replaces"
+                ]
+              },
+              {
+                "id": "fn:replaces:4",
+                "title": "No improvement",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the new copy is better in no way"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it arrives"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the stored copy is kept"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:replaces"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:inv:state",
+            "title": "No current version, no copies",
+            "description": "This holds at all times.",
+            "sourceKeys": [
+              "inv:state"
+            ],
+            "scenarios": [
+              {
+                "id": "inv:state:1",
+                "title": "Before any backup exists",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "no backup version has been created"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the backup is inspected"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it holds no copies"
+                  }
+                ],
+                "sourceKeys": [
+                  "inv:state"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "inv:state": {
+      "version": "sha256:ae7861714b35f34b",
+      "title": "Copies need a current version",
+      "description": "The current version is a used one, and without a current version nothing is stored."
+    },
+    "module": {
+      "version": "sha256:79cacbd626db00f7",
+      "title": "Key backup",
+      "summary": "One stored copy of each conversation session key in the current backup version. Design option (AnyImprovement): the new copy wins if it is better in any one way (verified instead of unverified, earlier start, or fewer forwards), even if worse in another."
+    },
+    "op:createVersion": {
+      "version": "sha256:dcfcee044997364d",
+      "title": "Start a new backup version",
+      "description": "A new version starts empty."
+    },
+    "op:saveCopy": {
+      "version": "sha256:8f9213a282ae9240",
+      "title": "Save a key copy",
+      "description": "Only the current version accepts writes."
+    },
+    "state:Backup": {
+      "version": "sha256:ff9b28482f2c5faa",
+      "title": "Backup contents",
+      "description": "The current version, all versions ever used and the stored copies."
+    },
+    "type:Copy": {
+      "version": "sha256:b699d8ef82d73b48",
+      "title": "Key copy",
+      "description": "Carries whether it is verified, where in the conversation it starts, how often it was forwarded and its encrypted content."
+    },
+    "type:SessionId": {
+      "version": "sha256:00c7113ddfb85237",
+      "title": "Session",
+      "description": "The conversation session a key belongs to."
+    },
+    "type:Stored": {
+      "version": "sha256:acc9cb487f3c4a5e",
+      "title": "Save result",
+      "description": "What happened to a submitted copy.",
+      "quotes": {
+        "Kept": "Existing copy kept",
+        "Saved": "New copy saved",
+        "WrongVersion": "Not the current version"
+      }
+    },
+    "type:Version": {
+      "version": "sha256:5e69a796daa18ec7",
+      "title": "Backup version",
+      "description": "Names one generation of the backup."
+    }
+  }
+}

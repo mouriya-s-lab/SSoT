@@ -1,0 +1,354 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "im_client_trust",
+  "items": {
+    "field:pins": {
+      "version": "sha256:84e06e40211a30d4",
+      "title": "Verified key per person",
+      "description": "One verified identity key for each verified person."
+    },
+    "gherkin": {
+      "version": "sha256:205ef4983b147880",
+      "gherkin": {
+        "feature": "Device and identity trust",
+        "narrative": "Decides whose identity the user trusts and which devices may receive room keys (REQ-1). Trust comes only from the user's own checks.",
+        "background": [
+          {
+            "keyword": "Given",
+            "text": "The client keeps the identity keys the user has personally verified."
+          }
+        ],
+        "rules": [
+          {
+            "id": "rule:op:verifyIdentity",
+            "title": "Only the user's own verification records trust",
+            "description": "The server cannot make an identity trusted.",
+            "sourceKeys": [
+              "op:verifyIdentity"
+            ],
+            "scenarios": [
+              {
+                "id": "op:verifyIdentity:1",
+                "title": "Verifying a person for the first time",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Alice has no verified key"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the user verifies Alice's key K1"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "K1 is recorded as Alice's trusted key"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:verifyIdentity"
+                ]
+              },
+              {
+                "id": "op:verifyIdentity:2",
+                "title": "Verifying a new key replaces the old one",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Alice's verified key is K1"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the user verifies Alice's key K2"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "K2 becomes Alice's trusted key"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:verifyIdentity"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:op:observeIdentity",
+            "title": "A served key never replaces a verified one",
+            "description": "A key from the server is only compared, never recorded (REQ-1).",
+            "sourceKeys": [
+              "op:observeIdentity"
+            ],
+            "scenarios": [
+              {
+                "id": "op:observeIdentity:1",
+                "title": "Unknown person",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Alice has no verified key"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the server presents key K1 for Alice"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it is reported as not yet verified"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "nothing is recorded"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:observeIdentity"
+                ]
+              },
+              {
+                "id": "op:observeIdentity:2",
+                "title": "Matching key",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Alice's verified key is K1"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the server presents key K1"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it is reported as trusted"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:observeIdentity"
+                ]
+              },
+              {
+                "id": "op:observeIdentity:3",
+                "title": "Different key",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Alice's verified key is K1"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the server presents key K2"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it is reported as changed"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "K1 remains the verified key"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:observeIdentity"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:op:recipients",
+            "title": "Who receives room keys",
+            "description": "Blocked devices are always left out; the stricter rule also requires a signature by the owner's verified identity (REQ-1).",
+            "sourceKeys": [
+              "op:recipients"
+            ],
+            "scenarios": [
+              {
+                "id": "op:recipients:1",
+                "title": "Unsigned device under the open rule",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Alice has an allowed device that nobody has signed"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "keys are shared with every device that is not blocked"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "that device receives the keys"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:recipients"
+                ]
+              },
+              {
+                "id": "op:recipients:2",
+                "title": "Unsigned device under the strict rule",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Alice has an allowed but unsigned device"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "keys are shared with verified devices only"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "that device receives nothing"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:recipients"
+                ]
+              },
+              {
+                "id": "op:recipients:3",
+                "title": "Properly signed device",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Alice is verified and her allowed device is signed by her verified identity"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "keys are shared with verified devices only"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "that device receives the keys"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:recipients"
+                ]
+              },
+              {
+                "id": "op:recipients:4",
+                "title": "Blocked device",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Alice has a blocked device"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "keys are shared under either rule"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "that device receives nothing"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:recipients"
+                ]
+              },
+              {
+                "id": "op:recipients:5",
+                "title": "Conflicting device entries",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "two differing entries describe the same device of the same person"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "key recipients are requested"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the request is not accepted"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:recipients"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:a1ff67fbb7877e86",
+      "title": "Device and identity trust",
+      "summary": "Decides whose identity the user trusts and which devices may receive room keys (REQ-1). Trust comes only from the user's own checks."
+    },
+    "op:observeIdentity": {
+      "version": "sha256:c435dd912a53425d",
+      "title": "Check an identity key from the server",
+      "description": "A key served by the server never replaces a verified one; a mismatch is reported (REQ-1)."
+    },
+    "op:recipients": {
+      "version": "sha256:604405c6d7ab1706",
+      "title": "Choose key recipients",
+      "description": "Blocked devices never receive keys (REQ-1)."
+    },
+    "op:verifyIdentity": {
+      "version": "sha256:98240c0b616064f3",
+      "title": "Verify a person's identity",
+      "description": "The user's own verification records the trusted identity key."
+    },
+    "state:Pins": {
+      "version": "sha256:15e830a93446ec35",
+      "title": "Verified identities",
+      "description": "The identity keys the user has personally verified."
+    },
+    "type:Device": {
+      "version": "sha256:14fe4e752dd9e2fb",
+      "title": "Device",
+      "description": "A device with its owner, the identity that has signed it (if any) and whether it is allowed or blocked."
+    },
+    "type:DeviceId": {
+      "version": "sha256:01e35560eb27f984",
+      "title": "Device identifier",
+      "description": "Names a device; unique only among one person's devices."
+    },
+    "type:Identity": {
+      "version": "sha256:7fa9418abf1e0479",
+      "title": "Identity status",
+      "description": "How an identity key compares with what the user verified.",
+      "quotes": {
+        "Trusted": "Trusted",
+        "Changed": "Changed",
+        "Unverified": "Not yet verified"
+      }
+    },
+    "type:IdentityKey": {
+      "version": "sha256:f4566a0cf23108b7",
+      "title": "Identity key",
+      "description": "The key that stands for a person's identity."
+    },
+    "type:Recipient": {
+      "version": "sha256:73642610d02cc364",
+      "title": "Key recipient",
+      "description": "One owner's device that will receive room keys."
+    },
+    "type:Rule": {
+      "version": "sha256:58737b17e2d73951",
+      "title": "Sharing rule",
+      "description": "The user's choice of who receives room keys.",
+      "quotes": {
+        "EveryUnblocked": "Every device that is not blocked",
+        "VerifiedOnly": "Only devices signed by a verified identity"
+      }
+    },
+    "type:UserId": {
+      "version": "sha256:f23acfd0db94ae57",
+      "title": "User",
+      "description": "A person taking part in conversations."
+    }
+  }
+}

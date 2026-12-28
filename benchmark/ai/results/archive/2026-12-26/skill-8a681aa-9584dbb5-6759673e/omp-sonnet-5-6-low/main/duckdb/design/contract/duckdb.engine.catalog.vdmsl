@@ -1,0 +1,74 @@
+-- @title: Versioned Catalog
+-- Hazard: concurrent schema changes commit and leave a live object depending on a missing one,
+-- or altering an object loses dependencies it already had.
+-- Object definitions stay opaque; only existence over versions and dependency edges are promised.
+-- An ObjKey names one incarnation of an object; altering keeps it, re-creating a dropped name yields a new one.
+module duckdb_engine_catalog
+imports
+  from versioning
+    types ObjKey
+    functions liveAt
+exports
+  types
+    struct Outcome
+  operations
+    publishSchema : nat * map versioning`ObjKey to set of versioning`ObjKey * set of versioning`ObjKey *
+                    map versioning`ObjKey to set of versioning`ObjKey ==> Outcome;
+    lookup : versioning`ObjKey * nat ==> bool
+definitions
+types
+  Entry :: born : nat
+           ended : [nat]
+           deps : set of versioning`ObjKey;
+  Schema :: creates : map versioning`ObjKey to set of versioning`ObjKey
+            drops : set of versioning`ObjKey
+            alters : map versioning`ObjKey to set of versioning`ObjKey;
+  Outcome = <Published> | <Dangling>;
+
+functions
+  current : map versioning`ObjKey to Entry +> set of versioning`ObjKey
+  current(es) == {k | k in set dom es & es(k).ended = nil};
+
+  -- REQ-1: the entries after one transaction's creations, drops and alterations at version at.
+  -- Altering only adds dependencies to what the object already had.
+  applied : map versioning`ObjKey to Entry * Schema * nat +> map versioning`ObjKey to Entry
+  applied(es, change, at) ==
+    es ++
+    ({k |-> mk_Entry(es(k).born, nil, es(k).deps union change.alters(k)) | k in set dom change.alters} munion
+     {k |-> mk_Entry(es(k).born, at, es(k).deps) | k in set change.drops} munion
+     {k |-> mk_Entry(at, nil, change.creates(k)) | k in set dom change.creates})
+  pre dom change.creates inter dom es = {} and change.drops subset dom es and
+      dom change.alters subset dom es \ change.drops;
+
+  closed : map versioning`ObjKey to Entry +> bool
+  closed(es) == forall k in set current(es) & es(k).deps subset current(es);
+
+state Catalog of
+  version : nat
+  entries : map versioning`ObjKey to Entry
+-- REQ-1: the latest committed version has no live object depending on a missing one.
+inv mk_Catalog(v, es) ==
+  (forall k in set dom es & es(k).born <= v and (es(k).ended = nil or es(k).ended <= v)) and
+  forall k in set current(es) & es(k).deps subset current(es)
+init s == s = mk_Catalog(0, {|->})
+end
+
+operations
+  -- REQ-1, REQ-5: all schema changes of one committing transaction become one version, or none do. They are
+  -- validated against the latest committed catalog, not against the transaction's snapshot.
+  publishSchema(at : nat, creates : map versioning`ObjKey to set of versioning`ObjKey,
+                drops : set of versioning`ObjKey, alters : map versioning`ObjKey to set of versioning`ObjKey) r : Outcome
+  ext wr version, entries
+  pre at > version and dom creates inter dom entries = {} and drops subset current(entries) and
+      dom alters subset current(entries) \ drops
+  post let after = applied(entries~, mk_Schema(creates, drops, alters), at) in
+       (r = <Published> and closed(after) and version = at and entries = after) or
+       (r = <Dangling> and not closed(after) and version = version~ and entries = entries~);
+
+  -- REQ-1: an older snapshot keeps seeing what existed then.
+  lookup(o : versioning`ObjKey, snapshot : nat) r : bool
+  ext rd version, entries
+  pre snapshot <= version
+  post r <=> (o in set dom entries and versioning`liveAt(entries(o).born, entries(o).ended, snapshot));
+
+end duckdb_engine_catalog

@@ -1,0 +1,315 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "elementIm_client_deviceTrust",
+  "items": {
+    "field:devices": {
+      "version": "sha256:37363f9bd6f83932",
+      "title": "已知设备",
+      "description": "每台设备由哪个身份签名，或没有签名。"
+    },
+    "field:excluding": {
+      "version": "sha256:71bc01767c5c8027",
+      "title": "排除未验证设备",
+      "description": "是/否设置。"
+    },
+    "field:people": {
+      "version": "sha256:95f68bace081e58e",
+      "title": "已知用户",
+      "description": "每个用户当前公布的身份和最后认可的身份。"
+    },
+    "fn:allowedRecipients": {
+      "version": "sha256:a703506ae747d82f",
+      "title": "允许的接收范围",
+      "description": "REQ-6。已签名设备必须全部包含，只能包含该用户自己的设备；开启排除时不得包含其他设备。"
+    },
+    "fn:devicesOf": {
+      "version": "sha256:691d7aaac2358589",
+      "title": "某用户的设备"
+    },
+    "fn:signedOf": {
+      "version": "sha256:66e1e6811b177707",
+      "title": "由某身份签名的设备",
+      "description": "某用户名下由给定身份签名的设备。"
+    },
+    "gherkin": {
+      "version": "sha256:654f74153e4f5ecf",
+      "gherkin": {
+        "feature": "设备信任与密钥接收范围",
+        "narrative": "候选设计方案（warnOnly）：身份变化尚未确认时会提示用户，但不阻止分享密钥。",
+        "rules": [
+          {
+            "title": "首次见到的身份即为认可身份",
+            "sourceKeys": [
+              "op:observeIdentity"
+            ],
+            "scenarios": [
+              {
+                "title": "第一次见到某用户",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "一个从未见过的用户"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "服务器公布了他的身份"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "该身份记为当前身份并视为已认可"
+                  }
+                ]
+              },
+              {
+                "title": "已知用户的身份发生变化",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "某用户已有认可身份"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "服务器公布了另一个身份"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "当前身份随之更新"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "认可身份保持原样"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "用户被告知身份已变化"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "title": "只能认可实际展示过的身份（REQ-9）",
+            "sourceKeys": [
+              "op:confirmIdentity",
+              "op:identityStatus"
+            ],
+            "scenarios": [
+              {
+                "title": "确认当前身份",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "用户看到了对方变化后的身份"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "用户确认的正是这个身份"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "结果为已确认"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "该身份算作已认可"
+                  }
+                ]
+              },
+              {
+                "title": "确认到达前身份又被替换",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "用户看到的是某个身份"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "服务器随后公布了另一个身份"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "用户确认之前看到的身份"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "结果为已过时"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "没有任何身份被认可"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "title": "身份变化只提示，不阻止分享（REQ-6、REQ-7、REQ-9）",
+            "sourceKeys": [
+              "op:recipients"
+            ],
+            "scenarios": [
+              {
+                "title": "身份变化尚未确认",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "对方当前身份与认可身份不一致"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "选定消息密钥的接收设备"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "当前身份签名的设备仍全部收到密钥"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "用户被告知身份已变化"
+                  }
+                ]
+              },
+              {
+                "title": "关闭排除时",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "未开启排除未验证设备"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "选定接收设备"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "当前身份签名的设备全部收到密钥"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "对方的其他设备可能收到也可能不收到"
+                  }
+                ]
+              },
+              {
+                "title": "开启排除时",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "开启了排除未验证设备"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "选定接收设备"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "恰好只有当前身份签名的设备收到密钥"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:33fbf74e5e8bf5f7",
+      "title": "设备信任与密钥接收范围",
+      "summary": "决定对方的哪些设备可以收到消息密钥。候选设计方案（warnOnly）：身份变化尚未确认时会提示用户，但不阻止分享密钥。签名核对交给加密库完成，身份与设备信息以服务器公布的为准。"
+    },
+    "op:confirmIdentity": {
+      "version": "sha256:5c2a737805ddc607",
+      "title": "确认对方身份",
+      "description": "REQ-9。仅限已知用户。展示给用户的身份若仍是当前身份，则予以认可；若期间已被换掉，则什么也不认可。"
+    },
+    "op:identityStatus": {
+      "version": "sha256:82d652986520cd40",
+      "title": "查看身份状态",
+      "description": "仅限已知用户：当前身份与认可身份一致为已认可，否则为已变化。"
+    },
+    "op:observeDevice": {
+      "version": "sha256:b9c3a45fc68b46a0",
+      "title": "记录设备",
+      "description": "保存或更新某设备由哪个身份签名。"
+    },
+    "op:observeIdentity": {
+      "version": "sha256:bc1ab6dae1cbfb3c",
+      "title": "记录公布的身份",
+      "description": "首次见到的身份即为认可身份；之后的变化只更新当前身份，绝不自行替换认可身份。"
+    },
+    "op:recipients": {
+      "version": "sha256:caf5dcdf0366dd1f",
+      "title": "选定密钥接收设备",
+      "description": "REQ-6、REQ-7、REQ-9。身份变化只提示，不阻止分享。对方名下由当前身份签名的设备全部收到密钥，且只有对方本人的设备可以收到。开启“排除未验证设备”时，恰好只有这些已签名设备收到；关闭时，对方的其他设备可能收到也可能不收到。仅限已知用户。"
+    },
+    "op:setExclusion": {
+      "version": "sha256:52d21a5a862e4a96",
+      "title": "开启或关闭排除"
+    },
+    "state:Trust": {
+      "version": "sha256:fe0e5895dc2f8529",
+      "title": "信任记录",
+      "description": "已知用户、已知设备与排除设置。起初没有任何记录，排除处于关闭状态。"
+    },
+    "type:ConfirmResult": {
+      "version": "sha256:e7f87a7521c015ac",
+      "title": "确认结果",
+      "quotes": {
+        "Confirmed": "已确认",
+        "Superseded": "已过时：身份又变了"
+      }
+    },
+    "type:Device": {
+      "version": "sha256:880081c3cd525c8d",
+      "title": "设备记录",
+      "description": "某用户的一台设备，以及为它签名的身份（可能没有）。"
+    },
+    "type:DeviceId": {
+      "version": "sha256:01e35560eb27f984",
+      "title": "设备编号",
+      "description": "用于识别设备，只在同一用户名下唯一。"
+    },
+    "type:DeviceRef": {
+      "version": "sha256:7ee52d1d8a2c4a9a",
+      "title": "归属用户与设备",
+      "description": "设备编号连同拥有它的用户。"
+    },
+    "type:Identity": {
+      "version": "sha256:9783145b67513693",
+      "title": "加密身份",
+      "description": "用户用于签名的身份，格式未限定。"
+    },
+    "type:IdentityStatus": {
+      "version": "sha256:5042fd19ea64dc6c",
+      "title": "身份状态",
+      "description": "告知用户的对方身份情况。",
+      "quotes": {
+        "Approved": "已认可",
+        "Changed": "认可后发生了变化"
+      }
+    },
+    "type:Person": {
+      "version": "sha256:77da375908b53617",
+      "title": "已知用户记录",
+      "description": "服务器当前公布的身份与用户最后认可的身份。"
+    },
+    "type:UserId": {
+      "version": "sha256:f23acfd0db94ae57",
+      "title": "用户",
+      "description": "用于识别用户，格式未限定。"
+    },
+    "type:View": {
+      "version": "sha256:5744c331b285398d",
+      "title": "分享时的情形",
+      "description": "对方、所依据的身份、已知设备与排除设置。"
+    }
+  }
+}

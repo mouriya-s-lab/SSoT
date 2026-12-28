@@ -1,0 +1,120 @@
+-- @title: Federation Trust Boundary
+-- What this server signs or admits, and events arriving while it joins a room.
+module im_homeserver_federation
+exports
+  types
+    ServerId; UserId; RoomId; EventId;
+    Change; Kind; struct Request; struct Template; struct Invite;
+    Ordinary; struct Restricted; ThirdParty; Shape; struct Form;
+    Signing; Admission; Arrival
+  functions
+    signTemplate : Request * Template -> Signing;
+    countersignInvite : ServerId * Invite -> Signing;
+    admit : Form -> Admission
+  operations
+    startJoin : RoomId ==> ();
+    receive : RoomId * EventId ==> Arrival;
+    finishJoin : RoomId ==> ();
+    abortJoin : RoomId ==> ()
+definitions
+types
+  ServerId = token;
+  UserId = token;
+  RoomId = token;
+  EventId = token;
+  Change = <Join> | <Leave> | <Knock>;
+  Kind = <Member> | <Other>;
+  Request ::
+    room : RoomId
+    user : UserId
+    change : Change;
+  Template ::
+    room : RoomId
+    sender : UserId
+    target : UserId
+    kind : Kind
+    change : Change;
+  Invite ::
+    senderServer : ServerId
+    inviteeServer : ServerId;
+  Ordinary = <Ordinary>;
+  ThirdParty = <ThirdParty>;
+  Restricted ::
+    authoriser : ServerId;
+  Shape = Ordinary | ThirdParty | Restricted;
+  Form ::
+    senderServer : ServerId
+    shape : Shape
+    signers : set of ServerId;
+  Signing = <Signed> | <Refused>;
+  Admission = <Admitted> | <Refused>;
+  Arrival = <Held> | <Processed> | <Ignored>;
+  Joining ::
+    held : set of EventId;
+  Joined ::
+    processed : set of EventId;
+  Presence = Joining | Joined;
+
+values
+  HERE : ServerId = mk_token("here");
+
+state Federation of
+  rooms : map RoomId to Presence
+init s == s = mk_Federation({|->})
+end
+
+functions
+  thirdPartyProofHolds : Form -> bool
+  thirdPartyProofHolds(f) == is not yet specified;
+
+  -- REQ-3: a remote template is signed only if it is exactly the requested membership change.
+  signTemplate : Request * Template -> Signing
+  signTemplate(asked, got) ==
+    if got.kind = <Member> and got.room = asked.room and got.sender = asked.user and
+       got.target = asked.user and got.change = asked.change
+    then <Signed> else <Refused>;
+
+  -- REQ-21: an invite is countersigned only for a local invitee and a sender of the asking server.
+  countersignInvite : ServerId * Invite -> Signing
+  countersignInvite(origin, inv1) ==
+    if origin <> HERE and inv1.senderServer = origin and inv1.inviteeServer = HERE
+    then <Signed> else <Refused>;
+
+  -- REQ-4: judged on the final form; only a third party invite may lack the sender signature.
+  -- REQ-22: a restricted join also needs the authorising server signature.
+  admit : Form -> Admission
+  admit(f) ==
+    if (cases f.shape:
+          <ThirdParty> -> thirdPartyProofHolds(f),
+          mk_Restricted(a) -> f.senderServer in set f.signers and a in set f.signers,
+          others -> f.senderServer in set f.signers
+        end)
+    then <Admitted> else <Refused>;
+
+operations
+  startJoin(rm : RoomId)
+  ext wr rooms
+  pre rm not in set dom rooms
+  post rooms = rooms~ munion {rm |-> mk_Joining({})};
+
+  -- REQ-7: an event acknowledged while the join is in progress is kept.
+  receive(rm : RoomId, e : EventId) r : Arrival
+  ext wr rooms
+  post
+    if rm not in set dom rooms~
+    then r = <Ignored> and rooms = rooms~
+    else if is_Joining(rooms~(rm))
+    then r = <Held> and rooms = rooms~ ++ {rm |-> mk_Joining(rooms~(rm).held union {e})}
+    else r = <Processed> and rooms = rooms~ ++ {rm |-> mk_Joined(rooms~(rm).processed union {e})};
+
+  -- REQ-7: every held event is processed once the join is recorded.
+  finishJoin(rm : RoomId)
+  ext wr rooms
+  pre rm in set dom rooms and is_Joining(rooms(rm))
+  post rooms = rooms~ ++ {rm |-> mk_Joined(rooms~(rm).held)};
+
+  abortJoin(rm : RoomId)
+  ext wr rooms
+  pre rm in set dom rooms and is_Joining(rooms(rm))
+  post rooms = {rm} <-: rooms~;
+end im_homeserver_federation

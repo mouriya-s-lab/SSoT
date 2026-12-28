@@ -1,0 +1,443 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "duckdb_lakeCatalog",
+  "items": {
+    "field:changed": {
+      "version": "sha256:9eca8c4aa959e075",
+      "title": "各快照改动的表",
+      "summary": "每个快照写过哪些表。"
+    },
+    "field:fate": {
+      "version": "sha256:fc0279388ff46027",
+      "title": "文件状态表",
+      "summary": "待发布或已删除的文件。"
+    },
+    "field:head": {
+      "version": "sha256:c14ecb992e4c0811",
+      "title": "最新快照编号",
+      "summary": "最新快照的编号。"
+    },
+    "field:published": {
+      "version": "sha256:962bc1fe28fe5eb5",
+      "title": "已发布的提交",
+      "summary": "已经发布过的提交标识。"
+    },
+    "field:snapshots": {
+      "version": "sha256:d0f507d630c8a496",
+      "title": "保留的快照",
+      "summary": "每个保留快照使用的文件。"
+    },
+    "fn:referenced": {
+      "version": "sha256:77b910dd5bbb72e1",
+      "title": "使用中的文件",
+      "summary": "保留快照用到的全部文件。"
+    },
+    "gherkin": {
+      "version": "sha256:e5cf43a467cb24d7",
+      "gherkin": {
+        "feature": "湖仓元数据目录",
+        "narrative": "发布提交、保留历史、保护数据文件。",
+        "rules": [
+          {
+            "id": "rule:inv:state",
+            "title": "数据一致性规则",
+            "description": "保留的快照始终可读。REQ-1",
+            "sourceKeys": [
+              "inv:state"
+            ],
+            "scenarios": [
+              {
+                "id": "inv:state:1",
+                "title": "保留快照不丢文件",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "任意合法的目录内容"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "执行任意操作"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "每个保留快照的文件都完整"
+                  }
+                ],
+                "sourceKeys": [
+                  "inv:state"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:op:stageFile",
+            "title": "声明文件",
+            "description": "发布之前进行。",
+            "sourceKeys": [
+              "op:stageFile"
+            ],
+            "scenarios": [
+              {
+                "id": "op:stageFile:1",
+                "title": "声明新文件",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "文件未被使用也未登记"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "声明该文件"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "它被标记为待发布"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:stageFile"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:op:dropStaged",
+            "title": "放弃文件",
+            "description": "仅限已声明文件。",
+            "sourceKeys": [
+              "op:dropStaged"
+            ],
+            "scenarios": [
+              {
+                "id": "op:dropStaged:1",
+                "title": "放弃待发布文件",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "文件处于待发布状态"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "写入方放弃它"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "它不再标记为待发布"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:dropStaged"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:op:publish",
+            "title": "发布提交",
+            "description": "REQ-1、REQ-5、REQ-6、REQ-7",
+            "sourceKeys": [
+              "op:publish"
+            ],
+            "scenarios": [
+              {
+                "id": "op:publish:1",
+                "title": "发布成功",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "新提交所读写的表自起始快照后无人改写，待移除文件仍在最新快照中"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "发布该提交"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "一个新快照包含它的全部改动（也允许改为报告冲突）"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:publish"
+                ]
+              },
+              {
+                "id": "op:publish:2",
+                "title": "冲突提交不产生改动",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "新提交无法安全应用"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "发布报告冲突"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "目录保持原样"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:publish"
+                ]
+              },
+              {
+                "id": "op:publish:3",
+                "title": "已发布提交不再执行",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "提交标识已经发布"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "再次提交"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "请求被拒绝"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:publish"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:op:isPublished",
+            "title": "查询提交",
+            "description": "只反映当前状态。",
+            "sourceKeys": [
+              "op:isPublished"
+            ],
+            "scenarios": [
+              {
+                "id": "op:isPublished:1",
+                "title": "查询反映当前状态",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "某个提交标识"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "询问是否已发布"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "回答反映此刻的目录内容"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:isPublished"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:op:filesAt",
+            "title": "时间回溯",
+            "description": "REQ-1",
+            "sourceKeys": [
+              "op:filesAt"
+            ],
+            "scenarios": [
+              {
+                "id": "op:filesAt:1",
+                "title": "旧快照保持可读",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "一个保留的快照"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "列出其文件"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "返回发布时的那些文件"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:filesAt"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:op:expireSnapshot",
+            "title": "过期快照",
+            "description": "不包括最新快照。",
+            "sourceKeys": [
+              "op:expireSnapshot"
+            ],
+            "scenarios": [
+              {
+                "id": "op:expireSnapshot:1",
+                "title": "过期旧快照",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "早于最新快照的保留快照"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "将其过期"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "它不再保留"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:expireSnapshot"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:op:reclaim",
+            "title": "清理文件",
+            "description": "REQ-1",
+            "sourceKeys": [
+              "op:reclaim"
+            ],
+            "scenarios": [
+              {
+                "id": "op:reclaim:1",
+                "title": "保留仍需要的文件",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "文件被保留快照使用或处于待发布状态"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "清理任务检查它"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "文件被保留"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:reclaim"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "inv:state": {
+      "version": "sha256:733fec1e995984dd",
+      "title": "保留快照的文件不丢失",
+      "summary": "最新快照存在，且任何保留快照都不引用已删除文件。"
+    },
+    "module": {
+      "version": "sha256:1cb9b037fedf0420",
+      "title": "湖仓元数据目录",
+      "summary": "原子发布、与后续提交的冲突，以及必须保留哪些数据文件。REQ-1、REQ-5"
+    },
+    "op:dropStaged": {
+      "version": "sha256:e85070f4af781ea7",
+      "title": "放弃已声明文件",
+      "summary": "写入方放弃该文件。"
+    },
+    "op:expireSnapshot": {
+      "version": "sha256:9861c49d0d3df182",
+      "title": "过期旧快照",
+      "summary": "最新快照不能过期。"
+    },
+    "op:filesAt": {
+      "version": "sha256:08979caf00102b66",
+      "title": "列出快照的文件",
+      "summary": "保留的快照内容与发布时一致。REQ-1"
+    },
+    "op:isPublished": {
+      "version": "sha256:3fbcaa2cb765f2e1",
+      "title": "查询提交",
+      "summary": "回答该提交当前是否已发布。"
+    },
+    "op:publish": {
+      "version": "sha256:4b501dd14f586c2c",
+      "title": "发布提交",
+      "summary": "全部改动进入同一个新快照或全部不生效；同一提交不会执行两次。REQ-1、REQ-5、REQ-6、REQ-7"
+    },
+    "op:reclaim": {
+      "version": "sha256:4f6087b476e5b40f",
+      "title": "清理文件",
+      "summary": "仍在使用或待发布的文件一定保留。REQ-1"
+    },
+    "op:stageFile": {
+      "version": "sha256:a75550b611876bff",
+      "title": "声明新数据文件",
+      "summary": "该文件属于仍在进行的提交。"
+    },
+    "state:Catalog": {
+      "version": "sha256:9e896237e984283f",
+      "title": "目录",
+      "summary": "快照、已发布的提交与文件状态。"
+    },
+    "type:Change": {
+      "version": "sha256:90b30108cf75e9b3",
+      "title": "变更内容",
+      "summary": "起始快照、读写的表、增删的文件。"
+    },
+    "type:CommitId": {
+      "version": "sha256:9c582b195820cba0",
+      "title": "提交标识",
+      "summary": "用来区分提交请求。"
+    },
+    "type:Fate": {
+      "version": "sha256:4b95673d45c2f19f",
+      "title": "文件状态",
+      "summary": "进行中的提交已声明，或已经删除。",
+      "quotes": {
+        "Staged": "待发布",
+        "Removed": "已删除"
+      }
+    },
+    "type:FileId": {
+      "version": "sha256:ed53720fbb3b60da",
+      "title": "数据文件标识",
+      "summary": "用来区分数据文件。"
+    },
+    "type:PublishResult": {
+      "version": "sha256:864a7e57d34fd49a",
+      "title": "发布结果",
+      "summary": "变更是否已发布。",
+      "quotes": {
+        "Published": "已发布",
+        "Conflict": "冲突"
+      }
+    },
+    "type:ReclaimResult": {
+      "version": "sha256:771a4e2496330667",
+      "title": "清理结果",
+      "summary": "文件是否被删除。",
+      "quotes": {
+        "Removed": "已删除",
+        "Kept": "保留"
+      }
+    },
+    "type:TableId": {
+      "version": "sha256:c9e5de9d95c104dc",
+      "title": "表标识",
+      "summary": "用来区分数据表。"
+    }
+  }
+}

@@ -1,0 +1,24 @@
+# Element IM requirements
+
+- REQ-1 Federation is the process by which users on different servers can participate in the same room.
+  - all: structure, code
+- REQ-2 Passes authorization rules based on the event’s auth events, otherwise it is rejected.
+  - all: contract
+- REQ-3 Passes authorization rules based on the current state of the room, otherwise it is “soft failed”.
+  - all: contract
+- REQ-4 The "current state" of a room (ie: the state which would be used if we generated a new event) is, therefore, the resolution of the room states at each of the forward extremities.
+  - all: contract
+- REQ-5 By default, Element strongly encourages (but does not require) users to set up recovery so that you can access history on your new devices as well as retain access to your message history and cryptographic identity when you lose all of your devices.
+  - "strongly encourages (but does not require) users to set up recovery": code
+  - "access history on your new devices as well as retain access to your message history": contract
+- REQ-6 Do not send or receive messages to/from devices that are not properly verified. Users with unverified devices will not receive your messages at all on those devices, and if they send messages, you will not be able to read them, but you will be aware that a message exists.
+  - "Users with unverified devices will not receive your messages at all on those devices": contract
+  - "if they send messages, you will not be able to read them, but you will be aware that a message exists": code
+- REQ-7 Secure messages with this user are end-to-end encrypted and not able to be read by third parties.
+  - all: contract
+- REQ-8 Media that have been sent in encrypted rooms are only retrieved in encrypted form.
+  - all: structure, code
+- REQ-9 Decentralized federated instant messaging ecosystem spanning Element Web client and Matrix Synapse homeserver, featuring untrusted homeserver E2EE key/device trust boundaries and decentralized room state resolution.
+  - "spanning Element Web client and Matrix Synapse homeserver": structure
+  - "untrusted homeserver E2EE key/device trust boundaries": structure, contract
+  - "decentralized room state resolution": unformalized

@@ -1,0 +1,40 @@
+-- @title: Device Key Directory
+-- Published device identity keys and change announcements.
+-- Hazard: a user is told of a new device key, asks for it at once, gets nothing and keeps
+-- treating the old list as current.
+-- REQ-8
+module elementIm_homeserver_keyDirectory
+exports
+  types
+    DeviceId; IdentityKey; NoKey
+  operations
+    publish : DeviceId * IdentityKey ==> ();
+    announce : DeviceId * IdentityKey ==> ();
+    query : DeviceId ==> IdentityKey | NoKey
+definitions
+types
+  DeviceId = token;
+  IdentityKey = token;
+  NoKey = <NoKey>;
+
+state Directory of
+  published : map DeviceId to IdentityKey
+init s == s = mk_Directory({|->})
+end
+
+operations
+  publish(d : DeviceId, k : IdentityKey)
+  ext wr published
+  post published = published~ ++ {d |-> k};
+
+  -- REQ-8: a change to a key is announced only once that key is what a query returns.
+  announce(d : DeviceId, k : IdentityKey)
+  ext rd published
+  pre d in set dom published and published(d) = k
+  post true;
+
+  query(d : DeviceId) r : IdentityKey | NoKey
+  ext rd published
+  post (d in set dom published and r = published(d)) or (d not in set dom published and r = <NoKey>);
+
+end elementIm_homeserver_keyDirectory

@@ -1,0 +1,300 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "im_homeserver_fedIngress",
+  "items": {
+    "fn:authenticate": {
+      "version": "sha256:002ecf6da22ef052",
+      "title": "Admit or drop an incoming event",
+      "description": "The sender's server must have signed unless a third-party invitation takes effect."
+    },
+    "fn:buildJoin": {
+      "version": "sha256:0feb2f9838734841",
+      "title": "Build a join from a remote template",
+      "description": "The template supplies only the history position."
+    },
+    "fn:effectiveForm": {
+      "version": "sha256:ca4a83cbd3a5d90e",
+      "title": "Decide which form takes effect",
+      "description": "If the content check fails, only the redacted form counts."
+    },
+    "gherkin": {
+      "version": "sha256:3b19222adbe6655e",
+      "gherkin": {
+        "feature": "Authenticity of events from other servers",
+        "narrative": "Limits what another server can make take effect: who must have signed an event, and which details a remote join template may supply.",
+        "background": [
+          {
+            "keyword": "Given",
+            "text": "Events and join templates arrive from servers that are not trusted."
+          }
+        ],
+        "rules": [
+          {
+            "id": "rule:fn:effectiveForm",
+            "title": "A failed content check leaves the redacted form",
+            "description": "Redaction never creates a third-party invitation.",
+            "sourceKeys": [
+              "fn:effectiveForm"
+            ],
+            "scenarios": [
+              {
+                "id": "fn:effectiveForm:1",
+                "title": "Invitation that survives redaction",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a third-party invitation that survives redaction"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "its content check fails"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it is still treated as a third-party invitation"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:effectiveForm"
+                ]
+              },
+              {
+                "id": "fn:effectiveForm:2",
+                "title": "Invitation removed by redaction",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a third-party invitation that redaction would remove"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "its content check fails"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it is treated as an ordinary event"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:effectiveForm"
+                ]
+              },
+              {
+                "id": "fn:effectiveForm:3",
+                "title": "Matching content",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a third-party invitation that redaction would remove"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "its content check matches"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it is treated as a third-party invitation"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:effectiveForm"
+                ]
+              },
+              {
+                "id": "fn:effectiveForm:4",
+                "title": "Plain event",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a plain event"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it is checked"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it is treated as an ordinary event"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:effectiveForm"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:fn:authenticate",
+            "title": "The sender's server must sign",
+            "description": "A third-party invitation carries its own proof, which is checked elsewhere.",
+            "sourceKeys": [
+              "fn:authenticate"
+            ],
+            "scenarios": [
+              {
+                "id": "fn:authenticate:1",
+                "title": "Signed by the sender's server",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the sender's server has signed the event"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it is checked"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it is admitted"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:authenticate"
+                ]
+              },
+              {
+                "id": "fn:authenticate:2",
+                "title": "Unsigned ordinary event",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "an ordinary event lacks the sender's server signature"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it is checked"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it is dropped"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:authenticate"
+                ]
+              },
+              {
+                "id": "fn:authenticate:3",
+                "title": "Unsigned third-party invitation",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a third-party invitation takes effect without the sender's server signature"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it is checked"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it is admitted"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:authenticate"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:fn:buildJoin",
+            "title": "A remote template cannot redirect a join",
+            "description": "Room and person stay as requested.",
+            "sourceKeys": [
+              "fn:buildJoin"
+            ],
+            "scenarios": [
+              {
+                "id": "fn:buildJoin:1",
+                "title": "Template names another room or person",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a user asks to join room A"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the remote template mentions room B or another person"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the join still targets room A and that user"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "only the history position comes from the template"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:buildJoin"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:052b53fe741fdb4b",
+      "title": "Authenticity of events from other servers",
+      "summary": "Limits what another server can make take effect: who must have signed an event, and which details a remote join template may supply."
+    },
+    "type:Admission": {
+      "version": "sha256:a80cc6440b24f9f0",
+      "title": "Admission result",
+      "description": "Whether the event may take effect.",
+      "quotes": {
+        "Admitted": "Admitted",
+        "Dropped": "Dropped"
+      }
+    },
+    "type:Form": {
+      "version": "sha256:e03a25f1c0625661",
+      "title": "Effective kind",
+      "description": "How an event is treated after checking.",
+      "quotes": {
+        "Ordinary": "Ordinary event",
+        "ThirdPartyInvite": "Invitation issued on behalf of a third party"
+      }
+    },
+    "type:Inbound": {
+      "version": "sha256:8f1cff3409f76c5b",
+      "title": "Incoming event",
+      "description": "The sender's server, the signing servers, the received shape and whether the content check matches."
+    },
+    "type:Join": {
+      "version": "sha256:2d12e5ec1696fbe9",
+      "title": "Join request",
+      "description": "The room, the joining person and the position in the room history."
+    },
+    "type:ServerName": {
+      "version": "sha256:0d2d5dfafcec0333",
+      "title": "Server name",
+      "description": "Identifies a participating server."
+    },
+    "type:Shape": {
+      "version": "sha256:8fb6d567cea920d5",
+      "title": "Received shape",
+      "description": "What was sent and what remains after redaction.",
+      "quotes": {
+        "PlainEvent": "Plain event",
+        "InviteKept": "Third-party invitation that survives redaction",
+        "InviteLostOnRedaction": "Third-party invitation that redaction would remove"
+      }
+    },
+    "type:Template": {
+      "version": "sha256:cf0968617365f4e3",
+      "title": "Remote join template",
+      "description": "A proposal from the other server with room, person and history position."
+    }
+  }
+}

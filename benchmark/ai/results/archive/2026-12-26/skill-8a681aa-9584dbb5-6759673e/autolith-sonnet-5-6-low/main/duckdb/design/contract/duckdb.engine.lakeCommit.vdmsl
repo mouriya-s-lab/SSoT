@@ -1,0 +1,45 @@
+-- @title: Lake Snapshot Publication
+-- One atomic metadata transaction publishes a change on top of the snapshots published since the writer started.
+module duckdb_engine_lakeCommit
+imports
+  from duckdb_engine_lakeUpkeep
+    types FileId
+exports
+  types
+    LakeTxId; TableId; struct Kind; struct Change; struct Entry
+  functions
+    mustConflict : Change * Change +> bool
+  operations
+    publish : LakeTxId * nat * Change ==> <Published> | <Rejected>
+definitions
+types
+  LakeTxId = token;
+  TableId = token;
+  Kind = <Insert> | <Delete> | <Drop> | <Alter> | <Compact>;
+  -- files lists the existing data files a delete or compaction works on.
+  Change :: kind : Kind
+            table : TableId
+            files : set of duckdb_engine_lakeUpkeep`FileId;
+  Entry :: tx : LakeTxId
+           change : Change;
+functions
+  -- REQ-4: a change that would lose or resurrect what an earlier winner did is refused.
+  mustConflict : Change * Change +> bool
+  mustConflict(mine, winner) ==
+    mine.table = winner.table and
+    (winner.kind = <Drop> or winner.kind = <Alter> or mine.files inter winner.files <> {});
+state Catalog of
+  history : seq of Entry
+init s == s = mk_Catalog([])
+end
+operations
+  -- REQ-4: changes to different tables rebase. Other overlaps on one table may be refused conservatively.
+  publish(x : LakeTxId, base : nat, c : Change) r : <Published> | <Rejected>
+  ext wr history
+  pre base <= len history and (forall i in set inds history & history(i).tx <> x)
+  post let winners = {history~(i).change | i in set inds history~ & i > base} in
+       ((exists w in set winners & mustConflict(c, w)) => r = <Rejected>) and
+       ((forall w in set winners & w.table <> c.table) => r = <Published>) and
+       (r = <Published> => history = history~ ^ [mk_Entry(x, c)]) and
+       (r = <Rejected> => history = history~);
+end duckdb_engine_lakeCommit

@@ -1,0 +1,198 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "elementIm_homeserver_keyBackup",
+  "items": {
+    "field:copies": {
+      "version": "sha256:0dcc3181ddc3e448",
+      "title": "Retained copies"
+    },
+    "fn:noWorse": {
+      "version": "sha256:dbd4bf35cb1c9b5c",
+      "title": "At least as good",
+      "description": "The first copy is verified if the second is, can decrypt from no later a message, and was forwarded no more times."
+    },
+    "gherkin": {
+      "version": "sha256:88410362f1e52036",
+      "gherkin": {
+        "feature": "Room key backup",
+        "narrative": "Backups let a new device recover message history (REQ-5).",
+        "rules": [
+          {
+            "title": "A weaker copy never displaces a stronger one (REQ-5)",
+            "sourceKeys": [
+              "op:storeCopy"
+            ],
+            "scenarios": [
+              {
+                "title": "First copy",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "no copy exists for a session"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a client uploads one"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it is stored"
+                  }
+                ]
+              },
+              {
+                "title": "Better copy",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a retained copy"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a different copy at least as good in every respect is uploaded"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it replaces the retained copy"
+                  }
+                ]
+              },
+              {
+                "title": "Weaker or identical copy",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a retained copy at least as good as the upload in every respect"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the upload arrives"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the retained copy is kept"
+                  }
+                ]
+              },
+              {
+                "title": "Copies better in different respects",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "each copy is better than the other in some respect"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the upload arrives"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "either copy may be retained, as the implementation chooses"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Recovery returns the retained copy (REQ-5)",
+            "sourceKeys": [
+              "op:fetch"
+            ],
+            "scenarios": [
+              {
+                "title": "Copy available",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a retained copy"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a new device fetches the session"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it receives that copy"
+                  }
+                ]
+              },
+              {
+                "title": "Nothing backed up",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "no copy for the session"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a device fetches it"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it is told there is no copy"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:64c5728e7ed59dec",
+      "title": "Room key backup",
+      "summary": "A backed-up copy is never replaced by one that is no better in any respect. Which of two copies wins when each is better in a different respect is left open, as is backup versioning."
+    },
+    "op:fetch": {
+      "version": "sha256:52e765c4d0662e0c",
+      "title": "Fetch a copy",
+      "description": "REQ-5. A new device gets the retained copy, or is told there is none."
+    },
+    "op:storeCopy": {
+      "version": "sha256:f200986e2c2f496b",
+      "title": "Store a copy",
+      "description": "REQ-5. The first copy is stored. A different copy that is at least as good in every respect replaces the old one. A copy no better than the old one in any respect is refused. If each is better in different respects, either may be kept."
+    },
+    "state:Backup": {
+      "version": "sha256:1c26d72d93548b6f",
+      "title": "Backup records",
+      "description": "At most one retained copy per session; initially none."
+    },
+    "type:Copy": {
+      "version": "sha256:b213ad71cbd83000",
+      "title": "Backup copy",
+      "description": "Whether the uploading client says it is verified (the server cannot check this), the first message it can decrypt, and how many times it was forwarded. Verified, an earlier first message and fewer forwards are better."
+    },
+    "type:Lookup": {
+      "version": "sha256:bac7be1ec1e7f308",
+      "title": "Fetch result",
+      "description": "Either the retained copy or no copy."
+    },
+    "type:Missing": {
+      "version": "sha256:526d2dcc27844f16",
+      "title": "No copy",
+      "quotes": {
+        "Missing": "No copy"
+      }
+    },
+    "type:PutResult": {
+      "version": "sha256:26b35c83a61518f6",
+      "title": "Upload result",
+      "quotes": {
+        "Stored": "Stored",
+        "Kept": "Existing copy kept"
+      }
+    },
+    "type:SessionId": {
+      "version": "sha256:00c7113ddfb85237",
+      "title": "Message key session"
+    }
+  }
+}

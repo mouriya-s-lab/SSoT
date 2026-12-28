@@ -1,0 +1,362 @@
+{
+  "schema": 1,
+  "carrier": "quint",
+  "module": "lake_commit_outcome",
+  "items": {
+    "action:cleanUp": {
+      "version": "sha256:2e0b82ae839544d1",
+      "title": "Clean up a file",
+      "summary": "Removes only unneeded files."
+    },
+    "action:discardRejected": {
+      "version": "sha256:c1c8194642d0e542",
+      "title": "Give up the file of a rejected commit",
+      "summary": "Only after a definite rejection. REQ-8"
+    },
+    "action:giveUpWaiting": {
+      "version": "sha256:53eb88447dd9bd58",
+      "title": "Give up waiting",
+      "summary": "Outcome is unknown; files are kept. REQ-8"
+    },
+    "action:lookUp": {
+      "version": "sha256:95c014b0c2a2885a",
+      "title": "Look up the commit",
+      "summary": "A negative answer proves nothing while the request is pending."
+    },
+    "action:prepare": {
+      "version": "sha256:9fc44f1f3c7a26d7",
+      "title": "Prepare a commit",
+      "summary": "Declares its data file."
+    },
+    "action:receiveReply": {
+      "version": "sha256:763700ad2b7c3587",
+      "title": "Receive the reply",
+      "summary": "Success or definite failure. REQ-5"
+    },
+    "action:send": {
+      "version": "sha256:69d40db1b1067da9",
+      "title": "Send the request",
+      "summary": "Based on the current snapshot."
+    },
+    "action:serve": {
+      "version": "sha256:18f9fa26e4895391",
+      "title": "Handle a request",
+      "summary": "Publishes or reports a conflict."
+    },
+    "gherkin": {
+      "version": "sha256:10c5cf6d63096300",
+      "gherkin": {
+        "feature": "Commit outcome when replies are lost",
+        "narrative": "A lost reply must never turn a published commit into a failure.",
+        "rules": [
+          {
+            "id": "rule:property:failedMeansUnpublished",
+            "title": "A failure report means not published",
+            "description": "A commit reported as failed was never published. REQ-8",
+            "sourceKeys": [
+              "property:failedMeansUnpublished"
+            ],
+            "scenarios": [
+              {
+                "id": "safety:failedMeansUnpublished",
+                "title": "A failure report means not published",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the system in any reachable situation, including reordering and crashes"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "any participant takes a step"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "A commit reported as failed was never published. REQ-8"
+                  }
+                ],
+                "sourceKeys": [
+                  "property:failedMeansUnpublished"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:property:okMeansPublished",
+            "title": "A success report means published",
+            "description": "A commit reported as successful is published. REQ-5",
+            "sourceKeys": [
+              "property:okMeansPublished"
+            ],
+            "scenarios": [
+              {
+                "id": "safety:okMeansPublished",
+                "title": "A success report means published",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the system in any reachable situation, including reordering and crashes"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "any participant takes a step"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "A commit reported as successful is published. REQ-5"
+                  }
+                ],
+                "sourceKeys": [
+                  "property:okMeansPublished"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:property:unknownKeepsFiles",
+            "title": "Unknown outcome keeps the files",
+            "description": "Files of a commit with unknown outcome are not removed. REQ-8",
+            "sourceKeys": [
+              "property:unknownKeepsFiles"
+            ],
+            "scenarios": [
+              {
+                "id": "safety:unknownKeepsFiles",
+                "title": "Unknown outcome keeps the files",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the system in any reachable situation, including reordering and crashes"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "any participant takes a step"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "Files of a commit with unknown outcome are not removed. REQ-8"
+                  }
+                ],
+                "sourceKeys": [
+                  "property:unknownKeepsFiles"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:witnesses",
+            "title": "Key business scenarios",
+            "sourceKeys": [
+              "target:witnessNegativeLookupInFlight",
+              "target:witnessPublishedWhileUnknown",
+              "target:witnessConflictCleaned",
+              "target:witnessTwoPublished"
+            ],
+            "scenarios": [
+              {
+                "id": "trace:lake_commit_outcome:witnessNegativeLookupInFlight",
+                "title": "A lookup says not published while the request is on its way",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the client has given up waiting and its request is still pending"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it looks up the commit"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the answer is not published, so the outcome stays unknown"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessNegativeLookupInFlight"
+                ]
+              },
+              {
+                "id": "trace:lake_commit_outcome:witnessPublishedWhileUnknown",
+                "title": "Published although the client does not know",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the client gave up waiting"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the catalog publishes the commit"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the commit is published while the client still treats it as unknown"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessPublishedWhileUnknown"
+                ]
+              },
+              {
+                "id": "trace:lake_commit_outcome:witnessConflictCleaned",
+                "title": "Files of a rejected commit are removed",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a commit that got a conflict reply"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "its file is given up and cleanup runs"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the file is removed"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessConflictCleaned"
+                ]
+              },
+              {
+                "id": "trace:lake_commit_outcome:witnessTwoPublished",
+                "title": "Two commits are both published",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "two separate commits"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the catalog serves both without conflict"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "both are published"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessTwoPublished"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:7081023e88276a7e",
+      "title": "Commit outcome when replies are lost",
+      "summary": "Risk: a published commit is reported as failed or loses its files. REQ-5, REQ-8"
+    },
+    "participant:catalogServer": {
+      "version": "sha256:d23aa927810add92",
+      "title": "Catalog server",
+      "summary": "Decides each request."
+    },
+    "participant:client": {
+      "version": "sha256:4c5444892e0ad629",
+      "title": "Client",
+      "summary": "Sends commits and interprets replies."
+    },
+    "participant:maintenance": {
+      "version": "sha256:7b8f3621b66ffce1",
+      "title": "Cleanup task",
+      "summary": "Removes unneeded files."
+    },
+    "property:failedMeansUnpublished": {
+      "version": "sha256:2847fac63ac5e193",
+      "title": "A failure report means not published",
+      "summary": "A commit reported as failed was never published. REQ-8"
+    },
+    "property:okMeansPublished": {
+      "version": "sha256:0bb87382eb979a2d",
+      "title": "A success report means published",
+      "summary": "A commit reported as successful is published. REQ-5"
+    },
+    "property:safety": {
+      "version": "sha256:9009e85858ff8e0a",
+      "title": "All outcome red lines",
+      "summary": "All three rules hold together."
+    },
+    "property:unknownKeepsFiles": {
+      "version": "sha256:5ea5dfc7d313b5e9",
+      "title": "Unknown outcome keeps the files",
+      "summary": "Files of a commit with unknown outcome are not removed. REQ-8"
+    },
+    "target:witnessConflictCleaned": {
+      "version": "sha256:18e4acbf7a3619ea",
+      "title": "Files of a rejected commit are removed",
+      "summary": "Key business scenario."
+    },
+    "target:witnessNegativeLookupInFlight": {
+      "version": "sha256:4dc4ab2d2754bf57",
+      "title": "A lookup says not published while the request is on its way",
+      "summary": "Key business scenario."
+    },
+    "target:witnessPublishedWhileUnknown": {
+      "version": "sha256:b6148cbe5e566911",
+      "title": "Published although the client does not know",
+      "summary": "Key business scenario."
+    },
+    "target:witnessTwoPublished": {
+      "version": "sha256:5c41830aa45030e0",
+      "title": "Two commits are both published",
+      "summary": "Key business scenario."
+    },
+    "var:catalog": {
+      "version": "sha256:68d91814720a0e35",
+      "title": "Metadata catalog",
+      "summary": "Snapshots, published commits and file statuses."
+    },
+    "var:prepared": {
+      "version": "sha256:582921504ca211be",
+      "title": "Prepared commits",
+      "summary": "Ready to send."
+    },
+    "var:rejected": {
+      "version": "sha256:3b14d2a50ca60007",
+      "title": "Rejected commits",
+      "summary": "Received a conflict reply."
+    },
+    "var:replies": {
+      "version": "sha256:9cf9eb00b9cb70a5",
+      "title": "Replies on the way",
+      "summary": "Sent back, not yet received."
+    },
+    "var:reportedFailed": {
+      "version": "sha256:74a31b6291f04187",
+      "title": "Reported failed",
+      "summary": "Told to the user as failed."
+    },
+    "var:reportedOk": {
+      "version": "sha256:6ea4eb72289ee7ca",
+      "title": "Reported successful",
+      "summary": "Told to the user as successful."
+    },
+    "var:reportedUnknown": {
+      "version": "sha256:d2a10c579f89ecfb",
+      "title": "Reported unknown",
+      "summary": "Told to the user as unknown."
+    },
+    "var:requests": {
+      "version": "sha256:805b6d7e20e46838",
+      "title": "Requests on the way",
+      "summary": "Sent, not yet handled."
+    },
+    "var:used": {
+      "version": "sha256:8bc64829958e4dda",
+      "title": "Identifiers already used",
+      "summary": "Never reused."
+    },
+    "var:waiting": {
+      "version": "sha256:446cb6078ecf6b35",
+      "title": "Awaiting a reply",
+      "summary": "Commits the client is waiting on."
+    }
+  }
+}

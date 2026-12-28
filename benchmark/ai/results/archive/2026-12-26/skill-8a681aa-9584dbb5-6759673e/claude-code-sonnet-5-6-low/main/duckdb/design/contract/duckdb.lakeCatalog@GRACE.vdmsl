@@ -1,0 +1,51 @@
+-- @title: Lake Metadata Catalog (clean-up relies on a grace period)
+-- Authoritative record of which data files the current and retained versions use.
+-- A FileId stands for a data file together with the row deletions applied to it, so deleting rows
+-- or compacting supersedes it. Schema, statistics and version labels stay unspecified.
+module duckdb_lakeCatalog
+exports
+  types
+    FileId; struct Publication
+  operations
+    publish : set of FileId * set of FileId ==> Publication;
+    expire : set of FileId ==> ();
+    referenced : () ==> set of FileId;
+    current : () ==> set of FileId
+definitions
+types
+  FileId = token;
+  Publication = <Published> | <Conflict>;
+
+state Catalog of
+  live     : set of FileId
+  retained : set of FileId
+inv mk_Catalog(live, retained) == live subset retained
+init s == s = mk_Catalog({}, {})
+end
+
+operations
+  -- REQ-5: a change takes effect whole or not at all. A file another change already superseded cannot be superseded again.
+  publish(adds : set of FileId, removes : set of FileId) r : Publication
+  ext wr live, retained
+  pre adds inter retained = {} and adds inter removes = {}
+  post (r = <Published> and removes subset live~ and
+        live = (live~ \ removes) union adds and retained = retained~ union adds) or
+       (r = <Conflict> and live = live~ and retained = retained~);
+
+  -- Expiry forgets only files that the current version no longer uses.
+  expire(files : set of FileId)
+  ext rd live
+      wr retained
+  pre files inter live = {}
+  post retained = retained~ \ files;
+
+  referenced() r : set of FileId
+  ext rd retained
+  post r = retained;
+
+  -- A writer builds its change on the files of the version it read.
+  current() r : set of FileId
+  ext rd live
+  post r = live;
+
+end duckdb_lakeCatalog

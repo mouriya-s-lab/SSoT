@@ -1,0 +1,223 @@
+{
+  "schema": 1,
+  "carrier": "quint",
+  "module": "keyVisibility",
+  "items": {
+    "action:queryNotice": {
+      "version": "sha256:e4742ab294cbcf36",
+      "title": "Query a notice",
+      "description": "If the answering side has not reached the notice, the client is told so and keeps the notice. Otherwise it gets a key at least as new as the notice and the notice is cleared."
+    },
+    "action:replicate": {
+      "version": "sha256:73a2427dd077029e",
+      "title": "Catch up",
+      "description": "The answering side moves forward."
+    },
+    "action:uploadKey": {
+      "version": "sha256:a7b76e65bc1f27db",
+      "title": "Upload a key",
+      "description": "A device uploads a key and a change notice is issued. At most three uploads are explored."
+    },
+    "gherkin": {
+      "version": "sha256:aa25d989390d7584",
+      "gherkin": {
+        "feature": "Device key change notice and query",
+        "narrative": "A client never settles for a missing or older key.",
+        "rules": [
+          {
+            "title": "Answers are fresh enough",
+            "sourceKeys": [
+              "property:answeredFreshEnough",
+              "property:safety"
+            ],
+            "scenarios": [
+              {
+                "title": "Any answered notice",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "uploads, catch-up and queries happen in any order"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a notice is answered"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the key was uploaded at or after the noticed change"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "title": "No notice is forgotten",
+            "sourceKeys": [
+              "property:noNoticeLost"
+            ],
+            "scenarios": [
+              {
+                "title": "Every change stays tracked",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a device has uploaded a key"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "queries and catch-up happen in any order"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "its notice is still pending or has been answered"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Key situations",
+            "sourceKeys": [
+              "target:witnessBehindThenFresh",
+              "target:witnessBehindWithOlderKey",
+              "target:witnessOlderNoticeNewerKey"
+            ],
+            "scenarios": [
+              {
+                "title": "Retry after catching up",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a query was told the answering side has not caught up"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it catches up and the client asks again"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the client receives a key and the notice is cleared"
+                  }
+                ],
+                "traceTarget": "witnessBehindThenFresh"
+              },
+              {
+                "title": "Only an older key is visible",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the answering side shows an older key of the device"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the client queries a newer change"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it is told the side has not caught up"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the notice stays pending"
+                  }
+                ],
+                "traceTarget": "witnessBehindWithOlderKey"
+              },
+              {
+                "title": "A later key answers an earlier notice",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a later, different key was uploaded after the first upload"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the client queries the first notice"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it may receive the later key"
+                  }
+                ],
+                "traceTarget": "witnessOlderNoticeNewerKey"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:16bad4d18928ec60",
+      "title": "Device key change notice and query",
+      "summary": "A client is told that a device changed its key and queries it while the answering side may lag behind.",
+      "concern": [
+        "A client must not mark a device up to date with a missing or older key."
+      ]
+    },
+    "participant:client": {
+      "version": "sha256:c96afffa5455a156",
+      "title": "Notified client"
+    },
+    "participant:replication": {
+      "version": "sha256:4a77e8eb99aaf58c",
+      "title": "Catch-up process"
+    },
+    "participant:uploader": {
+      "version": "sha256:9734d5080e56cc5c",
+      "title": "Uploading device"
+    },
+    "property:answeredFreshEnough": {
+      "version": "sha256:dc9a1bf38f4fdd73",
+      "title": "Answers are fresh enough",
+      "description": "Every answered notice carries a key uploaded at or after the noticed change."
+    },
+    "property:noNoticeLost": {
+      "version": "sha256:1140b815ccb8ba23",
+      "title": "No notice is forgotten",
+      "description": "Every upload is either still pending as a notice or has been answered."
+    },
+    "property:safety": {
+      "version": "sha256:e41783b2007d878a",
+      "title": "Changes are neither lost nor answered with stale keys",
+      "description": "Both rules below hold."
+    },
+    "target:witnessBehindThenFresh": {
+      "version": "sha256:b5f1d7d32f9d3471",
+      "title": "Retry succeeds",
+      "description": "A notice first answered with not caught up yet is later answered with a key."
+    },
+    "target:witnessBehindWithOlderKey": {
+      "version": "sha256:25353fa892020c0f",
+      "title": "Older key is not handed out",
+      "description": "The answering side is behind the notice while still showing an older key of the same device."
+    },
+    "target:witnessOlderNoticeNewerKey": {
+      "version": "sha256:5f614fcbfe5a0efd",
+      "title": "Newer key answers an older notice",
+      "description": "The first notice is answered with a later, different key."
+    },
+    "var:behind": {
+      "version": "sha256:7e7277fee371dc37",
+      "title": "Notices answered with not caught up yet"
+    },
+    "var:directory": {
+      "version": "sha256:67e7e297f4063e11",
+      "title": "Device key directory"
+    },
+    "var:notices": {
+      "version": "sha256:531c2c597b5ae69f",
+      "title": "Pending change notices",
+      "description": "Device and upload position."
+    },
+    "var:resolved": {
+      "version": "sha256:f40d1624ab23f54c",
+      "title": "Answered notices",
+      "description": "Each notice with the key it was answered with."
+    }
+  }
+}

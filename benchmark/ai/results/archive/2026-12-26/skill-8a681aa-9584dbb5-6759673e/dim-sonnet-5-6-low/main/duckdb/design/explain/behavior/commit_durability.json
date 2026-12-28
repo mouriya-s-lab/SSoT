@@ -1,0 +1,319 @@
+{
+  "schema": 1,
+  "carrier": "quint",
+  "module": "commit_durability",
+  "items": {
+    "action:acknowledge": {
+      "version": "sha256:c0479689fa7b5db6",
+      "title": "报告成功",
+      "summary": "仅在记录写完之后。REQ-3"
+    },
+    "action:appendLog": {
+      "version": "sha256:410bfc45ba459727",
+      "title": "写入日志记录",
+      "summary": "保存该提交。"
+    },
+    "action:crash": {
+      "version": "sha256:97de95e30876abc5",
+      "title": "进程崩溃",
+      "summary": "内存中的工作丢失。"
+    },
+    "action:crashMidAppend": {
+      "version": "sha256:e423988e1da8ceab",
+      "title": "写入中崩溃",
+      "summary": "留下未写完的记录。"
+    },
+    "action:damageStorage": {
+      "version": "sha256:aa697d85e5db7808",
+      "title": "存储损坏",
+      "summary": "停机时已写记录受损。"
+    },
+    "action:finishCheckpoint": {
+      "version": "sha256:f860f9c56540208b",
+      "title": "发布检查点",
+      "summary": "更新数据库文件内容。"
+    },
+    "action:requestCommit": {
+      "version": "sha256:bfe9141cb3ba5e8f",
+      "title": "请求提交",
+      "summary": "新事务请求提交。"
+    },
+    "action:restart": {
+      "version": "sha256:e272904697144077",
+      "title": "重启并恢复",
+      "summary": "打开数据库或报告损坏。"
+    },
+    "action:startCheckpoint": {
+      "version": "sha256:3f985e05311d034e",
+      "title": "开始检查点",
+      "summary": "汇总写入新文件的提交。"
+    },
+    "gherkin": {
+      "version": "sha256:aed381f8f35ec005",
+      "gherkin": {
+        "feature": "检查点与崩溃下的提交持久性",
+        "narrative": "已确认的提交必须经得起崩溃和检查点。",
+        "rules": [
+          {
+            "id": "rule:property:ackedNeverDiscarded",
+            "title": "已确认提交不丢失",
+            "description": "凡是报告成功的提交都仍然保存着。REQ-3",
+            "sourceKeys": [
+              "property:ackedNeverDiscarded"
+            ],
+            "scenarios": [
+              {
+                "id": "safety:ackedNeverDiscarded",
+                "title": "已确认提交不丢失",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "系统处于任意可能出现的情形（含乱序与崩溃）"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "任一参与方推进一步"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "凡是报告成功的提交都仍然保存着。REQ-3"
+                  }
+                ],
+                "sourceKeys": [
+                  "property:ackedNeverDiscarded"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:property:ackedReadableWhenOpen",
+            "title": "打开后可读到已确认提交",
+            "description": "数据库打开期间，每个已确认的提交都可读。REQ-3",
+            "sourceKeys": [
+              "property:ackedReadableWhenOpen"
+            ],
+            "scenarios": [
+              {
+                "id": "safety:ackedReadableWhenOpen",
+                "title": "打开后可读到已确认提交",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "系统处于任意可能出现的情形（含乱序与崩溃）"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "任一参与方推进一步"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "数据库打开期间，每个已确认的提交都可读。REQ-3"
+                  }
+                ],
+                "sourceKeys": [
+                  "property:ackedReadableWhenOpen"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:property:onlyUnackedTailsDropped",
+            "title": "恢复只丢弃未确认内容",
+            "description": "被丢弃的未写完记录从未被确认过。REQ-3",
+            "sourceKeys": [
+              "property:onlyUnackedTailsDropped"
+            ],
+            "scenarios": [
+              {
+                "id": "safety:onlyUnackedTailsDropped",
+                "title": "恢复只丢弃未确认内容",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "系统处于任意可能出现的情形（含乱序与崩溃）"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "任一参与方推进一步"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "被丢弃的未写完记录从未被确认过。REQ-3"
+                  }
+                ],
+                "sourceKeys": [
+                  "property:onlyUnackedTailsDropped"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:witnesses",
+            "title": "关键业务场景",
+            "sourceKeys": [
+              "target:witnessCommitSurvivedPublish",
+              "target:witnessReopenedAfterTornTail",
+              "target:witnessDamagedAcked"
+            ],
+            "scenarios": [
+              {
+                "id": "trace:commit_durability:witnessCommitSurvivedPublish",
+                "title": "检查点期间的提交得以保留",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "检查点正在进行"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "期间记录并确认了一个提交，随后发布检查点"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "该提交仍保留在日志中"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessCommitSurvivedPublish"
+                ]
+              },
+              {
+                "id": "trace:commit_durability:witnessReopenedAfterTornTail",
+                "title": "追加中断后重新打开",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "已有确认提交，另一条记录追加时崩溃"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "数据库重启"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "打开成功，仅丢弃未写完的记录"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessReopenedAfterTornTail"
+                ]
+              },
+              {
+                "id": "trace:commit_durability:witnessDamagedAcked",
+                "title": "已确认数据受损时拒绝打开",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "停机期间已确认提交的记录受损"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "数据库重启"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "保持关闭，文件原样保留"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessDamagedAcked"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:7c6f5d48be8159a8",
+      "title": "检查点与崩溃下的提交持久性",
+      "summary": "风险：已确认的提交在崩溃后丢失。REQ-3"
+    },
+    "participant:checkpointer": {
+      "version": "sha256:8970dd1b0fafac15",
+      "title": "检查点任务",
+      "summary": "生成并发布检查点。"
+    },
+    "participant:committer": {
+      "version": "sha256:e928ce08c1bd63f0",
+      "title": "提交方",
+      "summary": "记录提交并报告成功。"
+    },
+    "participant:crashEnv": {
+      "version": "sha256:509904c319cf36b5",
+      "title": "故障与重启",
+      "summary": "崩溃、存储损坏与重启。"
+    },
+    "property:ackedNeverDiscarded": {
+      "version": "sha256:71fd88ff75aea717",
+      "title": "已确认提交不丢失",
+      "summary": "凡是报告成功的提交都仍然保存着。REQ-3"
+    },
+    "property:ackedReadableWhenOpen": {
+      "version": "sha256:6a0b6118ad12f060",
+      "title": "打开后可读到已确认提交",
+      "summary": "数据库打开期间，每个已确认的提交都可读。REQ-3"
+    },
+    "property:onlyUnackedTailsDropped": {
+      "version": "sha256:87dac45d4082a88d",
+      "title": "恢复只丢弃未确认内容",
+      "summary": "被丢弃的未写完记录从未被确认过。REQ-3"
+    },
+    "property:safety": {
+      "version": "sha256:625deeced4db7030",
+      "title": "全部持久性红线",
+      "summary": "三条规则同时成立。"
+    },
+    "target:witnessCommitSurvivedPublish": {
+      "version": "sha256:ec815dc48e4a2e9f",
+      "title": "检查点期间的提交得以保留",
+      "summary": "关键业务场景。"
+    },
+    "target:witnessDamagedAcked": {
+      "version": "sha256:577deb0d62371911",
+      "title": "已确认数据受损时拒绝打开",
+      "summary": "关键业务场景。"
+    },
+    "target:witnessReopenedAfterTornTail": {
+      "version": "sha256:e3f33d42145c538b",
+      "title": "追加中断后重新打开",
+      "summary": "关键业务场景。"
+    },
+    "var:acked": {
+      "version": "sha256:2a66360006724eed",
+      "title": "已确认的提交",
+      "summary": "已向调用方报告成功。"
+    },
+    "var:disk": {
+      "version": "sha256:1fbd2e2ace872838",
+      "title": "持久化存储",
+      "summary": "数据库文件与提交日志。"
+    },
+    "var:droppedTails": {
+      "version": "sha256:7ae9aefb9e4cc331",
+      "title": "已丢弃的未写完记录",
+      "summary": "恢复时丢弃的记录。"
+    },
+    "var:running": {
+      "version": "sha256:844e6f37c48fa251",
+      "title": "数据库已打开",
+      "summary": "数据库是否在运行。"
+    },
+    "var:toAck": {
+      "version": "sha256:a191c5e0726591a6",
+      "title": "待确认的提交",
+      "summary": "已记录但尚未报告成功。"
+    },
+    "var:toLog": {
+      "version": "sha256:4c9a49c1086cbfc5",
+      "title": "待记录的提交",
+      "summary": "已请求但尚未写入日志。"
+    }
+  }
+}

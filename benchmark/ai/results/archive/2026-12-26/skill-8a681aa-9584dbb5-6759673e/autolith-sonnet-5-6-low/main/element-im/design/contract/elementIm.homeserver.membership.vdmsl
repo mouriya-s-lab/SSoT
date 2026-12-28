@@ -1,0 +1,80 @@
+-- @title: Local User Membership
+-- Keeps authoritative room state apart from invitations that arrived outside it.
+-- Hazards: an invitation from outside the room authorises a join the room forbids; a user
+-- forgets a room while an outside invitation is pending, or cannot clear that invitation.
+-- Precision stops at what authorises a join and when a room may be forgotten.
+-- REQ-2
+module elementIm_homeserver_membership
+exports
+  types
+    UserId; Membership; JoinRule; JoinResult
+  operations
+    receiveOutsideInvite : UserId ==> ();
+    applyRoomState : UserId * Membership ==> ();
+    applyJoinRule : JoinRule ==> ();
+    rejectOutsideInvite : UserId ==> ();
+    join : UserId ==> JoinResult;
+    forget : UserId ==> ()
+definitions
+types
+  UserId = token;
+  Membership = <Invited> | <Joined> | <Left> | <Banned>;
+  JoinRule = <Public> | <InviteOnly>;
+  JoinResult = <Done> | <Refused>;
+  Invitation = <Pending> | <NoInvitation>;
+  -- What the room says about a user, if anything, beside any invitation received outside it.
+  Known :: room : [Membership]
+           outside : Invitation;
+  -- A forgotten room has no pending invitation and no active membership.
+  Forgotten :: room : [<Left> | <Banned>];
+  Record = Known | Forgotten;
+
+state Members of
+  rule : JoinRule
+  users : map UserId to Record
+init s == s = mk_Members(<InviteOnly>, {|->})
+end
+
+functions
+  roomOf : UserId * map UserId to Record -> [Membership]
+  roomOf(u, m) == if u in set dom m then m(u).room else nil;
+
+  outsideOf : UserId * map UserId to Record -> Invitation
+  outsideOf(u, m) == if u in set dom m and is_Known(m(u)) then m(u).outside else <NoInvitation>;
+
+operations
+  -- An invitation from another server is unverified and is kept apart from room state.
+  receiveOutsideInvite(u : UserId)
+  ext wr users
+  post users = users~ ++ {u |-> mk_Known(roomOf(u, users~), <Pending>)};
+
+  applyRoomState(u : UserId, m : Membership)
+  ext wr users
+  post users = users~ ++ {u |-> mk_Known(m, outsideOf(u, users~))};
+
+  applyJoinRule(j : JoinRule)
+  ext wr rule
+  post rule = j;
+
+  -- A user can always clear a pending outside invitation, whatever the remote server answers.
+  rejectOutsideInvite(u : UserId)
+  ext wr users
+  pre outsideOf(u, users) = <Pending>
+  post users = users~ ++ {u |-> mk_Known(roomOf(u, users~), <NoInvitation>)};
+
+  -- REQ-2: only room state or the join rule authorises a join; an outside invitation never does.
+  join(u : UserId) r : JoinResult
+  ext rd rule
+      wr users
+  post let room = roomOf(u, users~) in
+       let ok = room in set {<Invited>, <Joined>} or (rule = <Public> and room <> <Banned>) in
+       (ok and r = <Done> and users = users~ ++ {u |-> mk_Known(<Joined>, <NoInvitation>)}) or
+       (not ok and r = <Refused> and users = users~);
+
+  -- A user with a pending or active membership cannot forget the room.
+  forget(u : UserId)
+  ext wr users
+  pre outsideOf(u, users) = <NoInvitation> and roomOf(u, users) in set {<Left>, <Banned>, nil}
+  post users = users~ ++ {u |-> mk_Forgotten(roomOf(u, users~))};
+
+end elementIm_homeserver_membership

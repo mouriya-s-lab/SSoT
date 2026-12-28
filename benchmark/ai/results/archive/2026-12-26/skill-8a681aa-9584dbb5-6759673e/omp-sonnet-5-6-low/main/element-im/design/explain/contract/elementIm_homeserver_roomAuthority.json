@@ -1,0 +1,197 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "elementIm_homeserver_roomAuthority",
+  "items": {
+    "field:events": {
+      "version": "sha256:6486d453479730dc",
+      "title": "已裁定事件"
+    },
+    "field:frontier": {
+      "version": "sha256:89116cbb7e336559",
+      "title": "最新已接受事件"
+    },
+    "gherkin": {
+      "version": "sha256:a6f451f9b67e8ebc",
+      "gherkin": {
+        "feature": "房间事件裁定",
+        "narrative": "哪些事件计入当前房间状态（REQ-2、REQ-3、REQ-4）。",
+        "rules": [
+          {
+            "title": "依赖未知的事件先等待",
+            "sourceKeys": [
+              "op:admit"
+            ],
+            "scenarios": [
+              {
+                "title": "缺少依赖",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "事件承接或依赖某个未知事件"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "对它裁定"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "答复为缺少事件"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "不记录任何内容"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "title": "拒绝与软失败（REQ-2、REQ-3）",
+            "sourceKeys": [
+              "op:admit",
+              "inv:state"
+            ],
+            "scenarios": [
+              {
+                "title": "依赖被拒事件",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "事件由一个被拒事件授权"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "对它裁定"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "它被拒绝"
+                  }
+                ]
+              },
+              {
+                "title": "软失败事件",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "事件不符合房间当前状态"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "它被判为软失败"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "裁定被记录"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "它不进入最新已接受事件"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "title": "当前状态跟随已接受事件（REQ-4）",
+            "sourceKeys": [
+              "op:admit",
+              "op:stateBasis"
+            ],
+            "scenarios": [
+              {
+                "title": "事件被接受",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "它的依赖都已知"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "事件被接受"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "它在最新已接受事件中取代其承接的事件"
+                  }
+                ]
+              },
+              {
+                "title": "推算当前状态",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "房间已有接受的事件"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "需要当前状态"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "由最新已接受事件处的状态合并得出"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "inv:state": {
+      "version": "sha256:fd48356f70f72200",
+      "title": "被拒事件不能支撑其他事件",
+      "description": "REQ-2、REQ-3、REQ-4。最新已接受事件都有记录且为接受；所有未被拒绝的事件，其授权事件都有记录且未被拒绝。"
+    },
+    "module": {
+      "version": "sha256:94eabc1a9a372781",
+      "title": "房间事件裁定",
+      "summary": "对房间事件作出裁定，并保存最新一批已接受事件，当前房间状态由它们推算。授权规则内容与状态合并方法未作规定。"
+    },
+    "op:admit": {
+      "version": "sha256:e2e8f84e5d61d48f",
+      "title": "裁定事件",
+      "description": "REQ-2、REQ-3、REQ-4。仅限尚未裁定的事件。承接或授权事件有未知时先等待，什么也不改；否则记录裁定，依赖被拒事件者必定被拒。接受的事件在最新列表中取代它承接的事件，软失败或被拒者不进入。"
+    },
+    "op:stateBasis": {
+      "version": "sha256:64f9ee2edf84bcdf",
+      "title": "确定当前状态的依据事件",
+      "description": "REQ-4。返回最新已接受事件，当前房间状态由这些事件处的状态合并得出。"
+    },
+    "state:Room": {
+      "version": "sha256:b2ad1ee522cf597e",
+      "title": "房间记录",
+      "description": "已裁定事件与最新已接受事件，起初为空。"
+    },
+    "type:EventId": {
+      "version": "sha256:490651ea290cf53b",
+      "title": "事件"
+    },
+    "type:Judged": {
+      "version": "sha256:400250560c380ac8",
+      "title": "已记录的裁定",
+      "description": "裁定结果与授权事件；“等待缺失事件”从不记录。"
+    },
+    "type:Pdu": {
+      "version": "sha256:e54ea0a5ce11b464",
+      "title": "到达的事件",
+      "description": "事件本身、它承接的事件以及为它授权的事件。"
+    },
+    "type:Verdict": {
+      "version": "sha256:e24e419d8101575d",
+      "title": "裁定结果",
+      "quotes": {
+        "Accepted": "接受",
+        "SoftFailed": "软失败",
+        "Rejected": "拒绝",
+        "MissingDeps": "等待缺失事件"
+      }
+    }
+  }
+}

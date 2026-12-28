@@ -1,0 +1,59 @@
+-- @title: Device Trust
+-- What the client believes about peers' devices when the homeserver is untrusted.
+-- Precisification shareAll: every listed device receives message keys and identity problems only warn.
+-- Hazard: the homeserver swaps a verified identity or adds a device and the next message
+-- reaches it without the user being told.
+-- The client keeps at most one key query per peer in flight, so an older answer never
+-- overwrites a newer one (assumed by behavior keyChange).
+-- REQ-8
+module elementIm_webApp_deviceTrust
+exports
+  types
+    PeerId; DeviceId; Identity; struct Device
+  operations
+    learnDirectory : PeerId * Identity * DeviceId * [Identity] ==> ();
+    verify : PeerId * Identity ==> ();
+    recipients : PeerId ==> set of DeviceId;
+    warns : PeerId ==> bool
+definitions
+types
+  PeerId = token;
+  DeviceId = token;
+  Identity = token;
+  Device :: owner : PeerId
+            -- the identity whose signature on the device the client itself validated, or nil
+            validSigner : [Identity];
+
+state Trust of
+  listed : map DeviceId to Device
+  current : map PeerId to Identity
+  verified : map PeerId to Identity
+inv mk_Trust(-, c, v) == dom v subset dom c
+init s == s = mk_Trust({|->}, {|->}, {|->})
+end
+
+operations
+  -- REQ-8: what the homeserver reports never changes what the user has verified.
+  learnDirectory(u : PeerId, i : Identity, d : DeviceId, sig : [Identity])
+  ext wr listed, current
+  post listed = listed~ ++ {d |-> mk_Device(u, sig)} and current = current~ ++ {u |-> i};
+
+  verify(u : PeerId, i : Identity)
+  ext rd current
+      wr verified
+  pre u in set dom current and current(u) = i
+  post verified = verified~ ++ {u |-> i};
+
+  -- REQ-8
+  recipients(u : PeerId) r : set of DeviceId
+  ext rd listed, current, verified
+  post r = {d | d in set dom listed & listed(d).owner = u};
+
+  -- REQ-8: a verified peer with a changed identity, or a device their identity did not sign, is reported.
+  warns(u : PeerId) r : bool
+  ext rd listed, current, verified
+  post r <=> (u in set dom verified and
+              (verified(u) <> current(u) or
+               exists d in set dom listed & listed(d).owner = u and listed(d).validSigner <> current(u)));
+
+end elementIm_webApp_deviceTrust

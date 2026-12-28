@@ -1,0 +1,163 @@
+specification {
+  element actor
+  element system
+  element container
+  element store
+  element component
+
+  tag external
+  tag contract
+
+  deploymentNode host
+}
+
+model {
+  application = actor 'Embedding application' {
+    description 'Application or user that embeds the engine and runs statements and transactions'
+  }
+  operator = actor 'Lakehouse operator' {
+    description 'Expires lakehouse snapshots and cleans up files'
+  }
+  externalData = system 'External data sources' {
+    #external
+    description 'Third-party data files and other attached databases'
+  }
+
+  duckdb = system 'DuckDB' {
+    description 'In-process analytical database with an optional lakehouse catalog'
+
+    engine = container 'Engine' {
+      technology 'Embedded C++ library'
+      description 'Runs statements, provides local transactions, can attach a lakehouse'
+
+      session = component 'Sessions and attach' {
+        description 'Manages sessions, attaches databases and extensions, bounds transactions'
+      }
+      query = component 'Query processing' {
+        description 'Turns statements into catalog and data access'
+      }
+      catalog = component 'Schema catalog' {
+        description 'Maintains schema objects and their dependencies'
+      }
+      tables = component 'Table data' {
+        description 'Stores and reads table rows and indexes'
+      }
+      transactions = component 'Transactions' {
+        #contract
+        description 'Decides what each transaction sees and whether it may commit'
+      }
+      durability = component 'Durability and recovery' {
+        #contract
+        description 'Keeps committed changes across crashes and restores them on reopen'
+      }
+      lake = component 'Lakehouse extension' {
+        description 'Optional lakehouse transactions over data files listed in an external catalog'
+      }
+    }
+    database = store 'Local database' {
+      technology 'File and log'
+      description 'Source of truth for local schema and table data'
+    }
+    lakeServer = container 'Lakehouse catalog server' {
+      technology 'HTTP service process'
+      description 'Optional: reads the catalog and commits changes for remote clients'
+      metadata {
+        group 'Lakehouse (optional)'
+      }
+    }
+    lakeCatalog = store 'Lakehouse catalog' {
+      #contract
+      technology 'SQL database'
+      description 'Optional: source of truth for snapshots, commits and data file lists'
+      metadata {
+        group 'Lakehouse (optional)'
+      }
+    }
+    lakeData = store 'Lakehouse data files' {
+      technology 'Parquet storage'
+      description 'Optional: holds data files and delete files'
+      metadata {
+        group 'Lakehouse (optional)'
+      }
+    }
+  }
+
+  application -> duckdb 'Run statements and transactions'
+  operator -> duckdb 'Expire snapshots and clean files'
+  duckdb -> externalData 'Read and write external data'
+
+  application -> duckdb.engine 'Run statements and transactions'
+  operator -> duckdb.engine 'Expire snapshots and clean files'
+  duckdb.engine -> externalData 'Read and write external data'
+  duckdb.engine -> duckdb.database 'Read and write local data'
+  duckdb.engine -> duckdb.lakeServer 'Read catalog, commit changes'
+  duckdb.engine -> duckdb.lakeCatalog 'Read and write lake metadata'
+  duckdb.engine -> duckdb.lakeData 'Read and write data files'
+  duckdb.lakeServer -> duckdb.lakeCatalog 'Read catalog, publish snapshots'
+  duckdb.lakeServer -> duckdb.lakeData 'Maintain data files'
+
+  application -> duckdb.engine.session 'Run statements and transactions'
+  operator -> duckdb.engine.session 'Issue expiry and cleanup statements'
+  duckdb.engine.session -> duckdb.engine.query 'Hand over statements'
+  duckdb.engine.session -> duckdb.engine.transactions 'Begin and end transactions'
+  duckdb.engine.query -> duckdb.engine.catalog 'Look up and change schema'
+  duckdb.engine.query -> duckdb.engine.tables 'Read and write rows'
+  duckdb.engine.query -> duckdb.engine.lake 'Access lake tables'
+  duckdb.engine.query -> externalData 'Read and write external data'
+  duckdb.engine.catalog -> duckdb.engine.transactions 'Record schema changes'
+  duckdb.engine.tables -> duckdb.engine.transactions 'Record row changes'
+  duckdb.engine.transactions -> duckdb.engine.durability 'Persist commits'
+  duckdb.engine.transactions -> duckdb.engine.lake 'Hand over lake commits'
+  duckdb.engine.tables -> duckdb.database 'Load table data'
+  duckdb.engine.durability -> duckdb.database 'Write log and checkpoints'
+  duckdb.engine.lake -> duckdb.lakeServer 'Read catalog, commit changes'
+  duckdb.engine.lake -> duckdb.lakeCatalog 'Read and write lake metadata'
+  duckdb.engine.lake -> duckdb.lakeData 'Read and write data files'
+}
+
+deployment {
+  host clientHost 'Application host' {
+    description 'Runs the embedding process and holds the local database'
+    instanceOf duckdb.engine
+    instanceOf duckdb.database
+  }
+  host serverHost 'Catalog server host' {
+    description 'Optionally runs the catalog server for remote clients'
+    instanceOf duckdb.lakeServer
+  }
+  host catalogHost 'Metadata database host' {
+    description 'Optionally hosts the lakehouse catalog'
+    instanceOf duckdb.lakeCatalog
+  }
+  host objectStore 'Object storage' {
+    description 'Optionally hosts lake data, reachable by clients and server'
+    instanceOf duckdb.lakeData
+  }
+}
+
+views {
+  view index {
+    title 'DuckDB system context'
+    description 'Who DuckDB serves and what it accesses'
+    include *
+  }
+  view duckdbView of duckdb {
+    title 'DuckDB containers'
+    description 'How engine, local storage and the optional lakehouse cooperate'
+    include *
+  }
+  view engineView of duckdb.engine {
+    title 'Engine components'
+    description 'How responsibilities are split inside the engine'
+    include *
+  }
+  deployment view deployed {
+    title 'DuckDB deployment'
+    description 'Where the embedded engine and optional lakehouse parts run'
+    include clientHost.**
+    include serverHost.**
+    include catalogHost.**
+    include objectStore.**
+    exclude * -> * where source.kind is component or target.kind is component
+  }
+}

@@ -1,0 +1,258 @@
+{
+  "schema": 1,
+  "carrier": "quint",
+  "module": "checkpointRecovery",
+  "items": {
+    "action:chooseCut": {
+      "version": "sha256:0f26ac1f6b748bf3",
+      "title": "Choose commits to checkpoint",
+      "description": "Choose commits to checkpoint"
+    },
+    "action:crash": {
+      "version": "sha256:22703fcb55a1b65c",
+      "title": "Process crash",
+      "description": "Process crash"
+    },
+    "action:crashDuringCheckpoint": {
+      "version": "sha256:7450ffa85248c6a1",
+      "title": "Crash during publishing",
+      "description": "Crash during publishing"
+    },
+    "action:publishCut": {
+      "version": "sha256:0820df74717fa548",
+      "title": "Publish the checkpoint",
+      "description": "The new file takes effect while the log still holds everything."
+    },
+    "action:reopen": {
+      "version": "sha256:2df66f6dbe46fb11",
+      "title": "Reopen",
+      "description": "Replays the log before accepting new commits (REQ-2)."
+    },
+    "action:trimPublished": {
+      "version": "sha256:e8a63e6d89d97de2",
+      "title": "Trim the log",
+      "description": "Drops only commits the file already holds (REQ-2)."
+    },
+    "action:writeAcknowledged": {
+      "version": "sha256:abc19999b0db9bc2",
+      "title": "Write and confirm a commit",
+      "description": "Write and confirm a commit"
+    },
+    "action:writeInterrupted": {
+      "version": "sha256:0b92738b130ae34b",
+      "title": "Crash while writing",
+      "description": "The record is left whole, incomplete or absent."
+    },
+    "gherkin": {
+      "version": "sha256:a8ea0e8612b70127",
+      "gherkin": {
+        "feature": "Checkpoint, commit and crash recovery",
+        "narrative": "No confirmed commit is lost (REQ-2).",
+        "rules": [
+          {
+            "title": "Business red-line rule",
+            "description": "Every confirmed commit is in the database file or still in the log (REQ-2).",
+            "sourceKeys": [
+              "property:safety"
+            ],
+            "scenarios": [
+              {
+                "title": "Confirmed commits survive any order of events",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "commits, checkpoints and crashes happen in any order"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "any step completes"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "every confirmed commit is in the database file or the log"
+                  }
+                ],
+                "sourceKeys": [
+                  "property:safety"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Key business scenarios",
+            "description": "Situations the design must handle.",
+            "sourceKeys": [
+              "action:writeAcknowledged",
+              "action:publishCut",
+              "action:trimPublished",
+              "action:reopen"
+            ],
+            "scenarios": [
+              {
+                "title": "A commit arrives during a checkpoint",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "c1 was confirmed and selected for checkpoint"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "c3 is confirmed before the log is trimmed"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "c3 stays in the log until a later checkpoint"
+                  }
+                ],
+                "traceTarget": "witnessCommitDuringCheckpoint"
+              },
+              {
+                "title": "A crash leaves an incomplete record",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a commit is being written"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the process crashes"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the log may end with an incomplete record that the restart discards"
+                  }
+                ],
+                "traceTarget": "witnessTornTail"
+              },
+              {
+                "title": "Crash between publishing and trimming",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a checkpoint was published but the log not yet trimmed"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "a later commit was confirmed"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the process crashes and reopens"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "commits already in the file are restored and only missing ones are applied"
+                  }
+                ],
+                "traceTarget": "witnessReopenedBeforeTrim"
+              },
+              {
+                "title": "Crash after trimming",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the log was trimmed after a checkpoint"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "later commits were confirmed"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the process crashes and reopens"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the earlier commit comes from the file and the later ones from the log"
+                  }
+                ],
+                "traceTarget": "witnessReopenedAfterTrim"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:9fac6dd59d2b9894",
+      "title": "Checkpoint, commit and crash recovery",
+      "summary": "Confirmed commits survive checkpoints and crashes (REQ-2).",
+      "description": "No confirmed commit is lost when a checkpoint runs alongside new commits and the process crashes (REQ-2)."
+    },
+    "participant:checkpointer": {
+      "version": "sha256:3b31e883f2da78f9",
+      "title": "Checkpointer",
+      "description": "Moves logged commits into the database file."
+    },
+    "participant:crashEnv": {
+      "version": "sha256:27981f01fe574c0a",
+      "title": "Crashes",
+      "description": "Process failures at any point."
+    },
+    "participant:engine": {
+      "version": "sha256:ecf37c1e76587d92",
+      "title": "Database engine",
+      "description": "Writes commits and recovers after restart."
+    },
+    "property:safety": {
+      "version": "sha256:2e46650ce6cedeb7",
+      "title": "No confirmed commit is lost",
+      "description": "Every confirmed commit is in the database file or still in the log (REQ-2)."
+    },
+    "target:witnessCommitDuringCheckpoint": {
+      "version": "sha256:9a52fefbd13977f8",
+      "title": "A commit arrives during a checkpoint",
+      "description": "A commit arrives after the selection and before the log is trimmed."
+    },
+    "target:witnessReopenedAfterTrim": {
+      "version": "sha256:b893bf183755f7ac",
+      "title": "Restart after trimming",
+      "description": "A later commit survives publishing and trimming, then a crash and reopen."
+    },
+    "target:witnessReopenedBeforeTrim": {
+      "version": "sha256:39e233a99badd7e4",
+      "title": "Restart before trimming",
+      "description": "Crash between publishing and trimming, with a later commit, then reopen."
+    },
+    "target:witnessTornTail": {
+      "version": "sha256:fcf4ce71dfd4fa5d",
+      "title": "An incomplete record is left at the end of the log",
+      "description": "An incomplete record is left at the end of the log"
+    },
+    "var:acked": {
+      "version": "sha256:d05b9eb060cb93d6",
+      "title": "Confirmed commits",
+      "description": "Commits applications were told are saved."
+    },
+    "var:cut": {
+      "version": "sha256:ed9007b4c6b9e0a4",
+      "title": "Checkpoint selection",
+      "description": "Commits chosen for the current checkpoint."
+    },
+    "var:epoch": {
+      "version": "sha256:e874c475d8b837e0",
+      "title": "Run number",
+      "description": "Increases at each crash."
+    },
+    "var:file": {
+      "version": "sha256:58613957f34a569f",
+      "title": "Database file and log",
+      "description": "Database file and log"
+    },
+    "var:openedAt": {
+      "version": "sha256:fa99030f46e5da78",
+      "title": "Opened run",
+      "description": "The run in which the database was last opened."
+    },
+    "var:restart": {
+      "version": "sha256:f03114fbeaec3531",
+      "title": "Last restart report",
+      "description": "Commits restored from the file and applied from the log."
+    }
+  }
+}

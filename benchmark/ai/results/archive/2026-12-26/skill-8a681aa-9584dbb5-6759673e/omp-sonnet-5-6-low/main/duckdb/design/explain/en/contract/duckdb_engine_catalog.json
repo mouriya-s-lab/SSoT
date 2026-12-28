@@ -1,0 +1,145 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "duckdb_engine_catalog",
+  "items": {
+    "field:entries": {
+      "version": "sha256:842b8c9d22383fec",
+      "title": "Catalog objects",
+      "description": "For each object: when it was created, when it ended (if it has), and which objects it depends on. Re-creating a dropped name yields a new object."
+    },
+    "field:version": {
+      "version": "sha256:e97eb74bab35845d",
+      "title": "Latest committed version",
+      "description": "The number of the newest committed catalog version."
+    },
+    "gherkin": {
+      "version": "sha256:db74d41b7857c7bf",
+      "gherkin": {
+        "feature": "Versioned catalog",
+        "rules": [
+          {
+            "title": "Publishing schema changes",
+            "scenarios": [
+              {
+                "title": "A consistent set of changes becomes one new version",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a set of creations, drops and alterations from one transaction"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the result leaves every live object with all its dependencies present"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "all changes are published together as one new version"
+                  }
+                ]
+              },
+              {
+                "title": "Changes that would break a dependency are rejected",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "an object that another live object depends on"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a transaction drops it and leaves the dependent live"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the whole change set is rejected"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the catalog stays unchanged"
+                  }
+                ]
+              },
+              {
+                "title": "Altering keeps existing dependencies",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a live object with dependencies"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it is altered to add another dependency"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it depends on both the old and the new ones"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Reading older snapshots",
+            "scenarios": [
+              {
+                "title": "An older snapshot still sees a dropped object",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "an object dropped after my snapshot"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "I look it up with my snapshot"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it is reported as existing"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "inv:state": {
+      "version": "sha256:1c9fad45e5e05cd7",
+      "title": "Catalog consistency rules",
+      "description": "REQ-1: no object refers to a version later than the latest one, and no live object depends on a missing one."
+    },
+    "module": {
+      "version": "sha256:7838e1be54bfe26d",
+      "title": "Versioned catalog",
+      "summary": "Module business rules for schema objects: concurrent schema changes must never leave a live object depending on a missing one, and altering an object never loses dependencies it already had. Object definitions are not described here."
+    },
+    "op:lookup": {
+      "version": "sha256:b19fbc18762fe410",
+      "title": "Look up an object in a snapshot",
+      "description": "REQ-1: answers whether the object existed at a snapshot no newer than the latest version, so older snapshots keep seeing what existed then."
+    },
+    "op:publishSchema": {
+      "version": "sha256:391d0a79b813ab73",
+      "title": "Publish one transaction's schema changes",
+      "description": "REQ-1, REQ-5: creations, drops and alterations become one new version or none do, checked against the latest committed catalog. The new version number must be higher, created objects must be new, and dropped or altered objects must be live (an object cannot be both)."
+    },
+    "state:Catalog": {
+      "version": "sha256:ce7192b0e41d790d",
+      "title": "Catalog contents",
+      "description": "The latest committed version number and every object with the versions it lived through. Starts empty at version 0."
+    },
+    "type:Outcome": {
+      "version": "sha256:b552b690e02fa284",
+      "title": "Result of publishing schema changes",
+      "description": "Either the changes are published, or they are rejected because a live object would depend on a missing one.",
+      "quotes": {
+        "Published": "Published",
+        "Dangling": "Rejected: would leave a missing dependency"
+      }
+    }
+  }
+}

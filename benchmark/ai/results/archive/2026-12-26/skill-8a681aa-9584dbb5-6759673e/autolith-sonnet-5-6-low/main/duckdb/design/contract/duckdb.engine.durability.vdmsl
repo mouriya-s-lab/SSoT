@@ -1,0 +1,58 @@
+-- @title: Write-Ahead Log
+-- Log of commits with the part known to be on stable storage. Assumes a successful sync survives power loss.
+module duckdb_engine_durability
+imports
+  from commit_log
+    types CommitId; Record; Recovery
+    functions recover
+exports
+  operations
+    logCommit : commit_log`CommitId ==> ();
+    sync : () ==> <Synced> | <Failed>;
+    crash : () ==> ();
+    replay : seq of commit_log`CommitId ==> commit_log`Recovery;
+    retire : seq of commit_log`CommitId ==> ()
+definitions
+state Log of
+  records : seq of commit_log`Record
+  synced : nat
+inv mk_Log(rs, n) == n <= len rs
+init s == s = mk_Log([], 0)
+end
+operations
+  logCommit(c : commit_log`CommitId)
+  ext wr records
+  pre forall i in set inds records & records(i).id <> c
+  post records = records~ ^ [mk_commit_log`Record(c, <Whole>)];
+
+  -- A failed sync promises nothing about the unsynced tail.
+  sync() r : <Synced> | <Failed>
+  ext rd records
+      wr synced
+  post (r = <Synced> and synced = len records) or (r = <Failed> and synced = synced~);
+
+  -- Process or power loss keeps the synced part, any amount of the rest, and possibly a torn last record.
+  crash()
+  ext wr records, synced
+  post exists n in set {synced~, ..., len records~} &
+         (records = records~(1, ..., n) or
+          (n < len records~ and records = records~(1, ..., n) ^ [mk_commit_log`Record(records~(n + 1).id, <Torn>)])) and
+         synced = n;
+
+  -- Restart reads the log and cuts off the torn tail. It makes nothing durable that was not synced.
+  replay(folded : seq of commit_log`CommitId) r : commit_log`Recovery
+  ext wr records, synced
+  post r = commit_log`recover(folded, records~) and
+       (r = <Corrupt> => records = records~ and synced = synced~) and
+       (r <> <Corrupt> => records = [records~(i) | i in set inds records~ & records~(i).health <> <Torn>] and
+                          synced = (if synced~ <= len records then synced~ else len records));
+
+  -- Only synced records of folded commits are removed.
+  retire(folded : seq of commit_log`CommitId)
+  ext wr records, synced
+  pre forall i in set inds records &
+        (records(i).health = <Whole> and records(i).id in set elems folded) => i <= synced
+  post records = [records~(i) | i in set inds records~ &
+                   not (records~(i).health = <Whole> and records~(i).id in set elems folded)] and
+       synced = synced~ - (len records~ - len records);
+end duckdb_engine_durability

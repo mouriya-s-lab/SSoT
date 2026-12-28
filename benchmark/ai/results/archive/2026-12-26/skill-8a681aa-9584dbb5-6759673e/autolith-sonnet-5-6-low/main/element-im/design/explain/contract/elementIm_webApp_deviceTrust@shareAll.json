@@ -1,0 +1,302 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "elementIm_webApp_deviceTrust",
+  "items": {
+    "field:current": {
+      "version": "sha256:69e963879bd856b6",
+      "title": "Current identities",
+      "description": "The latest identity reported for each person."
+    },
+    "field:listed": {
+      "version": "sha256:87c4afacf96d142c",
+      "title": "Listed devices",
+      "description": "Devices reported by the server."
+    },
+    "field:verified": {
+      "version": "sha256:1ba737bb0ff3cebf",
+      "title": "Verified identities",
+      "description": "Identities the user has confirmed."
+    },
+    "gherkin": {
+      "version": "sha256:f6a2f3def7198752",
+      "gherkin": {
+        "feature": "Device trust (shareAll)",
+        "narrative": "Design option shareAll: Every listed device receives message keys, and identity problems only raise a warning. REQ-8",
+        "rules": [
+          {
+            "id": "rule-1",
+            "title": "Server reports",
+            "description": "REQ-8",
+            "sourceKeys": [
+              "op:learnDirectory"
+            ],
+            "scenarios": [
+              {
+                "id": "s-1-1",
+                "title": "The server swaps a verified identity",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the user verified Bob's identity A"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the server reports identity B for Bob"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "B becomes Bob's current identity and A is still the verified one"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:learnDirectory"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule-2",
+            "title": "Verifying",
+            "description": "Confirmation is by the user.",
+            "sourceKeys": [
+              "op:verify"
+            ],
+            "scenarios": [
+              {
+                "id": "s-2-1",
+                "title": "Confirming the current identity",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Bob's current identity is A"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the user verifies A"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "A is recorded as verified"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:verify"
+                ]
+              },
+              {
+                "id": "s-2-2",
+                "title": "Confirming another identity",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Bob's current identity is B"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the user tries to verify A"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the request is not allowed"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:verify"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule-3",
+            "title": "Message key recipients",
+            "description": "Every listed device receives message keys, and identity problems only raise a warning. REQ-8",
+            "sourceKeys": [
+              "op:recipients"
+            ],
+            "scenarios": [
+              {
+                "id": "s-3-1",
+                "title": "An unsigned added device still receives keys",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the server lists an unsigned device for Bob"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a message is prepared for Bob"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "that device receives the message key"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:recipients"
+                ]
+              },
+              {
+                "id": "s-3-2",
+                "title": "A changed verified identity still receives keys",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the user verified Bob's identity A and the server now reports B"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a message is prepared for Bob"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "all his listed devices receive the message key"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:recipients"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule-4",
+            "title": "Warnings",
+            "description": "Warnings apply to verified people. REQ-8",
+            "sourceKeys": [
+              "op:warns"
+            ],
+            "scenarios": [
+              {
+                "id": "s-4-1",
+                "title": "Identity changed",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the user verified Bob and his identity has since changed"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the app checks Bob"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the user is warned"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:warns"
+                ]
+              },
+              {
+                "id": "s-4-2",
+                "title": "Unsigned device",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the user verified Bob and one of his devices is not signed by his current identity"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the app checks Bob"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the user is warned"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:warns"
+                ]
+              },
+              {
+                "id": "s-4-3",
+                "title": "Never verified",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the user never verified Carol"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the app checks Carol"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "no warning is shown"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:warns"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "inv:state": {
+      "version": "sha256:a0467f1eea03ad8b",
+      "title": "Verified people are known",
+      "description": "Each verified person also has a current identity."
+    },
+    "module": {
+      "version": "sha256:0cd2962d9916b712",
+      "title": "Device trust",
+      "summary": "What the app believes about other people's devices when the server is not trusted. Design option shareAll: Every listed device receives message keys, and identity problems only raise a warning. The app has at most one key request per person under way, so an older answer never replaces a newer one. REQ-8"
+    },
+    "op:learnDirectory": {
+      "version": "sha256:12f973c87dd47196",
+      "title": "Learn from the server",
+      "description": "Server reports never change what the user verified. REQ-8"
+    },
+    "op:recipients": {
+      "version": "sha256:51a56aa2c17f04fd",
+      "title": "Choose who gets message keys",
+      "description": "Every listed device receives message keys, and identity problems only raise a warning. REQ-8"
+    },
+    "op:verify": {
+      "version": "sha256:adc4cef3c1e36c42",
+      "title": "Verify a person",
+      "description": "Only the current identity can be confirmed."
+    },
+    "op:warns": {
+      "version": "sha256:b9c804fea73019db",
+      "title": "Warn about a person",
+      "description": "A verified person with a changed identity, or with a device their current identity did not sign, is reported. REQ-8"
+    },
+    "state:Trust": {
+      "version": "sha256:6f2c276f93f96dcc",
+      "title": "What the app knows",
+      "description": "Listed devices, current identities and verified identities."
+    },
+    "type:Device": {
+      "version": "sha256:ec4da5c49b429727",
+      "title": "Listed device",
+      "description": "Its owner and the identity whose signature on it the app checked itself, if any."
+    },
+    "type:DeviceId": {
+      "version": "sha256:01e35560eb27f984",
+      "title": "Device identifier",
+      "description": "Identifies one device."
+    },
+    "type:Identity": {
+      "version": "sha256:9783145b67513693",
+      "title": "Identity",
+      "description": "A person's signing identity."
+    },
+    "type:PeerId": {
+      "version": "sha256:5f06cd5fe8221c39",
+      "title": "Person",
+      "description": "Another person in a conversation."
+    }
+  }
+}

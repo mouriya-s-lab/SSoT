@@ -1,0 +1,247 @@
+specification {
+  element actor
+  element system
+  element container
+  element store
+  element component
+  tag external
+  tag contract
+  tag untrusted
+  deploymentNode zone
+}
+
+model {
+  user = actor 'User' {
+    description 'Chats with others, manages own devices and account recovery'
+  }
+  admin = actor 'Server administrator' {
+    description 'Operates and configures a homeserver'
+  }
+
+  im = system 'Element IM' {
+    description 'Federated instant messaging with end-to-end encrypted conversations'
+
+    web = container 'Web client' {
+      technology 'Browser application'
+      description 'Lets the user chat, holds the device identity and room keys, and encrypts and decrypts messages'
+
+      chat = component 'Chat experience' {
+        description 'Shows rooms, takes user actions, and encrypts and decrypts messages'
+      }
+      trust = component 'Device trust' {
+        #contract
+        description 'Holds the device identity and room keys and decides which users and devices are trusted'
+      }
+      recovery = component 'Recovery setup' {
+        description 'Sets up and restores the backup of the cryptographic identity and room keys'
+      }
+    }
+
+    desktop = container 'Desktop shell' {
+      technology 'Electron'
+      description 'Hosts the web client and adds desktop integration and local message search'
+    }
+
+    deviceStore = store 'Client local storage' {
+      technology 'Browser storage'
+      description 'Keeps the session, synced data and cryptographic state on the user device'
+    }
+
+    searchIndex = store 'Desktop search index' {
+      technology 'Local search index'
+      description 'Keeps the searchable index of decrypted messages'
+    }
+
+    homeserver = container 'Homeserver' {
+      technology 'Python service'
+      description 'Serves clients and remote servers, authorizes room events, and distributes keys and messages'
+
+      clientApi = component 'Client access' {
+        description 'Authenticates users and devices and accepts client requests'
+      }
+      federation = component 'Federation gateway' {
+        #contract
+        description 'Exchanges, signs and checks events with remote servers and joins remote rooms'
+      }
+      roomEvents = component 'Room event core' {
+        #contract
+        description 'Creates and accepts room events and membership changes'
+      }
+      authorization = component 'Room authority' {
+        #contract
+        description 'Decides which events are authorized and what the state of a room is'
+      }
+      keys = component 'Key distribution' {
+        #contract
+        description 'Keeps device and cross-signing keys, key backups and messages addressed to devices'
+      }
+      delivery = component 'Sync delivery' {
+        #contract
+        description 'Delivers room, key and device changes to client devices'
+      }
+      services = component 'Supporting services' {
+        #contract
+        description 'Stores media, sends notifications, feeds application services and removes old history'
+      }
+    }
+
+    database = store 'Homeserver database' {
+      technology 'PostgreSQL'
+      description 'Authoritative record of accounts, rooms, events, keys and pending deliveries'
+    }
+
+    mediaStore = store 'Media storage' {
+      technology 'File or object storage'
+      description 'Keeps uploaded and cached media'
+    }
+  }
+
+  remoteServers = system 'Remote homeservers' {
+    #external
+    description 'Other organisations homeservers sharing rooms and publishing user keys'
+  }
+  identity = system 'Identity server' {
+    #external
+    description 'Resolves third party identifiers used for invitations'
+  }
+  notifications = system 'Notification services' {
+    #external
+    description 'Push gateway and mail service that reach users who are away'
+  }
+  authProvider = system 'Login provider' {
+    #external
+    description 'External single sign on and delegated authentication'
+  }
+  bridges = system 'Application services' {
+    #external
+    description 'Bridges and bots connected to the homeserver'
+  }
+  callServices = system 'Call and widget services' {
+    #external
+    description 'Conferencing, relay servers and embedded widgets'
+  }
+
+  user -> im 'chats and manages devices with'
+  admin -> im 'administers'
+  im -> remoteServers 'sends local events and key queries to'
+  remoteServers -> im 'sends their events and queries to'
+  im -> identity 'resolves invitations at'
+  im -> notifications 'notifies users through'
+  im -> authProvider 'authenticates logins with'
+  im -> bridges 'pushes events to'
+  bridges -> im 'acts for users on'
+  im -> callServices 'joins calls and widgets at'
+
+  user -> im.web 'chats and manages devices with'
+  user -> im.desktop 'opens the client through'
+  admin -> im.homeserver 'administers'
+  im.desktop -> im.web 'hosts'
+  im.web -> im.deviceStore 'keeps session and keys in'
+  im.desktop -> im.searchIndex 'indexes messages in'
+  im.web -> im.homeserver 'sends requests to and syncs from'
+  im.web -> identity 'looks up invitees at'
+  im.web -> callServices 'joins calls and widgets at'
+  im.homeserver -> im.database 'records facts in'
+  im.homeserver -> im.mediaStore 'stores media in'
+  im.homeserver -> remoteServers 'sends local events and key queries to'
+  remoteServers -> im.homeserver 'sends their events and queries to'
+  im.homeserver -> identity 'resolves invitations at'
+  im.homeserver -> notifications 'notifies users through'
+  im.homeserver -> authProvider 'authenticates logins with'
+  im.homeserver -> bridges 'pushes events to'
+  bridges -> im.homeserver 'acts for users on'
+
+  user -> im.web.chat 'reads and writes messages in'
+  user -> im.web.trust 'verifies devices in'
+  user -> im.web.recovery 'sets up recovery in'
+  im.desktop -> im.web.chat 'hosts'
+  im.web.chat -> im.web.trust 'asks for device trust'
+  im.web.recovery -> im.web.trust 'establishes identity with'
+  im.web.chat -> im.homeserver.clientApi 'sends messages and syncs through'
+  im.web.trust -> im.homeserver.clientApi 'fetches and publishes keys through'
+  im.web.recovery -> im.homeserver.clientApi 'backs up and restores keys through'
+  im.web.chat -> im.deviceStore 'caches sync data in'
+  im.web.trust -> im.deviceStore 'keeps device keys in'
+  im.web.chat -> identity 'looks up invitees at'
+  im.web.chat -> callServices 'joins calls and widgets at'
+
+  im.web -> im.homeserver.clientApi 'sends requests to and syncs from'
+  im.homeserver.clientApi -> im.database 'records accounts and sessions in'
+  admin -> im.homeserver.clientApi 'administers'
+  bridges -> im.homeserver.clientApi 'acts for users on'
+  im.homeserver.clientApi -> authProvider 'authenticates logins with'
+  im.homeserver.clientApi -> im.homeserver.roomEvents 'submits events to'
+  im.homeserver.clientApi -> im.homeserver.keys 'manages keys through'
+  im.homeserver.clientApi -> im.homeserver.delivery 'reads changes through'
+  remoteServers -> im.homeserver.federation 'sends their events and queries to'
+  im.homeserver.federation -> remoteServers 'sends local events and key queries to'
+  im.homeserver.federation -> im.homeserver.roomEvents 'hands checked events to'
+  im.homeserver.federation -> im.homeserver.keys 'relays key queries to'
+  im.homeserver.roomEvents -> im.homeserver.authorization 'asks for authorization and state'
+  im.homeserver.roomEvents -> im.homeserver.federation 'sends local events out through'
+  im.homeserver.roomEvents -> identity 'resolves invitations at'
+  im.homeserver.roomEvents -> im.homeserver.delivery 'announces accepted events to'
+  im.homeserver.keys -> im.homeserver.delivery 'announces device changes to'
+  im.homeserver.services -> notifications 'notifies users through'
+  im.homeserver.services -> bridges 'pushes events to'
+  im.homeserver.services -> im.mediaStore 'stores media in'
+  im.homeserver.clientApi -> im.homeserver.services 'uploads media and purges history through'
+  im.homeserver.delivery -> im.homeserver.services 'triggers notifications in'
+  im.homeserver.roomEvents -> im.database 'records events in'
+  im.homeserver.keys -> im.database 'records keys and pending messages in'
+  im.homeserver.delivery -> im.database 'reads changes from'
+  im.homeserver.services -> im.database 'removes history from'
+}
+
+deployment {
+  zone device 'User device' {
+    description 'Hardware of an end user, the only place trusted with message keys'
+    instanceOf im.web
+    instanceOf im.desktop
+    instanceOf im.deviceStore
+    instanceOf im.searchIndex
+  }
+  zone serverNet 'Homeserver network' {
+    #untrusted
+    description 'Network of the home organisation, which clients do not trust with message keys'
+    instanceOf im.homeserver
+    instanceOf im.database
+    instanceOf im.mediaStore
+  }
+  zone federationNet 'Federation network' {
+    #untrusted
+    description 'Servers run by other organisations'
+    instanceOf remoteServers
+  }
+}
+
+views {
+  view index {
+    title 'Element IM system context'
+    description 'Who uses Element IM and which outside systems it talks to'
+    include *
+  }
+  view imView of im {
+    title 'Element IM containers'
+    description 'Which runtime units and stores make up Element IM'
+    include *
+  }
+  view webView of im.web {
+    title 'Web client components'
+    description 'How the client divides chatting, device trust and recovery'
+    include *
+  }
+  view homeserverView of im.homeserver {
+    title 'Homeserver components'
+    description 'How the homeserver divides access, federation, room authority, keys and delivery'
+    include *
+  }
+  deployment view deployed {
+    title 'Element IM deployment'
+    description 'Where the parts run and which places the user device does not trust with message keys'
+    include device.**
+    include serverNet.**
+    include federationNet.**
+    exclude * -> * where source.kind is component or target.kind is component
+  }
+}

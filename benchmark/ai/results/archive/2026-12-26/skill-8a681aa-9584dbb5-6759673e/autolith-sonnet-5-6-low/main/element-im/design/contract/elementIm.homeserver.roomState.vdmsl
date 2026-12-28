@@ -1,0 +1,49 @@
+-- @title: Room State
+-- The current state of a room as derived from the branches of its event history.
+-- Hazard: two servers holding the same branches settle on different room state, or
+-- resolution drops or invents state.
+-- The room-version ordering rules are implementation-defined.
+-- REQ-8
+module elementIm_homeserver_roomState
+exports
+  types
+    StateKey; StateEvent; RoomState
+  operations
+    addBranch : RoomState ==> ();
+    current : () ==> RoomState
+definitions
+types
+  StateKey = token;
+  StateEvent = token;
+  RoomState = map StateKey to StateEvent;
+
+state History of
+  branches : set of RoomState
+init s == s = mk_History({})
+end
+
+functions
+  -- REQ-8: one fixed function on every server, so arrival order cannot matter.
+  -- It keeps agreed state and takes every entry from some branch.
+  resolve : set of RoomState -> RoomState
+  resolve(states) == is not yet specified
+  pre states <> {}
+  post (forall k in set dunion {dom s | s in set states} &
+          forall e in set {s(k) | s in set states & k in set dom s} &
+            (forall s in set states & k in set dom s and s(k) = e) =>
+              (k in set dom RESULT and RESULT(k) = e))
+       and (forall k in set dom RESULT &
+              exists s in set states & k in set dom s and s(k) = RESULT(k));
+
+operations
+  addBranch(b : RoomState)
+  ext wr branches
+  post branches = branches~ union {b};
+
+  -- REQ-8: state depends only on the branches held.
+  current() r : RoomState
+  ext rd branches
+  pre branches <> {}
+  post r = resolve(branches);
+
+end elementIm_homeserver_roomState

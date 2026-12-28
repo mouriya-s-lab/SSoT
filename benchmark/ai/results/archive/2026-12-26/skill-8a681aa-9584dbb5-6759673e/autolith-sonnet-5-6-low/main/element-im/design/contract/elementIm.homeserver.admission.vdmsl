@@ -1,0 +1,79 @@
+-- @title: Federation Event Admission
+-- Decides what happens to an event received from another server.
+-- Hazards: an event is accepted although one it depends on was rejected; the third party
+-- invitation waiver of the sender signature lets any server forge an invitation; an event is
+-- acknowledged before it is held.
+-- Precision stops at dependency rejection, sender proof and durable receipt.
+-- REQ-2
+module elementIm_homeserver_admission
+exports
+  types
+    EventId; ServerName; struct UserId; struct Grant; struct SenderProof; struct Event; struct Status; Verdict
+  operations
+    issueGrant : Grant ==> ();
+    receive : EventId ==> ();
+    admit : Event ==> Verdict
+definitions
+types
+  EventId = token;
+  ServerName = token;
+  -- A user belongs to exactly one server.
+  UserId :: server : ServerName
+            local : token;
+  -- A third party invitation grant names whom it was issued for.
+  Grant :: sender : UserId
+           invitee : UserId;
+  SenderProof = ServerSignature | Grant;
+  ServerSignature :: server : ServerName;
+  Event :: id : EventId
+           sender : UserId
+           invitee : [UserId]
+           authDeps : set of EventId
+           proof : SenderProof;
+  Status = <Staged> | <Accepted> | <Rejected>;
+  Verdict = <Accepted> | <Rejected> | <Held>;
+
+state Admission of
+  events : map EventId to Status
+  -- invitation grants recorded in accepted room state
+  grants : set of Grant
+init s == s = mk_Admission({|->}, {})
+end
+
+functions
+  -- Only the sender's own server can sign for them. The signature is waived only for a
+  -- grant the room holds that names this sender and this invitee.
+  proven : Event * set of Grant -> bool
+  proven(e, gs) ==
+    cases e.proof:
+      mk_ServerSignature(sv) -> sv = e.sender.server,
+      mk_Grant(sd, iv) -> mk_Grant(sd, iv) in set gs and sd = e.sender and e.invitee = iv
+    end;
+
+  allAccepted : set of EventId * map EventId to Status -> bool
+  allAccepted(deps, m) == forall d in set deps & d in set dom m and m(d) = <Accepted>;
+
+operations
+  -- Called only for a grant found in accepted room state, never for one an event carries.
+  issueGrant(g : Grant)
+  ext wr grants
+  post grants = grants~ union {g};
+
+  -- REQ-2: an event is durably held before its receipt is acknowledged; a settled event is unchanged.
+  receive(e : EventId)
+  ext wr events
+  post events = (if e in set dom events~ then events~ else events~ munion {e |-> <Staged>});
+
+  -- REQ-2: an event is accepted only with its sender proven and every dependency accepted.
+  admit(e : Event) v : Verdict
+  ext wr events
+      rd grants
+  pre e.id in set dom events and events(e.id) = <Staged>
+  post (v = <Accepted> and proven(e, grants) and allAccepted(e.authDeps, events~)
+          and events = events~ ++ {e.id |-> <Accepted>}) or
+       (v = <Rejected> and events = events~ ++ {e.id |-> <Rejected>}) or
+       (v = <Held> and proven(e, grants) and not allAccepted(e.authDeps, events~)
+          and (forall d in set e.authDeps & not (d in set dom events~ and events~(d) = <Rejected>))
+          and events = events~);
+
+end elementIm_homeserver_admission

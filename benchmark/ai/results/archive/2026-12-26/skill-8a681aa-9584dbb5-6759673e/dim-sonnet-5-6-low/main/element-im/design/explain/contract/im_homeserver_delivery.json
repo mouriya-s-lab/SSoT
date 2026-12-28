@@ -1,0 +1,177 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "im_homeserver_delivery",
+  "items": {
+    "field:feeds": {
+      "version": "sha256:66a5dea6c08e073e",
+      "title": "Client feeds",
+      "description": "For each client, the followed rooms and the rooms still owed. A client is only owed rooms it follows."
+    },
+    "gherkin": {
+      "version": "sha256:c78e873ebab04ac4",
+      "gherkin": {
+        "feature": "Delivery of room changes to clients",
+        "narrative": "Which followed rooms a client is still owed. Message contents and waiting for new changes are not covered.",
+        "rules": [
+          {
+            "title": "Changes reach followers",
+            "sourceKeys": [
+              "op:follow",
+              "op:roomChanged"
+            ],
+            "scenarios": [
+              {
+                "title": "Following a room",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a client"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it follows a room"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the room is owed to that client"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:follow",
+                  "op:roomChanged"
+                ]
+              },
+              {
+                "title": "A followed room changes",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a client follows a room"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the room changes"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the client is owed the room again"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:follow",
+                  "op:roomChanged"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Completed rooms are sent again",
+            "sourceKeys": [
+              "op:completeMembership"
+            ],
+            "scenarios": [
+              {
+                "title": "Member list is completed",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a client already received a partly loaded room"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the room's member list is completed with no new event"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the client is owed the room again (REQ-8)"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:completeMembership"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Syncing clears what is owed",
+            "sourceKeys": [
+              "op:sync"
+            ],
+            "scenarios": [
+              {
+                "title": "A known client syncs",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a client is owed some rooms"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it syncs"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it receives exactly those rooms"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "nothing remains owed to it"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:sync"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:53a54fc925ae8aab",
+      "title": "Delivery of room changes to clients",
+      "summary": "Which followed rooms a client is still owed. Message contents and waiting for new changes are not covered.",
+      "description": "Which followed rooms a client is still owed. Message contents and waiting for new changes are not covered."
+    },
+    "op:completeMembership": {
+      "version": "sha256:a827f5c00274e8ab",
+      "title": "Member list completed",
+      "description": "REQ-8: when a partly loaded room is completed, every follower is owed it again, even without a new event."
+    },
+    "op:follow": {
+      "version": "sha256:c6d90f41ffd17ad7",
+      "title": "Follow a room",
+      "description": "The client starts following the room and is owed it."
+    },
+    "op:roomChanged": {
+      "version": "sha256:45922b4e226cc414",
+      "title": "Room changed",
+      "description": "Every client following the room is owed it again."
+    },
+    "op:sync": {
+      "version": "sha256:77fc50c17757ab90",
+      "title": "Client sync",
+      "description": "A known client receives all rooms it is owed, after which nothing is owed until another change."
+    },
+    "state:Delivery": {
+      "version": "sha256:2d31277b85a4c52d",
+      "title": "Delivery record",
+      "description": "What each client follows and what it is still owed."
+    },
+    "type:ClientId": {
+      "version": "sha256:87ea98c430179edf",
+      "title": "Client identifier",
+      "description": "Client identifier (the exact format is left open)."
+    },
+    "type:RoomId": {
+      "version": "sha256:0f62cc845a122f6a",
+      "title": "Room identifier",
+      "description": "Room identifier (the exact format is left open)."
+    }
+  }
+}

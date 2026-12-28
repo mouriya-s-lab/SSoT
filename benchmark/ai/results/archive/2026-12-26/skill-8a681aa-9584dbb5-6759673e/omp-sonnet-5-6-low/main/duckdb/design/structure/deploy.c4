@@ -1,0 +1,26 @@
+specification {
+  deploymentNode host
+  tag remote
+}
+deployment {
+  host appHost 'Application machine' {
+    description 'Runs the host process with the embedded engine and keeps the local database files'
+    instanceOf duckdb.engine
+    instanceOf duckdb.database
+  }
+  host lakeHost 'Shared lake infrastructure' {
+    #remote
+    description 'Optional networked catalog database and object storage reachable by several hosts'
+    instanceOf duckdb.lakeMetadata
+    instanceOf duckdb.lakeData
+  }
+}
+views {
+  deployment view deployed {
+    title 'DuckDB deployment'
+    description 'What runs next to the application and what may live across a network boundary'
+    include appHost.**
+    include lakeHost.**
+    exclude * -> * where source.kind is component or target.kind is component
+  }
+}

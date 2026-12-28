@@ -1,0 +1,87 @@
+-- @title: Database File and Write-Ahead Log
+-- Authoritative record of committed transactions across checkpoint and restart.
+-- Precision stops at which commits survive; page layout, block allocation and row contents stay opaque.
+module duckdb_dbFile
+exports
+  types
+    CommitId; struct Committed; struct LogRecord; struct Restored; struct Restarted; struct Recovery; struct Replayed; struct Written; struct Checkpointed
+  functions
+    recoverLog : seq of LogRecord -> Recovery
+  operations
+    writeCommit : CommitId ==> Written;
+    publishImage : set of CommitId ==> Checkpointed;
+    trimLog : set of CommitId ==> ();
+    recover : () ==> Restored
+definitions
+types
+  CommitId = token;
+  Committed :: commit : CommitId;
+  LogRecord = Committed | <Torn>;
+  Replayed :: commits : set of CommitId;
+  Recovery = Replayed | <Refused>;
+  -- What a restart took from the image and what it applied from the log.
+  Restored = Restarted | <Refused>;
+  Restarted :: restored : set of CommitId applied : set of CommitId;
+  Written = <Durable> | <Unacknowledged>;
+  Checkpointed = <Published> | <Interrupted>;
+
+functions
+  -- Only an incomplete record at the very end may be discarded; an incomplete record elsewhere refuses the open.
+  recoverLog : seq of LogRecord -> Recovery
+  recoverLog(records) ==
+    if exists i in set inds records &
+         records(i) = <Torn> and i < len records
+    then <Refused>
+    else mk_Replayed(dunion { commitsIn(records(i)) | i in set inds records });
+
+  commitsIn : LogRecord -> set of CommitId
+  commitsIn(entry) ==
+    cases entry:
+      mk_Committed(c) -> {c},
+      others -> {}
+    end;
+
+state DbFile of
+  image : set of CommitId
+  log   : seq of LogRecord
+inv mk_DbFile(-, log) ==
+  forall i, j in set inds log & is_(log(i), Committed) and log(j) = log(i) => i = j
+init s == s = mk_DbFile({}, [])
+end
+
+operations
+  -- REQ-2: a durable answer means the whole record is in the log; an unacknowledged write may leave it whole, torn or absent.
+  writeCommit(c : CommitId) r : Written
+  ext rd image
+      wr log
+  pre c not in set image and mk_Committed(c) not in set elems log and <Torn> not in set elems log
+  post (r = <Durable> and log = log~ ^ [mk_Committed(c)]) or
+       (r = <Unacknowledged> and
+        (log = log~ or log = log~ ^ [<Torn>] or log = log~ ^ [mk_Committed(c)]));
+
+  -- The image switch comes first; the log still holds the published records until it is trimmed.
+  publishImage(cut : set of CommitId) r : Checkpointed
+  ext rd log
+      wr image
+  pre <Torn> not in set elems log and
+      (forall c in set cut & mk_Committed(c) in set elems log)
+  post (r = <Published> and image = image~ union cut) or
+       (r = <Interrupted> and image = image~);
+
+  -- The store drops exactly the records it is told to; whether they are already in the image is the caller's duty.
+  trimLog(done : set of CommitId)
+  ext wr log
+  pre <Torn> not in set elems log and
+      (forall c in set done & mk_Committed(c) in set elems log)
+  post log = [ log~(i) | i in set inds log~ & log~(i).commit not in set done ];
+
+  -- REQ-2: restart applies each logged commit the image lacks, once, or refuses and keeps the log untouched.
+  recover() r : Restored
+  ext rd image
+      wr log
+  post if recoverLog(log~) = <Refused>
+       then r = <Refused> and log = log~
+       else r = mk_Restarted(image, recoverLog(log~).commits \ image) and
+            log = [ log~(i) | i in set inds log~ & log~(i) <> <Torn> ];
+
+end duckdb_dbFile

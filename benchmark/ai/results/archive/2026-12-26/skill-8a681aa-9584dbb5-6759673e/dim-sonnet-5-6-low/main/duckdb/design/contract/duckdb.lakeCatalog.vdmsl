@@ -1,0 +1,102 @@
+-- @title: Lakehouse Metadata Catalog
+-- Precision stops at atomic publication, conflict with later commits and which data files must be kept.
+-- Retry policy, metadata layout and how in-progress writers are detected stay unspecified.
+module duckdb_lakeCatalog
+exports
+  types
+    CommitId; FileId; TableId; struct Change; struct PublishResult; struct ReclaimResult
+  operations
+    stageFile : FileId ==> ();
+    dropStaged : FileId ==> ();
+    publish : CommitId * Change ==> PublishResult;
+    isPublished : CommitId ==> bool;
+    filesAt : nat ==> set of FileId;
+    expireSnapshot : nat ==> ();
+    reclaim : FileId ==> ReclaimResult
+definitions
+types
+  CommitId = token;
+  FileId = token;
+  TableId = token;
+  Change ::
+    base    : nat
+    depends : set of TableId
+    writes  : set of TableId
+    adds    : set of FileId
+    removes : set of FileId;
+  PublishResult = <Published> | <Conflict>;
+  ReclaimResult = <Removed> | <Kept>;
+  -- A file is either declared by an in-progress commit or already physically removed.
+  Fate = <Staged> | <Removed>;
+
+state Catalog of
+  head      : nat
+  snapshots : map nat to set of FileId
+  changed   : map nat to set of TableId
+  published : set of CommitId
+  fate      : map FileId to Fate
+inv mk_Catalog(h, ss, ch, -, ft) ==
+  h in set dom ss and
+  (forall n in set dom ss union dom ch & n <= h) and
+  (forall n in set dom ss & ss(n) inter dom (ft :> {<Removed>}) = {})
+init s == s = mk_Catalog(0, {0 |-> {}}, {|->}, {}, {|->})
+end
+
+functions
+  referenced : map nat to set of FileId -> set of FileId
+  referenced(ss) == dunion rng ss;
+
+operations
+  -- A writer declares a data file whose commit is still in progress.
+  stageFile(f : FileId)
+  ext rd snapshots
+      wr fate
+  pre f not in set referenced(snapshots) union dom fate
+  post fate = fate~ munion {f |-> <Staged>};
+
+  -- A writer gives up a staged file.
+  dropStaged(f : FileId)
+  ext wr fate
+  pre f in set dom (fate :> {<Staged>})
+  post fate = {f} <-: fate~;
+
+  -- REQ-1, REQ-5, REQ-6, REQ-7: all changes appear in one new snapshot or none do; a change that
+  -- reads or writes a table written after its base snapshot conflicts; a published commit id is never run again.
+  publish(c : CommitId, ch : Change) res : PublishResult
+  ext wr head, snapshots, changed, published, fate
+  pre c not in set published and ch.base <= head and ch.adds subset dom (fate :> {<Staged>})
+  post (res = <Conflict> and head = head~ and snapshots = snapshots~ and changed = changed~ and
+        published = published~ and fate = fate~) or
+       (res = <Published> and
+        (forall n in set dom changed~ & n > ch.base => changed~(n) inter (ch.depends union ch.writes) = {}) and
+        ch.removes subset snapshots~(head~) and
+        head = head~ + 1 and
+        snapshots = snapshots~ munion {head |-> (snapshots~(head~) \ ch.removes) union ch.adds} and
+        changed = changed~ munion {head |-> ch.writes} and
+        published = published~ union {c} and
+        fate = ch.adds <-: fate~);
+
+  isPublished(c : CommitId) res : bool
+  ext rd published
+  post res <=> c in set published;
+
+  -- REQ-1: a retained snapshot stays readable as it was published.
+  filesAt(s : nat) res : set of FileId
+  ext rd snapshots
+  pre s in set dom snapshots
+  post res = snapshots(s);
+
+  expireSnapshot(s : nat)
+  ext rd head
+      wr snapshots
+  pre s in set dom snapshots and s <> head
+  post snapshots = {s} <-: snapshots~;
+
+  -- REQ-1: a file needed by a retained snapshot or an in-progress commit is never removed.
+  reclaim(f : FileId) res : ReclaimResult
+  ext rd snapshots
+      wr fate
+  post (f in set referenced(snapshots) union dom (fate~ :> {<Staged>}) => res = <Kept>) and
+       fate = (if res = <Removed> then fate~ ++ {f |-> <Removed>} else fate~);
+
+end duckdb_lakeCatalog

@@ -1,0 +1,35 @@
+-- @title: Room Key Backup Copy Preference
+-- Which of two backed up copies of one session is kept.
+module BackupCopy
+exports
+  types
+    KeyCopy
+  functions
+    supersedes : KeyCopy * KeyCopy -> bool;
+    law_noMutualReplacement : KeyCopy * KeyCopy +> bool;
+    law_verifiedNeverDowngraded : KeyCopy * KeyCopy +> bool
+definitions
+types
+  KeyCopy ::
+    verified : bool
+    firstIndex : nat
+    forwarded : nat
+functions
+  -- REQ-12: the three measures apply in priority order.
+  supersedes : KeyCopy * KeyCopy -> bool
+  supersedes(n, o) ==
+    (n.verified and not o.verified) or
+    (n.verified = o.verified and
+      (n.firstIndex < o.firstIndex or
+       (n.firstIndex = o.firstIndex and n.forwarded < o.forwarded)));
+
+  -- REQ-12: two copies never replace each other, so upload order cannot lose history.
+  law_noMutualReplacement : KeyCopy * KeyCopy +> bool
+  law_noMutualReplacement(a, b) == not (supersedes(a, b) and supersedes(b, a))
+  post RESULT;
+
+  -- REQ-12: verified copies win over unverified copies.
+  law_verifiedNeverDowngraded : KeyCopy * KeyCopy +> bool
+  law_verifiedNeverDowngraded(n, o) == (o.verified and not n.verified) => not supersedes(n, o)
+  post RESULT;
+end BackupCopy

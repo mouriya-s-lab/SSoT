@@ -1,0 +1,266 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "duckdb_engine_txn",
+  "items": {
+    "field:clock": {
+      "version": "sha256:6b3a797554d3d9a9",
+      "title": "Commit counter",
+      "description": "Advances with every successful commit."
+    },
+    "field:dataAt": {
+      "version": "sha256:0b16dcbca851cf15",
+      "title": "Last data change",
+      "description": "Time of the latest row insert."
+    },
+    "field:notNull": {
+      "version": "sha256:983dfedc788d9307",
+      "title": "No-empty-values rule",
+      "description": "Whether empty cells are forbidden."
+    },
+    "field:rows": {
+      "version": "sha256:75342b518e261880",
+      "title": "Rows",
+      "description": "Rows and their cell content."
+    },
+    "field:shapeAt": {
+      "version": "sha256:81d70daefb074a64",
+      "title": "Last rule change",
+      "description": "Time of the latest rule change."
+    },
+    "gherkin": {
+      "version": "sha256:e60af97548dee9e8",
+      "gherkin": {
+        "feature": "Commit checks against concurrent table changes",
+        "narrative": "Older transactions never break the current table rule (REQ-3).",
+        "rules": [
+          {
+            "title": "Committing a row",
+            "description": "Success adds the row; failure changes nothing.",
+            "sourceKeys": [
+              "op:commitInsert"
+            ],
+            "scenarios": [
+              {
+                "title": "A valid row is committed",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "empty values are allowed"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "nothing changed since the snapshot"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a new row is committed"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the row is added and the commit counter advances"
+                  }
+                ]
+              },
+              {
+                "title": "An empty row is rejected when empty values are forbidden",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "empty values are forbidden"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "an empty row is committed"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it is not committed"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the table is unchanged"
+                  }
+                ]
+              },
+              {
+                "title": "A rule change since the snapshot may cause a conflict",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the rule changed after the transaction's snapshot"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a filled row is committed"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the result is committed or conflict"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "a conflict leaves the table unchanged"
+                  }
+                ]
+              },
+              {
+                "title": "A used row identifier is refused",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the row identifier already exists"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it is inserted again"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the call is refused"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Adding the no-empty-values rule",
+            "description": "The rule never takes effect over an empty row.",
+            "sourceKeys": [
+              "op:commitNotNull",
+              "inv:state"
+            ],
+            "scenarios": [
+              {
+                "title": "The rule takes effect on a clean table",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "no row is empty"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "nothing changed since the snapshot"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the rule is committed"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "empty values are forbidden"
+                  }
+                ]
+              },
+              {
+                "title": "An existing empty row blocks the rule",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a row is empty"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the rule is committed"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it does not take effect"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the table is unchanged"
+                  }
+                ]
+              },
+              {
+                "title": "Changes since the snapshot may cause a conflict",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "rows or rules changed after the snapshot"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the rule is committed"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "a conflict is an allowed result and leaves the table unchanged"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "inv:state": {
+      "version": "sha256:22f6efc42c899019",
+      "title": "Table stays consistent",
+      "description": "If empty values are forbidden, no row is empty. Change times are never later than the current time."
+    },
+    "module": {
+      "version": "sha256:a15fd464a2890339",
+      "title": "Commit checks against concurrent table changes",
+      "summary": "Whether an older transaction may still commit (REQ-3).",
+      "description": "Decides whether a transaction based on an older view of a table may still take effect (REQ-3). Covers one table and one 'no empty values' rule."
+    },
+    "op:commitInsert": {
+      "version": "sha256:0cd4ce74e7d922ae",
+      "title": "Commit a new row",
+      "description": "Requires a snapshot not in the future and an unused row identifier. A failed commit leaves nothing behind (REQ-3). It may report a conflict only if the rule changed after the snapshot, and a rejection only if the row breaks the current rule."
+    },
+    "op:commitNotNull": {
+      "version": "sha256:0f783198ad851347",
+      "title": "Commit the no-empty-values rule",
+      "description": "Requires a snapshot not in the future. The rule cannot take effect over an empty row (REQ-3). A conflict is possible only if rows or rules changed after the snapshot."
+    },
+    "op:snapshot": {
+      "version": "sha256:3129d00eafd903a2",
+      "title": "Take a snapshot",
+      "description": "Returns the current time."
+    },
+    "state:Table": {
+      "version": "sha256:6203b8a1aadf0fe1",
+      "title": "Table",
+      "description": "Rows, the no-empty-values rule, and the change times."
+    },
+    "type:Cell": {
+      "version": "sha256:7339687f7ece94af",
+      "title": "Cell content",
+      "description": "Empty or filled.",
+      "quotes": {
+        "Null": "Empty",
+        "Value": "Filled"
+      }
+    },
+    "type:Outcome": {
+      "version": "sha256:7e12497cb9531680",
+      "title": "Commit outcome",
+      "description": "Result of a commit attempt.",
+      "quotes": {
+        "Committed": "Committed",
+        "Conflict": "Conflict",
+        "Rejected": "Rejected"
+      }
+    },
+    "type:RowId": {
+      "version": "sha256:b80bfb12036eeacc",
+      "title": "Row identifier",
+      "description": "Identifies a row; its format is left open."
+    },
+    "type:Snapshot": {
+      "version": "sha256:e17e932ca7d4810a",
+      "title": "Snapshot time",
+      "description": "The point in time a transaction started from."
+    }
+  }
+}

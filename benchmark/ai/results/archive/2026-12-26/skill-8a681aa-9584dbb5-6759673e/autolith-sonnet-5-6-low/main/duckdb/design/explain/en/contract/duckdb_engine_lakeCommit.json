@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "duckdb_engine_lakeCommit",
+  "items": {
+    "field:history": {
+      "version": "sha256:f36bc967cb317397",
+      "title": "Snapshot history",
+      "summary": "Published snapshots in order, which allows time travel (REQ-4)."
+    },
+    "fn:mustConflict": {
+      "version": "sha256:dff1a5a0022c374c",
+      "title": "Changes that must be refused",
+      "summary": "On the same table, a change is refused after a drop or alter, or when both work on the same files."
+    },
+    "module": {
+      "version": "sha256:d4ce2d833928a052",
+      "title": "Publishing lake snapshots",
+      "summary": "A change is published in one step on top of everything published since the writer started (REQ-4)."
+    },
+    "op:publish": {
+      "version": "sha256:d3982698015bdc8c",
+      "title": "Publish a change",
+      "summary": "Changes to different tables always succeed. A clashing change is refused. Other overlaps on one table may be refused to be safe (REQ-4)."
+    },
+    "state:Catalog": {
+      "version": "sha256:0eea8c40313b2b57",
+      "title": "Snapshot catalog",
+      "summary": "The published history."
+    },
+    "type:Change": {
+      "version": "sha256:31ade6229fac0621",
+      "title": "Change",
+      "summary": "The kind of change, its table and the existing files it works on."
+    },
+    "type:Entry": {
+      "version": "sha256:0ed3b85721d105b1",
+      "title": "Published snapshot",
+      "summary": "The transaction and the change it published."
+    },
+    "type:Kind": {
+      "version": "sha256:69367f92d92bbe8e",
+      "title": "Kind of change",
+      "summary": "Insert, delete, drop table, alter table or compact files."
+    },
+    "type:LakeTxId": {
+      "version": "sha256:cc8d168fe4de9954",
+      "title": "Lake transaction",
+      "summary": "Identifies one lake transaction."
+    },
+    "type:TableId": {
+      "version": "sha256:c9e5de9d95c104dc",
+      "title": "Table",
+      "summary": "Identifies one table."
+    }
+  }
+}

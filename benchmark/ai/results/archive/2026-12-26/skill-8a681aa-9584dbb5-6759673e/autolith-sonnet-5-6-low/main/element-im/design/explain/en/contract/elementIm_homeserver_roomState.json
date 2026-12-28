@@ -1,0 +1,191 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "elementIm_homeserver_roomState",
+  "items": {
+    "field:branches": {
+      "version": "sha256:8131f9e1026c91ac",
+      "title": "Branches held",
+      "description": "The room state at the end of each known branch."
+    },
+    "fn:resolve": {
+      "version": "sha256:90a2d2cc0c4424d8",
+      "title": "Merge branches",
+      "description": "One fixed merge used by every server. An entry on which all branches holding it agree is kept, and every resulting entry comes from some branch. REQ-8"
+    },
+    "gherkin": {
+      "version": "sha256:3f562f5a0723825d",
+      "gherkin": {
+        "feature": "Room state",
+        "narrative": "Servers with the same branches see the same room. REQ-8",
+        "rules": [
+          {
+            "id": "rule-1",
+            "title": "Learning branches",
+            "description": "Branches accumulate.",
+            "sourceKeys": [
+              "op:addBranch"
+            ],
+            "scenarios": [
+              {
+                "id": "s-1-1",
+                "title": "A branch arrives",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a server holds one branch"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a second branch arrives"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "both branches are held"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:addBranch"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule-2",
+            "title": "Current state",
+            "description": "REQ-8",
+            "sourceKeys": [
+              "op:current"
+            ],
+            "scenarios": [
+              {
+                "id": "s-2-1",
+                "title": "Arrival order does not matter",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "two servers received the same branches in different orders"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "each reads the current state"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "both see the same state"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:current"
+                ]
+              },
+              {
+                "id": "s-2-2",
+                "title": "Agreed entries are kept",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "every branch that sets the room name gives the same name"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the current state is read"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "that name is in force"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:current"
+                ]
+              },
+              {
+                "id": "s-2-3",
+                "title": "Nothing is invented",
+                "kind": "forbidden",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a server holds some branches"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the current state is read"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "no entry appears that is absent from all of them"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:current"
+                ]
+              },
+              {
+                "id": "s-2-4",
+                "title": "No history",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a server holds no branch"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the current state is requested"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the request is not allowed"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:current"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:a11410feccc01ac4",
+      "title": "Room state",
+      "summary": "The current state of a room, derived from the branches of its event history. Servers holding the same branches must reach the same state. The exact ordering rules are left to the room version. REQ-8"
+    },
+    "op:addBranch": {
+      "version": "sha256:70d9d61ca2909435",
+      "title": "Add a branch",
+      "description": "Adds a branch to those held."
+    },
+    "op:current": {
+      "version": "sha256:2ecc4037192ca19a",
+      "title": "Read the current state",
+      "description": "Depends only on the branches held, not on arrival order. REQ-8"
+    },
+    "state:History": {
+      "version": "sha256:32e34abd05d6b91c",
+      "title": "Known history",
+      "description": "The branches the server holds."
+    },
+    "type:RoomState": {
+      "version": "sha256:393ea5fde48d31be",
+      "title": "Room state",
+      "description": "The event in force for each item."
+    },
+    "type:StateEvent": {
+      "version": "sha256:1920532c9901d4a3",
+      "title": "State event",
+      "description": "The event that gives an item its value."
+    },
+    "type:StateKey": {
+      "version": "sha256:343e62f4e8505611",
+      "title": "Setting name",
+      "description": "Identifies one item of room state."
+    }
+  }
+}

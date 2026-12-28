@@ -1,0 +1,506 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "im_homeserver_keys",
+  "items": {
+    "field:announced": {
+      "version": "sha256:044c8dcebbedcc78",
+      "title": "Announced devices",
+      "description": "Devices other users were told about."
+    },
+    "field:copies": {
+      "version": "sha256:a1964565dc529272",
+      "title": "Backed-up key copies",
+      "description": "One kept copy per version and session."
+    },
+    "field:identity": {
+      "version": "sha256:db8f646c60481dc7",
+      "title": "Identity keys",
+      "description": "Each user's current identity key."
+    },
+    "field:inbox": {
+      "version": "sha256:caf10657d6231eeb",
+      "title": "Waiting messages",
+      "description": "Messages not yet confirmed by their device, by position."
+    },
+    "field:latest": {
+      "version": "sha256:3c69cacb9ce644fe",
+      "title": "Newest backup version",
+      "description": "The number of the most recent backup version."
+    },
+    "field:oneTime": {
+      "version": "sha256:cb6963a27eaccc97",
+      "title": "One-time keys",
+      "description": "Each one-time key is either free for a device or already handed out."
+    },
+    "field:position": {
+      "version": "sha256:e06af9b7f48637d2",
+      "title": "Latest position",
+      "description": "The position of the most recently queued message."
+    },
+    "field:published": {
+      "version": "sha256:74a10db7c7da5937",
+      "title": "Devices with stored keys",
+      "description": "Devices whose keys can be fetched."
+    },
+    "field:reauthorized": {
+      "version": "sha256:5756ba56f357fd73",
+      "title": "Fresh confirmations",
+      "description": "Users who confirmed their identity again."
+    },
+    "field:seen": {
+      "version": "sha256:93f800c70e7fe370",
+      "title": "Messages already queued",
+      "description": "Remembered so a redelivery is recognised."
+    },
+    "gherkin": {
+      "version": "sha256:7033106359bd7084",
+      "gherkin": {
+        "feature": "Key distribution",
+        "narrative": "Device keys, user identity keys, one-time keys, key backup versions and messages addressed to devices.",
+        "rules": [
+          {
+            "title": "Devices are announced only with keys",
+            "sourceKeys": [
+              "op:publishDevice",
+              "op:announceDevice",
+              "op:queryDevice",
+              "inv:state"
+            ],
+            "scenarios": [
+              {
+                "title": "Keys are stored first",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a device's keys are stored"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it is announced"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "other users can fetch its keys (REQ-10)"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:publishDevice",
+                  "op:announceDevice",
+                  "op:queryDevice",
+                  "inv:state"
+                ]
+              },
+              {
+                "title": "Keys are not stored yet",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a device's keys are not stored"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it is announced"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the announcement is refused as not ready"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:publishDevice",
+                  "op:announceDevice",
+                  "op:queryDevice",
+                  "inv:state"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Replacing an identity key needs confirmation",
+            "sourceKeys": [
+              "op:uploadIdentity",
+              "op:grantReauthorization"
+            ],
+            "scenarios": [
+              {
+                "title": "First upload or identical resend",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the user has no identity key, or uploads the same one"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the key is uploaded"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it is accepted (REQ-14)"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:uploadIdentity",
+                  "op:grantReauthorization"
+                ]
+              },
+              {
+                "title": "Replacement without confirmation",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the user has a different identity key and no fresh confirmation"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a new key is uploaded"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "fresh confirmation is requested and nothing changes"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:uploadIdentity",
+                  "op:grantReauthorization"
+                ]
+              },
+              {
+                "title": "Replacement with confirmation",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the user confirmed their identity again"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a new key is uploaded"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it replaces the old one"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:uploadIdentity",
+                  "op:grantReauthorization"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "One-time keys are used once",
+            "sourceKeys": [
+              "op:uploadOneTimeKey",
+              "op:claimOneTimeKey"
+            ],
+            "scenarios": [
+              {
+                "title": "A free key exists",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a device has a free key"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a key is claimed"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "one free key is handed out and marked as used"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:uploadOneTimeKey",
+                  "op:claimOneTimeKey"
+                ]
+              },
+              {
+                "title": "No free key",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a device has no free key"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a key is claimed"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "no key is handed out and nothing changes"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:uploadOneTimeKey",
+                  "op:claimOneTimeKey"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Only the newest backup accepts writes",
+            "sourceKeys": [
+              "op:createBackupVersion",
+              "op:writeBackup"
+            ],
+            "scenarios": [
+              {
+                "title": "Outdated version",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a newer backup version exists"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a client writes to the older one"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the write is refused (REQ-11)"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:createBackupVersion",
+                  "op:writeBackup"
+                ]
+              },
+              {
+                "title": "Newest version",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the newest version"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a client writes a key copy"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it is accepted and the preferred copy is kept"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:createBackupVersion",
+                  "op:writeBackup"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Device messages",
+            "sourceKeys": [
+              "op:queueMessage",
+              "op:syncDevice"
+            ],
+            "scenarios": [
+              {
+                "title": "Redelivery",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a message was already queued once, even if since removed"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it is delivered again"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "nothing is queued (REQ-23)"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:queueMessage",
+                  "op:syncDevice"
+                ]
+              },
+              {
+                "title": "Confirmed position",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a device presents the position it has received up to"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it syncs"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "only its messages up to that position are removed (REQ-13)"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:queueMessage",
+                  "op:syncDevice"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "inv:state": {
+      "version": "sha256:21572fdc0699fcd8",
+      "title": "Announced devices have keys",
+      "description": "REQ-10: an announced device always has retrievable keys, and no waiting message lies beyond the latest position."
+    },
+    "module": {
+      "version": "sha256:82d5383c389d1a8b",
+      "title": "Key distribution",
+      "summary": "Device keys, user identity keys, one-time keys, key backup versions and messages addressed to devices.",
+      "description": "Device keys, user identity keys, one-time keys, key backup versions and messages addressed to devices."
+    },
+    "op:announceDevice": {
+      "version": "sha256:75edd22599f38ac7",
+      "title": "Announce a device",
+      "description": "REQ-10: a device is announced only after its keys are stored."
+    },
+    "op:claimOneTimeKey": {
+      "version": "sha256:af620320c472392b",
+      "title": "Claim a one-time key",
+      "description": "A one-time key is handed to at most one claimant; which free key is chosen is left open."
+    },
+    "op:createBackupVersion": {
+      "version": "sha256:9580bfa0e595d867",
+      "title": "Create a backup version",
+      "description": "The new version gets the next number and becomes the newest."
+    },
+    "op:grantReauthorization": {
+      "version": "sha256:6a9e7e6c9ca85ca5",
+      "title": "Confirm identity again",
+      "description": "Records a fresh confirmation for a user."
+    },
+    "op:publishDevice": {
+      "version": "sha256:53a937156492c039",
+      "title": "Store device keys",
+      "description": "The device's keys become available."
+    },
+    "op:queryDevice": {
+      "version": "sha256:a0d9869158d961b3",
+      "title": "Look up device keys",
+      "description": "Says whether the keys are available."
+    },
+    "op:queueMessage": {
+      "version": "sha256:d3330a86e37be433",
+      "title": "Queue a message for a device",
+      "description": "REQ-23: a redelivered message is not queued a second time."
+    },
+    "op:syncDevice": {
+      "version": "sha256:98a09d433be6ebc3",
+      "title": "Device sync",
+      "description": "REQ-13: messages are removed only up to the position the device presents, which cannot exceed the latest position. The reply holds messages for that device up to the position it reports."
+    },
+    "op:uploadIdentity": {
+      "version": "sha256:ad0362ca01b4ccbc",
+      "title": "Upload identity key",
+      "description": "REQ-14: the first upload and an identical resend are accepted; replacing the key needs a fresh confirmation. Whether that confirmation can be used again is left open."
+    },
+    "op:uploadOneTimeKey": {
+      "version": "sha256:8575edb4b97ebaa7",
+      "title": "Upload a one-time key",
+      "description": "Only a key never uploaded before may be added."
+    },
+    "op:writeBackup": {
+      "version": "sha256:1c1dd96cd1adc86f",
+      "title": "Write to a backup",
+      "description": "REQ-11: only the newest version accepts writes. A new copy replaces the kept one only when the copy preference rule says so."
+    },
+    "state:Keys": {
+      "version": "sha256:846a7402a7be5bc7",
+      "title": "Key server records",
+      "description": "Everything kept about devices, keys, backups and waiting messages."
+    },
+    "type:Announcement": {
+      "version": "sha256:9b7f4a93f6cf59f5",
+      "title": "Announcement result",
+      "description": "Whether a device was announced.",
+      "quotes": {
+        "Announced": "Announced",
+        "NotReady": "Keys not stored yet"
+      }
+    },
+    "type:Batch": {
+      "version": "sha256:7c132b9459331d2b",
+      "title": "Delivered batch",
+      "description": "The messages in one sync reply and the position it covers."
+    },
+    "type:DeviceId": {
+      "version": "sha256:01e35560eb27f984",
+      "title": "Device identifier",
+      "description": "Device identifier (the exact format is left open)."
+    },
+    "type:IdentityKey": {
+      "version": "sha256:f4566a0cf23108b7",
+      "title": "Identity key",
+      "description": "Identity key (the exact format is left open)."
+    },
+    "type:IdentityResult": {
+      "version": "sha256:80de0364116b30e4",
+      "title": "Identity upload result",
+      "description": "Outcome of uploading an identity key.",
+      "quotes": {
+        "Accepted": "Accepted",
+        "NeedsAuthorization": "Fresh confirmation needed"
+      }
+    },
+    "type:Lookup": {
+      "version": "sha256:0897ad4c8381221e",
+      "title": "Lookup result",
+      "description": "Whether device keys can be fetched.",
+      "quotes": {
+        "Available": "Available",
+        "Absent": "Not available"
+      }
+    },
+    "type:MessageId": {
+      "version": "sha256:99813bc3d5360fe2",
+      "title": "Message identifier",
+      "description": "Message identifier (the exact format is left open)."
+    },
+    "type:OneTimeKey": {
+      "version": "sha256:ed376ed299b3025a",
+      "title": "One-time key",
+      "description": "One-time key (the exact format is left open)."
+    },
+    "type:Queued": {
+      "version": "sha256:08d8ce1c2f796bfc",
+      "title": "Waiting message",
+      "description": "A message addressed to one device."
+    },
+    "type:SessionId": {
+      "version": "sha256:00c7113ddfb85237",
+      "title": "Session identifier",
+      "description": "Session identifier (the exact format is left open)."
+    },
+    "type:UserId": {
+      "version": "sha256:f23acfd0db94ae57",
+      "title": "User identifier",
+      "description": "User identifier (the exact format is left open)."
+    },
+    "type:WriteResult": {
+      "version": "sha256:18c14e90841e408f",
+      "title": "Backup write result",
+      "description": "Outcome of writing to a backup.",
+      "quotes": {
+        "Stored": "Stored",
+        "Superseded": "Version is outdated"
+      }
+    }
+  }
+}

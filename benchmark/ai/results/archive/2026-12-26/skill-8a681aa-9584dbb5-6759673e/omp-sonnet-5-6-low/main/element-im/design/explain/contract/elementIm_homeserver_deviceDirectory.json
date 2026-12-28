@@ -1,0 +1,183 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "elementIm_homeserver_deviceDirectory",
+  "items": {
+    "field:log": {
+      "version": "sha256:37e9ed973c25f5a2",
+      "title": "上传历史"
+    },
+    "field:visible": {
+      "version": "sha256:9cb61a2b6beb163d",
+      "title": "可见位置",
+      "description": "查询侧能看到的上传条数。"
+    },
+    "gherkin": {
+      "version": "sha256:2c02ab4a80a8201a",
+      "gherkin": {
+        "feature": "设备密钥目录",
+        "narrative": "对已通知变更的查询绝不返回更旧的密钥。",
+        "rules": [
+          {
+            "title": "上传按顺序编号",
+            "sourceKeys": [
+              "op:upload",
+              "op:advance"
+            ],
+            "scenarios": [
+              {
+                "title": "上传密钥",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "已有上传历史"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "某设备上传密钥"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "密钥追加到末尾"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "返回其位置供变更通知使用"
+                  }
+                ]
+              },
+              {
+                "title": "查询侧追赶",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "有些上传查询侧还看不到"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "查询侧向前追赶"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "位置只会前进"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "不超过最后一次上传"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "title": "答复不旧于通知",
+            "sourceKeys": [
+              "op:query",
+              "inv:state"
+            ],
+            "scenarios": [
+              {
+                "title": "查询侧落后",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "通知指向的位置尚不可见"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "客户端查询"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "答复说明尚未追上"
+                  }
+                ]
+              },
+              {
+                "title": "查询侧已追上",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "通知指向的位置已可见"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "客户端查询"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "答复带有该设备在此位置或之后上传的密钥"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "inv:state": {
+      "version": "sha256:84ec758c62e13515",
+      "title": "查询侧不会超前",
+      "description": "可见位置不超过上传总条数。"
+    },
+    "module": {
+      "version": "sha256:81b3d70e1167f95c",
+      "title": "设备密钥目录",
+      "summary": "设备密钥上传按先后排成历史记录；负责回答查询的一侧可能落后于接收上传的一侧。不解读密钥内容。"
+    },
+    "op:advance": {
+      "version": "sha256:bbd48e02d40b4a8d",
+      "title": "查询侧追赶",
+      "description": "新位置不早于当前位置，也不超过历史末尾。"
+    },
+    "op:query": {
+      "version": "sha256:4696e69d5ad18804",
+      "title": "查询发生变更的设备",
+      "description": "带着该设备变更通知的位置查询。查询侧尚未到达该位置时如实说明；否则返回该设备在此位置或之后上传且已可见的某个密钥（任一均可）。"
+    },
+    "op:upload": {
+      "version": "sha256:2ac7f7fa59082a68",
+      "title": "上传密钥",
+      "description": "追加到历史末尾并返回其位置，变更通知携带这个位置。"
+    },
+    "state:Directory": {
+      "version": "sha256:a001f52c695e76b0",
+      "title": "目录记录",
+      "description": "上传历史与查询侧已追到的位置，起初均为空。"
+    },
+    "type:Answer": {
+      "version": "sha256:7afef6e8fc157616",
+      "title": "查询答复",
+      "description": "要么给出密钥，要么说明查询侧尚未追上。"
+    },
+    "type:Behind": {
+      "version": "sha256:efed13e0fdc4aeea",
+      "title": "尚未追上",
+      "quotes": {
+        "Behind": "尚未追上"
+      }
+    },
+    "type:DeviceId": {
+      "version": "sha256:01e35560eb27f984",
+      "title": "设备编号"
+    },
+    "type:Fresh": {
+      "version": "sha256:d250cc62dec83b87",
+      "title": "带密钥的答复"
+    },
+    "type:Key": {
+      "version": "sha256:3195bff97c9093a5",
+      "title": "设备密钥",
+      "description": "不解读其内容。"
+    },
+    "type:Upload": {
+      "version": "sha256:a2ad3304e6e615e8",
+      "title": "密钥上传",
+      "description": "一台设备与它上传的密钥。"
+    }
+  }
+}

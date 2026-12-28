@@ -1,0 +1,173 @@
+specification {
+  element actor
+  element system
+  element container
+  element store
+  element component
+  tag external
+  tag contract
+}
+
+model {
+  app = actor 'Host application' {
+    description 'An application, shell or language client that embeds the database and issues SQL and transactions'
+  }
+  remoteClient = actor 'Remote lake client' {
+    description 'Uses, from another process, a lake catalog that is served over the network'
+  }
+
+  duckdb = system 'DuckDB' {
+    description 'In-process analytical relational database with transactional local storage and an optional lakehouse extension'
+
+    engine = container 'DuckDB engine' {
+      technology 'C++ library in the host process'
+      description 'Runs queries, guarantees transactions and durability, and hosts extensions'
+
+      frontend = component 'Query frontend' {
+        description 'Turns SQL into executable plans and runs them'
+      }
+      instance = component 'Database instance' {
+        description 'Opens, attaches and detaches databases and bounds the reach of their failures'
+      }
+      txn = component 'Transaction manager' {
+        #contract
+        description 'Gives each transaction its snapshot, decides conflicts and controls when commits become visible'
+      }
+      catalog = component 'Catalog' {
+        #contract
+        description 'Keeps versioned schema objects and the dependencies between them'
+      }
+      storage = component 'Storage and checkpoint' {
+        description 'Holds table data and indexes and folds committed changes into the database file'
+      }
+      wal = component 'Log and recovery' {
+        description 'Records committed changes and replays them after a restart'
+      }
+      extensions = component 'Extension host' {
+        description 'Installs and loads extensions and connects what they provide'
+      }
+      lakeCommit = component 'Lake catalog and commit' {
+        description 'Serves lake table metadata by snapshot and publishes lake commits'
+        metadata { group 'DuckLake extension' }
+      }
+      lakeIO = component 'Lake scan and write' {
+        description 'Reads and writes lake data files for a given snapshot'
+        metadata { group 'DuckLake extension' }
+      }
+      lakeFiles = component 'Lake file maintenance' {
+        description 'Compacts lake files, expires old snapshots and reclaims unused files'
+        metadata { group 'DuckLake extension' }
+      }
+      lakeRest = component 'Lake REST service' {
+        description 'Serves lake catalog reads and commits to remote clients'
+        metadata { group 'DuckLake extension' }
+      }
+    }
+
+    database = store 'Database file and WAL' {
+      #contract
+      technology 'File and WAL'
+      description 'Authoritative persistent state of one attached database'
+    }
+    lakeMetadata = store 'Lake metadata catalog' {
+      #contract
+      technology 'SQL database'
+      description 'Authoritative snapshots and table metadata of an optional lake'
+    }
+    lakeData = store 'Lake data files' {
+      #contract
+      technology 'Parquet'
+      description 'Table contents of an optional lake'
+    }
+  }
+
+  externalFiles = system 'External data files' {
+    #external
+    description 'Local or remote files that queries import from and export to'
+  }
+  otherDatabases = system 'Other database systems' {
+    #external
+    description 'Foreign databases that can be attached and queried in place'
+  }
+  extensionRepo = system 'Extension repository' {
+    #external
+    description 'Distributes installable extensions'
+  }
+
+  app -> duckdb 'runs SQL and transactions on'
+  remoteClient -> duckdb 'reads and commits lake catalogs on'
+  remoteClient -> duckdb.engine 'reads and commits lake catalogs on'
+  remoteClient -> duckdb.engine.lakeRest 'reads and commits lake catalogs on'
+  duckdb -> externalFiles 'reads and writes'
+  duckdb -> otherDatabases 'attaches and queries'
+  duckdb -> extensionRepo 'downloads extensions from'
+
+  app -> duckdb.engine 'runs SQL and transactions on'
+  duckdb.engine -> externalFiles 'reads and writes'
+  duckdb.engine -> otherDatabases 'attaches and queries'
+  duckdb.engine -> extensionRepo 'downloads extensions from'
+  duckdb.engine -> duckdb.database 'commits to and recovers from'
+  duckdb.engine -> duckdb.lakeMetadata 'publishes and reads snapshots in'
+  duckdb.engine -> duckdb.lakeData 'writes, reads and reclaims files in'
+
+  app -> duckdb.engine.frontend 'submits SQL to'
+  app -> duckdb.engine.instance 'opens and closes databases through'
+  duckdb.engine.frontend -> duckdb.engine.txn 'begins and ends transactions in'
+  duckdb.engine.frontend -> duckdb.engine.catalog 'resolves and changes objects in'
+  duckdb.engine.frontend -> duckdb.engine.storage 'scans and changes tables in'
+  duckdb.engine.frontend -> duckdb.engine.extensions 'requests extensions from'
+  duckdb.engine.frontend -> externalFiles 'reads and writes'
+  duckdb.engine.frontend -> otherDatabases 'queries'
+  duckdb.engine.instance -> otherDatabases 'attaches'
+  duckdb.engine.instance -> duckdb.engine.catalog 'loads'
+  duckdb.engine.instance -> duckdb.engine.storage 'opens'
+  duckdb.engine.instance -> duckdb.engine.wal 'starts recovery in'
+  duckdb.engine.txn -> duckdb.engine.wal 'makes commits durable through'
+  duckdb.engine.txn -> duckdb.engine.catalog 'publishes or undoes schema changes in'
+  duckdb.engine.txn -> duckdb.engine.storage 'publishes or undoes data changes in'
+  duckdb.engine.storage -> duckdb.engine.txn 'requests checkpointable changes from'
+  duckdb.engine.storage -> duckdb.engine.catalog 'serializes objects from'
+  duckdb.engine.storage -> duckdb.engine.wal 'starts a fresh log in'
+  duckdb.engine.wal -> duckdb.engine.catalog 'replays schema changes into'
+  duckdb.engine.wal -> duckdb.engine.storage 'replays data changes into'
+  duckdb.engine.storage -> duckdb.database 'reads and writes blocks in'
+  duckdb.engine.wal -> duckdb.database 'appends and reads the log in'
+  duckdb.engine.extensions -> extensionRepo 'downloads from'
+
+  duckdb.engine.extensions -> duckdb.engine.lakeCommit 'loads and registers'
+  duckdb.engine.frontend -> duckdb.engine.lakeCommit 'resolves and changes lake tables in'
+  duckdb.engine.frontend -> duckdb.engine.lakeIO 'scans and writes lake tables through'
+  duckdb.engine.frontend -> duckdb.engine.lakeFiles 'triggers maintenance in'
+  duckdb.engine.lakeIO -> duckdb.engine.lakeCommit 'gets snapshot file lists from'
+  duckdb.engine.lakeFiles -> duckdb.engine.lakeCommit 'commits file changes through'
+  duckdb.engine.lakeRest -> duckdb.engine.lakeCommit 'forwards remote reads and commits to'
+  duckdb.engine.lakeCommit -> duckdb.lakeMetadata 'publishes and reads snapshots in'
+  duckdb.engine.lakeCommit -> duckdb.lakeData 'removes files of failed commits from'
+  duckdb.engine.lakeIO -> duckdb.lakeData 'reads and writes files in'
+  duckdb.engine.lakeFiles -> duckdb.lakeData 'rewrites and deletes files in'
+}
+
+views {
+  view index {
+    title 'DuckDB system context'
+    description 'Who uses DuckDB and which outside systems it reaches'
+    include *
+  }
+  view duckdbView of duckdb {
+    title 'DuckDB containers'
+    description 'Where DuckDB runs and where its authoritative state lives'
+    include *
+  }
+  view engineView of duckdb.engine {
+    title 'Engine core components'
+    description 'How the engine core turns SQL into transactional and durable changes'
+    include *
+    exclude duckdb.engine.lakeCommit, duckdb.engine.lakeIO, duckdb.engine.lakeFiles, duckdb.engine.lakeRest
+  }
+  view lakeEngineView of duckdb.engine {
+    title 'Engine lake extension components'
+    description 'How the optional lake extension reads, commits and maintains a lake'
+    include *
+    exclude duckdb.engine.instance, duckdb.engine.txn, duckdb.engine.catalog, duckdb.engine.storage, duckdb.engine.wal
+  }
+}

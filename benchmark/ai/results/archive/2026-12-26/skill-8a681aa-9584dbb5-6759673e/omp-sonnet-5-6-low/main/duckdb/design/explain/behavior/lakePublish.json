@@ -1,0 +1,321 @@
+{
+  "schema": 1,
+  "carrier": "quint",
+  "module": "lakePublish",
+  "items": {
+    "action:acceptSuccess": {
+      "version": "sha256:af301cf6a81b8406",
+      "title": "Receive success",
+      "description": "The client learns the commit was published."
+    },
+    "action:deleteForgotten": {
+      "version": "sha256:eb17ae6fc5a31978",
+      "title": "Delete a forgotten file",
+      "description": "The file is removed from storage."
+    },
+    "action:dropRefused": {
+      "version": "sha256:b56b05b83c559b97",
+      "title": "Delete files of a refused commit",
+      "description": "Only a definite refusal lets the client delete what it wrote."
+    },
+    "action:expireOld": {
+      "version": "sha256:d8d2f728ac4b502e",
+      "title": "Expire old snapshots",
+      "description": "Moves the oldest readable snapshot forward."
+    },
+    "action:forgetExpired": {
+      "version": "sha256:43394c047539a12d",
+      "title": "Forget an unneeded file",
+      "description": "REQ-4: the catalog forgets a file before it is deleted."
+    },
+    "action:ioError": {
+      "version": "sha256:40e1e587c78728ab",
+      "title": "IO error",
+      "description": "REQ-8: the client gives up waiting and keeps its files."
+    },
+    "action:openSnapshot": {
+      "version": "sha256:86a79019bae1c976",
+      "title": "Read a snapshot",
+      "description": "REQ-4: a transaction reads the files of one snapshot."
+    },
+    "action:sendCommit": {
+      "version": "sha256:c48153263f20d637",
+      "title": "Send the commit",
+      "description": "The request goes to the server and the client waits."
+    },
+    "action:serve": {
+      "version": "sha256:d7e88936bcd84244",
+      "title": "Server handles a request",
+      "description": "REQ-5, REQ-6, REQ-7: the server publishes atomically or refuses; it may run the same request again before answering, and an already published commit is answered as published."
+    },
+    "action:upload": {
+      "version": "sha256:e00dee014efb0fcb",
+      "title": "Write a new file",
+      "description": "The client writes a new file, possibly to replace files of the snapshot, as a delete or compaction does."
+    },
+    "gherkin": {
+      "version": "sha256:2835e976ca6921e9",
+      "gherkin": {
+        "feature": "Lake commit outcome and file reclaim",
+        "rules": [
+          {
+            "title": "Committing",
+            "scenarios": [
+              {
+                "title": "A commit publishes a new snapshot",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a client has read a snapshot and written a new file"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it sends the commit and the server accepts it"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the change is published all at once"
+                  }
+                ]
+              },
+              {
+                "title": "A refused commit's files can be deleted",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the server gives a definite refusal"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the client handles the answer"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it may delete the files it wrote"
+                  }
+                ]
+              },
+              {
+                "title": "A request run twice is published once",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a published request that has not been answered"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the server runs it again"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it answers published without publishing a second time"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "title": "IO errors",
+            "scenarios": [
+              {
+                "title": "The client keeps files after an IO error",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a client waiting for an answer"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it gets an IO error"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it keeps its files"
+                  }
+                ]
+              },
+              {
+                "title": "A commit can be published despite an IO error",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the client gave up on a commit"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the server still publishes it"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the published files are all present"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Reclaiming files",
+            "scenarios": [
+              {
+                "title": "An unneeded file is forgotten and then deleted",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a file that no retained snapshot contains"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "maintenance runs"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the catalog forgets it first and then it is deleted"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Business red lines",
+            "scenarios": [
+              {
+                "title": "No needed file is ever deleted",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "any order of commits, errors, expiry and cleanup"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the system is observed"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "every file of a retained snapshot and of a pending commit exists"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:22598edec3f5c817",
+      "title": "Lake commit outcome and file reclaim",
+      "summary": "Collaboration flow among the client, the catalog server and maintenance (REQ-4 to REQ-8). The risk: a retained lake snapshot, or a commit still in progress, points at a deleted file."
+    },
+    "participant:client": {
+      "version": "sha256:33fbee380ef86869",
+      "title": "Client",
+      "description": "Reads a snapshot, writes files, sends commits and reacts to the answer."
+    },
+    "participant:maintenance": {
+      "version": "sha256:90faf6faf19a963c",
+      "title": "Maintenance",
+      "description": "Expires old snapshots and reclaims unneeded files."
+    },
+    "participant:server": {
+      "version": "sha256:8404c6fabbee99bc",
+      "title": "Catalog server",
+      "description": "Publishes or refuses commit requests."
+    },
+    "property:inflightFilesKept": {
+      "version": "sha256:1a967b99efbe69f5",
+      "title": "Files of pending commits are kept",
+      "description": "REQ-8: whatever an unpublished commit still in progress would publish still exists."
+    },
+    "property:retainedReadable": {
+      "version": "sha256:eeb393de3fec4913",
+      "title": "Retained snapshots stay readable",
+      "description": "REQ-4: every file of a retained snapshot exists."
+    },
+    "property:safety": {
+      "version": "sha256:7d298f15c3e2c016",
+      "title": "Business red-line rule: no needed file is deleted",
+      "description": "Both rules below always hold."
+    },
+    "target:witnessGivenUpStillInflight": {
+      "version": "sha256:3633d711029c577c",
+      "title": "Key business scenario: client gave up, request still pending",
+      "description": "REQ-8: the client gave up on a commit that is still in progress and unpublished."
+    },
+    "target:witnessPublishedDespiteError": {
+      "version": "sha256:0eb55433a54021f1",
+      "title": "Key business scenario: published despite an IO error",
+      "description": "REQ-8: the client saw an IO error for a commit that was published anyway."
+    },
+    "target:witnessPublishedRequestAgain": {
+      "version": "sha256:06d4d4877e4971b3",
+      "title": "Key business scenario: a published request is still in progress",
+      "description": "REQ-7: the request may be run again."
+    },
+    "target:witnessReclaimed": {
+      "version": "sha256:6832ba8e5e0a2721",
+      "title": "Key business scenario: an old file is reclaimed",
+      "description": "REQ-4: a file no retained snapshot needs is forgotten and awaits deletion."
+    },
+    "target:witnessRefusedCommit": {
+      "version": "sha256:a51c63ad3f32682c",
+      "title": "Key business scenario: a commit is refused",
+      "description": "The server answers with a conflict."
+    },
+    "type:Request": {
+      "version": "sha256:d302757bb4c16999",
+      "title": "Commit request",
+      "description": "The commit identifier, the snapshot it is based on and its changes."
+    },
+    "var:awaiting": {
+      "version": "sha256:ea27429f37fc3a5e",
+      "title": "Waiting for an answer",
+      "description": "Commits the client has sent and is still waiting on."
+    },
+    "var:freshCommits": {
+      "version": "sha256:9c9926a98c6d77ae",
+      "title": "Unused commit identifiers",
+      "description": "Commits not yet started."
+    },
+    "var:freshFiles": {
+      "version": "sha256:2d40c6eb04020f9e",
+      "title": "Unused file names",
+      "description": "Files not yet written."
+    },
+    "var:lostReplyFor": {
+      "version": "sha256:59413e741cf1cc36",
+      "title": "Commits that failed with an IO error",
+      "description": "Commits the client gave up waiting on."
+    },
+    "var:opened": {
+      "version": "sha256:8ff6bdc3842acb3f",
+      "title": "Snapshots being worked on",
+      "description": "A commit, the snapshot it read and that snapshot's files."
+    },
+    "var:replies": {
+      "version": "sha256:48d839d8d45c4231",
+      "title": "Answers in progress",
+      "description": "Server answers not yet handled by the client."
+    },
+    "var:requests": {
+      "version": "sha256:d3e886a967b4420a",
+      "title": "Requests in progress",
+      "description": "Commit requests that the server may still run."
+    },
+    "var:toDelete": {
+      "version": "sha256:6375bb8d1bcea347",
+      "title": "Files awaiting deletion",
+      "description": "Files forgotten by the catalog but not yet deleted."
+    },
+    "var:uploaded": {
+      "version": "sha256:a04116d19243bfda",
+      "title": "Ready to send",
+      "description": "Commits whose files are written but not yet sent."
+    }
+  }
+}

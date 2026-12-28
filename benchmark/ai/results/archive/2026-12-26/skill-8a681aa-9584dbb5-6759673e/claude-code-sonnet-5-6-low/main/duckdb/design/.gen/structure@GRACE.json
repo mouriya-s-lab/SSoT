@@ -1,0 +1,384 @@
+{
+  "generatedBy": "ssot gen",
+  "elements": [
+    {
+      "fqn": "app",
+      "kind": "actor",
+      "parent": null,
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "duckdb",
+      "kind": "system",
+      "parent": null,
+      "children": [
+        "duckdb.dbFile",
+        "duckdb.engine",
+        "duckdb.lakeCatalog",
+        "duckdb.lakeData"
+      ],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "duckdb.dbFile",
+      "kind": "store",
+      "parent": "duckdb",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": null,
+      "business": false,
+      "contract": {
+        "module": "duckdb_dbFile"
+      }
+    },
+    {
+      "fqn": "duckdb.engine",
+      "kind": "container",
+      "parent": "duckdb",
+      "children": [
+        "duckdb.engine.attachment",
+        "duckdb.engine.catalog",
+        "duckdb.engine.lakeCommit",
+        "duckdb.engine.lakeUpkeep",
+        "duckdb.engine.persistence",
+        "duckdb.engine.query",
+        "duckdb.engine.session",
+        "duckdb.engine.txn"
+      ],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "duckdb.engine.attachment",
+      "kind": "component",
+      "parent": "duckdb.engine",
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "duckdb.engine.catalog",
+      "kind": "component",
+      "parent": "duckdb.engine",
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "duckdb.engine.lakeCommit",
+      "kind": "component",
+      "parent": "duckdb.engine",
+      "children": [],
+      "tags": [],
+      "group": "Optional lakehouse",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "duckdb.engine.lakeUpkeep",
+      "kind": "component",
+      "parent": "duckdb.engine",
+      "children": [],
+      "tags": [],
+      "group": "Optional lakehouse",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "duckdb.engine.persistence",
+      "kind": "component",
+      "parent": "duckdb.engine",
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "duckdb.engine.query",
+      "kind": "component",
+      "parent": "duckdb.engine",
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "duckdb.engine.session",
+      "kind": "component",
+      "parent": "duckdb.engine",
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "duckdb.engine.txn",
+      "kind": "component",
+      "parent": "duckdb.engine",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": null,
+      "business": false,
+      "contract": {
+        "module": "duckdb_engine_txn"
+      }
+    },
+    {
+      "fqn": "duckdb.lakeCatalog",
+      "kind": "store",
+      "parent": "duckdb",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": null,
+      "business": false,
+      "contract": {
+        "module": "duckdb_lakeCatalog"
+      }
+    },
+    {
+      "fqn": "duckdb.lakeData",
+      "kind": "store",
+      "parent": "duckdb",
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "externalDb",
+      "kind": "system",
+      "parent": null,
+      "children": [],
+      "tags": [
+        "external"
+      ],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "remoteFiles",
+      "kind": "system",
+      "parent": null,
+      "children": [],
+      "tags": [
+        "external"
+      ],
+      "group": null,
+      "business": false,
+      "contract": null
+    }
+  ],
+  "relations": [
+    {
+      "source": "app",
+      "target": "duckdb",
+      "title": "提交读写请求"
+    },
+    {
+      "source": "app",
+      "target": "duckdb.engine",
+      "title": "提交读写请求"
+    },
+    {
+      "source": "app",
+      "target": "duckdb.engine.session",
+      "title": "提交读写请求"
+    },
+    {
+      "source": "duckdb",
+      "target": "externalDb",
+      "title": "查询外部表"
+    },
+    {
+      "source": "duckdb",
+      "target": "remoteFiles",
+      "title": "读写远程数据"
+    },
+    {
+      "source": "duckdb.engine",
+      "target": "duckdb.dbFile",
+      "title": "读写本地数据库"
+    },
+    {
+      "source": "duckdb.engine",
+      "target": "duckdb.lakeCatalog",
+      "title": "读取并发布湖仓版本"
+    },
+    {
+      "source": "duckdb.engine",
+      "target": "duckdb.lakeData",
+      "title": "读写与回收数据文件"
+    },
+    {
+      "source": "duckdb.engine",
+      "target": "externalDb",
+      "title": "查询外部表"
+    },
+    {
+      "source": "duckdb.engine",
+      "target": "remoteFiles",
+      "title": "读写远程数据"
+    },
+    {
+      "source": "duckdb.engine.attachment",
+      "target": "duckdb.engine.persistence",
+      "title": "打开本地数据库"
+    },
+    {
+      "source": "duckdb.engine.attachment",
+      "target": "externalDb",
+      "title": "查询外部表"
+    },
+    {
+      "source": "duckdb.engine.lakeCommit",
+      "target": "duckdb.lakeCatalog",
+      "title": "读取并发布版本"
+    },
+    {
+      "source": "duckdb.engine.lakeCommit",
+      "target": "duckdb.lakeData",
+      "title": "读写数据文件"
+    },
+    {
+      "source": "duckdb.engine.lakeUpkeep",
+      "target": "duckdb.lakeCatalog",
+      "title": "确认并标记可回收文件"
+    },
+    {
+      "source": "duckdb.engine.lakeUpkeep",
+      "target": "duckdb.lakeData",
+      "title": "删除无人引用的文件"
+    },
+    {
+      "source": "duckdb.engine.persistence",
+      "target": "duckdb.dbFile",
+      "title": "写入并恢复已提交事实"
+    },
+    {
+      "source": "duckdb.engine.query",
+      "target": "duckdb.engine.attachment",
+      "title": "访问已挂载数据库"
+    },
+    {
+      "source": "duckdb.engine.query",
+      "target": "duckdb.engine.catalog",
+      "title": "查找模式对象"
+    },
+    {
+      "source": "duckdb.engine.query",
+      "target": "duckdb.engine.lakeCommit",
+      "title": "读写湖仓表"
+    },
+    {
+      "source": "duckdb.engine.query",
+      "target": "duckdb.engine.persistence",
+      "title": "读取本地表数据"
+    },
+    {
+      "source": "duckdb.engine.query",
+      "target": "remoteFiles",
+      "title": "读写远程数据"
+    },
+    {
+      "source": "duckdb.engine.session",
+      "target": "duckdb.engine.lakeCommit",
+      "title": "提交湖仓事务"
+    },
+    {
+      "source": "duckdb.engine.session",
+      "target": "duckdb.engine.lakeUpkeep",
+      "title": "发起文件回收"
+    },
+    {
+      "source": "duckdb.engine.session",
+      "target": "duckdb.engine.query",
+      "title": "交付请求执行"
+    },
+    {
+      "source": "duckdb.engine.session",
+      "target": "duckdb.engine.txn",
+      "title": "提交或放弃事务"
+    },
+    {
+      "source": "duckdb.engine.txn",
+      "target": "duckdb.engine.catalog",
+      "title": "核对模式变化"
+    },
+    {
+      "source": "duckdb.engine.txn",
+      "target": "duckdb.engine.persistence",
+      "title": "要求持久保存提交"
+    }
+  ],
+  "views": [
+    {
+      "id": "duckdbView",
+      "of": "duckdb",
+      "nodes": [
+        "app",
+        "duckdb",
+        "duckdb.dbFile",
+        "duckdb.engine",
+        "duckdb.lakeCatalog",
+        "duckdb.lakeData",
+        "externalDb",
+        "remoteFiles"
+      ]
+    },
+    {
+      "id": "engineView",
+      "of": "duckdb.engine",
+      "nodes": [
+        "app",
+        "duckdb.dbFile",
+        "duckdb.engine",
+        "duckdb.engine.attachment",
+        "duckdb.engine.catalog",
+        "duckdb.engine.lakeCommit",
+        "duckdb.engine.lakeUpkeep",
+        "duckdb.engine.persistence",
+        "duckdb.engine.query",
+        "duckdb.engine.session",
+        "duckdb.engine.txn",
+        "duckdb.lakeCatalog",
+        "duckdb.lakeData",
+        "externalDb",
+        "remoteFiles"
+      ]
+    },
+    {
+      "id": "index",
+      "of": null,
+      "nodes": [
+        "app",
+        "duckdb",
+        "externalDb",
+        "remoteFiles"
+      ]
+    }
+  ]
+}

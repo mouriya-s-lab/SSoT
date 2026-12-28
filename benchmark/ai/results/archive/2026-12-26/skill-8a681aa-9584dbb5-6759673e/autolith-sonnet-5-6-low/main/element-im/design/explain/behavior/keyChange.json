@@ -1,0 +1,298 @@
+{
+  "schema": 1,
+  "carrier": "quint",
+  "module": "keyChange",
+  "items": {
+    "action:announceChange": {
+      "version": "sha256:f87a9a01e79acacf",
+      "title": "Announce the change",
+      "description": "The server sends a notice."
+    },
+    "action:applyAnswer": {
+      "version": "sha256:20e9c165bc4e4cf7",
+      "title": "Apply an answer",
+      "description": "The app records the key from the answer."
+    },
+    "action:hearNotice": {
+      "version": "sha256:40ffe827d8fcd6d4",
+      "title": "Hear a notice",
+      "description": "The app remembers that it must ask again."
+    },
+    "action:publishKey": {
+      "version": "sha256:0f74880982efcd23",
+      "title": "Publish a new key",
+      "description": "The owner publishes a key that differs from the current one."
+    },
+    "action:sendQuery": {
+      "version": "sha256:1042d3e2d2250d4a",
+      "title": "Ask for the key",
+      "description": "One request at a time. A notice heard meanwhile leads to another request afterwards."
+    },
+    "gherkin": {
+      "version": "sha256:388a0ed6972ebc73",
+      "gherkin": {
+        "feature": "A key changes while a request is under way",
+        "narrative": "The device owner, the server and the app act in any order. REQ-8",
+        "rules": [
+          {
+            "id": "rule-1",
+            "title": "Publishing",
+            "description": "A newer key replaces any change still waiting to be announced.",
+            "sourceKeys": [
+              "action:publishKey"
+            ],
+            "scenarios": [
+              {
+                "id": "s-1-1",
+                "title": "A second change",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "K1 is published and not yet announced"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the owner publishes K2"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "only K2 waits to be announced"
+                  }
+                ],
+                "sourceKeys": [
+                  "action:publishKey"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule-2",
+            "title": "Announcing",
+            "description": "Notices follow publication.",
+            "sourceKeys": [
+              "action:announceChange"
+            ],
+            "scenarios": [
+              {
+                "id": "s-2-1",
+                "title": "Sending a notice",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "K2 waits to be announced"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the server announces it"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "a notice is on its way to the app"
+                  }
+                ],
+                "sourceKeys": [
+                  "action:announceChange"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule-3",
+            "title": "Hearing",
+            "description": "A notice calls for a new request.",
+            "sourceKeys": [
+              "action:hearNotice"
+            ],
+            "scenarios": [
+              {
+                "id": "s-3-1",
+                "title": "A notice arrives",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a notice is on the way"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the app hears it"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the app knows it must ask again"
+                  }
+                ],
+                "sourceKeys": [
+                  "action:hearNotice"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule-4",
+            "title": "Asking",
+            "description": "One request at a time.",
+            "sourceKeys": [
+              "action:sendQuery"
+            ],
+            "scenarios": [
+              {
+                "id": "s-4-1",
+                "title": "Asking for the key",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a newer key may exist and no answer is on the way"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the app asks"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "an answer with the currently published key is on its way"
+                  }
+                ],
+                "sourceKeys": [
+                  "action:sendQuery"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule-5",
+            "title": "Applying",
+            "description": "Answers are recorded as they arrive.",
+            "sourceKeys": [
+              "action:applyAnswer"
+            ],
+            "scenarios": [
+              {
+                "id": "s-5-1",
+                "title": "An answer arrives",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "an answer with K1 is on the way"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the app applies it"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the app records K1"
+                  }
+                ],
+                "sourceKeys": [
+                  "action:applyAnswer"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule-6",
+            "title": "Ending up current",
+            "description": "REQ-8",
+            "sourceKeys": [
+              "property:safety"
+            ],
+            "scenarios": [
+              {
+                "id": "s-6-1",
+                "title": "A change overtakes an answer",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "an answer with K1 is on the way while K2 is published and announced"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "everything has arrived and been handled"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the app holds K2"
+                  }
+                ],
+                "sourceKeys": [
+                  "property:safety"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:7539737dfb4b0fd4",
+      "title": "A key changes while a request is under way",
+      "summary": "An answer taken before a second key change may arrive after its notice. The app must still end up with the newest key. REQ-8"
+    },
+    "participant:client": {
+      "version": "sha256:4b6d960900155e19",
+      "title": "App",
+      "description": "Hears notices, asks for keys and records answers."
+    },
+    "participant:homeserver": {
+      "version": "sha256:2a1e36334aa88b9d",
+      "title": "Server",
+      "description": "Announces published changes."
+    },
+    "participant:owner": {
+      "version": "sha256:e1bdba2d09775535",
+      "title": "Device owner",
+      "description": "Publishes new keys."
+    },
+    "property:safety": {
+      "version": "sha256:e54240f4f62a904c",
+      "title": "The app ends up with the newest key",
+      "description": "Once nothing is on the way or waiting, the app holds the published key. REQ-8"
+    },
+    "target:witnessOvertakenAnswer": {
+      "version": "sha256:5f4ee14cb43ff4bf",
+      "title": "An answer is out of date",
+      "description": "An older key is still on its way after a newer one was published."
+    },
+    "target:witnessSettled": {
+      "version": "sha256:e2897ae9bebdec0f",
+      "title": "Everything has arrived",
+      "description": "Nothing is pending and the app holds a key for the person."
+    },
+    "var:answers": {
+      "version": "sha256:e842fd2a833552c8",
+      "title": "Answers on the way",
+      "description": "Sent to the app and not yet applied."
+    },
+    "var:directory": {
+      "version": "sha256:d373fcd4fe138649",
+      "title": "Server directory",
+      "description": "The published keys."
+    },
+    "var:notices": {
+      "version": "sha256:a14e3c984894b418",
+      "title": "Notices on the way",
+      "description": "Sent to the app and not yet heard."
+    },
+    "var:outdated": {
+      "version": "sha256:e92ac458bbd96453",
+      "title": "A newer key may exist",
+      "description": "The app heard of a change that no request it has sent covers."
+    },
+    "var:toAnnounce": {
+      "version": "sha256:3eaff87f6bed4eb4",
+      "title": "Changes to announce",
+      "description": "Published but not yet announced."
+    },
+    "var:trust": {
+      "version": "sha256:836bde925347019b",
+      "title": "App's records",
+      "description": "What the app knows about the person."
+    }
+  }
+}

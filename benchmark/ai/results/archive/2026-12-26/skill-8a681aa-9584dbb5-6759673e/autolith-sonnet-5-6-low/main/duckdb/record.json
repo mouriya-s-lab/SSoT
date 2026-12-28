@@ -1,0 +1,196 @@
+{
+  "schemaVersion": 1,
+  "track": "main",
+  "runId": "sonnet56-low-clean-20261226__duckdb__autolith-sonnet-5-6-low",
+  "batchId": "sonnet56-low-clean-20261226",
+  "runDate": "2026-12-26",
+  "skillVersion": {
+    "skillVersionId": "skill-8a681aa-9584dbb5-6759673e",
+    "capturedAt": "2026-12-26T06:23:41.581Z",
+    "repoCommit": "403189ead74b4060080b86bc4e936cc8d7165887",
+    "skillsLastCommit": "8a681aa47c5924a32771404b2da93bfed252e851",
+    "repoSkillsTreeSha": "7c17a537f2bb73ca8aa48dce0329922cd1d4e441",
+    "installedSkillsDir": "/home/mouriya/work/ssot-bench/home/.agents/skills",
+    "installedMarkdownHash": "9584dbb5117f12d35c99a5eae106e0b2c626857c17223e41a9eab4ea93adcd0d",
+    "installedMarkdownCount": 41,
+    "programSha256": "6759673e841b12501d29eb9f530316992ff5aa255e0c9e507555059081ffd9fb",
+    "repoMatchesInstalled": true,
+    "driftedFiles": [],
+    "fileHashes": {
+      "ssot-align/SKILL.md": "a4f8fcbf85828703",
+      "ssot-c4/SKILL.md": "706ebe15d24e01d5",
+      "ssot-iterate/SKILL.md": "c41da42f905e637a",
+      "ssot-judge/SKILL.md": "61ccc3bfd12bd8cb",
+      "ssot-migrate/SKILL.md": "1717bca5841cd134",
+      "ssot-present/SKILL.md": "36db276b49b13d64",
+      "ssot-quint/SKILL.md": "5d3695e939ae7f7e",
+      "ssot-requirement/SKILL.md": "3e39e09f98cfce5a",
+      "ssot-vdm/SKILL.md": "03addad873d08e52",
+      "ssot-vdm/references/vdm/README.md": "728c11ce1deaef2a",
+      "ssot-vdm/references/vdm/external-formats.md": "cc80c117189f5b3e",
+      "ssot-vdm/references/vdm/language-manual.md": "97687e2d1ab9408e",
+      "ssot-vdm/references/vdm/messages.md": "865131eecbd96e7d",
+      "ssot-vdm/references/vdm/operators.md": "c2ffaedc65b17dd2",
+      "ssot-vdm/references/vdm/quickcheck.md": "d84b10c1190c247c",
+      "ssot-vdm/references/vdm/vdmj-user-guide.md": "859bfdc7de58e41c",
+      "ssot-verify-behavior/SKILL.md": "47d04399392c66d2",
+      "ssot-verify-contract/SKILL.md": "7138125bae072141",
+      "ssot-verify-structure/SKILL.md": "5d6c6fe49af2fcfb",
+      "ssot-verify-theory/SKILL.md": "6ee001d13c2e2013",
+      "ssot-write-behavior/SKILL.md": "9189be2d90e23485",
+      "ssot-write-contract/SKILL.md": "3aafedf795e690ca",
+      "ssot-write-deploy/SKILL.md": "f3749d2115e71d19",
+      "ssot-write-level/SKILL.md": "0bea4be1dfed55d3",
+      "ssot-write-theory/SKILL.md": "ce37b3c04c1f3abb",
+      "ssot/SKILL.md": "a6fe1d024c7feb21",
+      "ssot/agents/ssot-hotspot.md": "b44aa613bdbe45df",
+      "ssot/agents/ssot-presenter.md": "75057cfafd70625e",
+      "ssot/agents/ssot-reader.md": "8bc4bfdb2c9d267c",
+      "ssot/agents/ssot-reviewer.md": "4048d6a91583c253",
+      "ssot/references/cli-reference.md": "dcb1cd38b88b68cf",
+      "ssot/references/example/README.md": "37a6236856371d2d",
+      "ssot/references/example/design/requirements.md": "c81583273c2315b2",
+      "ssot/references/glossary.md": "551ed63e2ebbed0f",
+      "ssot/references/harness-omp.md": "b01bd76ed2fbff4c",
+      "ssot/references/orchestration.md": "631e06de301a2148",
+      "ssot/references/readings.md": "dbe43813ca902f90",
+      "ssot/references/serve-and-explain.md": "38047c1e71d37133",
+      "ssot/references/setup.md": "cab1a1ee61d7e99b",
+      "ssot/references/sources.md": "ea19395a85657622",
+      "ssot/references/theory-rationale.md": "93e4f8785fa1fd2f"
+    }
+  },
+  "startedAt": "2026-12-26T06:23:41.582Z",
+  "finishedAt": "2026-12-26T06:47:05.885Z",
+  "machine": {
+    "hostname": "cachyos-laptop-8u9i",
+    "platform": "linux",
+    "arch": "x64"
+  },
+  "targetId": "duckdb",
+  "targetCommits": {
+    "duckdb": "0a7e8df597f639b8e9d582962b9ae329a76e38e9",
+    "ducklake": "fb3034be00dcae1f23655d5d3a08fec794393f0a"
+  },
+  "candidateId": "autolith-sonnet-5-6-low",
+  "candidateLabel": "Claude Sonnet 5.6 (Low) @ autolith",
+  "harness": "autolith",
+  "modelId": "anthropic/claude-sonnet-5-6",
+  "effort": "low",
+  "status": "completed",
+  "error": null,
+  "workspaceDir": "/tmp/ssot-bench-agents/sonnet56-low-clean-20261226/workspaces/sonnet56-low-clean-20261226__duckdb__autolith-sonnet-5-6-low",
+  "designDir": "/tmp/ssot-bench-agents/sonnet56-low-clean-20261226/workspaces/sonnet56-low-clean-20261226__duckdb__autolith-sonnet-5-6-low/design",
+  "artifactDir": "/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/sonnet56-low-clean-20261226/artifacts/sonnet56-low-clean-20261226__duckdb__autolith-sonnet-5-6-low",
+  "telemetry": {
+    "sessionId": "e5V7kdg",
+    "wallMs": 1378772,
+    "startupMs": 2250,
+    "turns": 223,
+    "toolCallsCount": 84,
+    "llmCalls": 223,
+    "httpErrors": 0,
+    "inputTokens": 830,
+    "outputTokens": 215149,
+    "cacheReadTokens": 16728332,
+    "cacheCreationTokens": 2877769,
+    "reasoningTokens": 0,
+    "costUsd": 11.020419,
+    "avgTtftMs": 3084.3,
+    "observedModels": [
+      "anthropic/claude-sonnet-5-6"
+    ],
+    "observedEfforts": [
+      "low"
+    ],
+    "subagentInvocations": 1
+  },
+  "gate": {
+    "designDir": "/tmp/ssot-bench-agents/sonnet56-low-clean-20261226/workspaces/sonnet56-low-clean-20261226__duckdb__autolith-sonnet-5-6-low/design",
+    "evaluatedAt": "2026-12-26T06:46:42.906Z",
+    "gitProtected": true,
+    "genExitCode": 0,
+    "genPassed": true,
+    "checkExitCode": 0,
+    "checkVerdict": "PASS",
+    "checkErrorCount": 0,
+    "checkWarningCount": 0,
+    "checkInfoCount": 127,
+    "deadActionErrorCount": 0,
+    "staleGenErrorCount": 0,
+    "replayErrorCount": 0,
+    "statusExitCode": 0,
+    "statusKind": "none",
+    "renderExitCode": 0,
+    "renderedViews": [
+      {
+        "id": "index\t2",
+        "path": "/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/sonnet56-low-clean-20261226/artifacts/sonnet56-low-clean-20261226__duckdb__autolith-sonnet-5-6-low/renders/index.png",
+        "bytes": 219549
+      },
+      {
+        "id": "duckdbView\t9",
+        "path": "/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/sonnet56-low-clean-20261226/artifacts/sonnet56-low-clean-20261226__duckdb__autolith-sonnet-5-6-low/renders/duckdbView.png",
+        "bytes": 635699
+      },
+      {
+        "id": "engineView\t23",
+        "path": "/home/mouriya/work/ssot-bench/SSoT/benchmark/runs/sonnet56-low-clean-20261226/artifacts/sonnet56-low-clean-20261226__duckdb__autolith-sonnet-5-6-low/renders/engineView.png",
+        "bytes": 1089676
+      }
+    ],
+    "explainExitCode": 0,
+    "explainSummary": {
+      "fresh": 150,
+      "stale": 0,
+      "missing": 0,
+      "orphaned": 0,
+      "jargonHits": 0
+    },
+    "gherkinExitCode": 0,
+    "counts": {
+      "structureFiles": 1,
+      "theoryFiles": 1,
+      "contractFiles": 5,
+      "behaviorFiles": 2,
+      "precisificationFiles": 0,
+      "explainFiles": 16,
+      "requirementsCount": 7,
+      "renderedPngCount": 3,
+      "gherkinFeatureCount": 8,
+      "gitCommitCount": 6
+    },
+    "checkOutputSnippet": "info [vdm/po.inconclusive] theory commit_log @ /tmp/ssot-bench-agents/sonnet56-low-clean-20261226/workspaces/sonnet56-low-clean-20261226__duckdb__autolith-sonnet-5-6-low/design/theory/commit_log.vdmsl:20:3\n    PO #1 commit_log`corrupt (TOTAL_FUNCTION): exhausted: 23 of 23 candidate inputs tried, 23 satisfied the premises, no counterexample; the candidates are a finite selection, so this is not a proof\ninfo [vdm/po.inconclusive] theory commit_log @ /tmp/ssot-bench-agents/sonnet56-low-clean-20261226/workspaces/sonnet56-low-clean-20261226__duckdb__autolith-sonnet-5-6-low/design/theory/commit_log.vdmsl:23:46\n    PO #3 commit_log`corrupt (SEQ_APPLY): exhausted: 23 of 23 candidate inputs tried, 4 satisfied the premises, no counterexample; the candidates are a finite selection, so this is not a proof\ninfo [vdm/po.inconclusive] theory commit_log @ /tmp/ssot-bench-agents/sonnet56-low-clean-20261226/workspaces/sonnet56-low-clean-20261226__duckdb__autolith-sonnet-5-6-low/design/theory/commit_log.vdmsl:23:73\n    PO #4 commit_log`corrupt (SEQ_APPLY): exhausted: 23 of 23 candidate inputs tried, 2 satisfied the premises, no counterexample; the candidates are a finite selection, so this is not a proof\ninfo [vdm/po.inconclusive] theory commit_log @ /tmp/ssot-bench-agents/sonnet56-low-clean-20261226/workspaces/sonnet56-low-clean-20261226__duckdb__autolith-sonnet-5-6-low/design/theory/commit_log.vdmsl:26:3\n    PO #5 commit_log`recover (TOTAL_FUNCTION): exhausted: 736 of 736 candidate inputs tried, 736 satisfied the premises, no counterexample; the candidates are a finite selection, so this is not a proof\ninfo [vdm/po.inconclusive] theory commit_log @ /tmp/ssot-bench-agents/sonnet56-low-clean-20261226/workspaces/sonnet56-low-clean-20261226__duckdb__autolith-sonnet-5-6-low/design/theory/com\n... [truncated] ...\ntx0, Recovery_Recoveredx84\ninfo behavior checkpointRecovery: outcomes duckdb_engine_lakeCommit`publish: Publish_Result_Publishedx0, Publish_Result_Rejectedx0\ninfo behavior checkpointRecovery: outcomes duckdb_engine_lakeUpkeep`reclaim: Reclaim_Result_Deletedx0, Reclaim_Result_Keptx0\ninfo behavior checkpointRecovery: outcomes duckdb_engine_txn`write: Write_Result_Acceptedx0, Write_Result_Conflictx0\ninfo behavior checkpointRecovery: outcomes duckdb_engine_txn`alter: Alter_Result_Acceptedx0, Alter_Result_Conflictx0\ninfo behavior checkpointRecovery: outcomes duckdb_engine_txn`commit: Commit_Result_Committedx0, Commit_Result_Conflictx0\ninfo behavior lakePublication: simulated 100 trace(s) (90ms)\ninfo behavior lakePublication: witnesses witnessPendingAfterLostConnection (directed, 5 states, 17ms), witnessRejectedFileRemoved (directed, 19 states, 20ms), witnessPublishedButUnknown (directed, 12 states, 17ms), witnessRetriedCommitPublished (directed, 21 states, 19ms)\ninfo behavior lakePublication: replayed duckdb_engine_lakeUpkeep`uploadx206, duckdb_engine_lakeCommit`publishx328, duckdb_engine_lakeUpkeep`referencex154, duckdb_engine_lakeUpkeep`letGox10, duckdb_engine_lakeUpkeep`reclaimx10\ninfo behavior lakePublication: outcomes duckdb_engine_checkpoint`write: Write_Result_Refusedx0, Write_Result_Writtenx0\ninfo behavior lakePublication: outcomes duckdb_engine_durability`sync: Sync_Result_Failedx0, Sync_Result_Syncedx0\ninfo behavior lakePublication: outcomes duckdb_engine_durability`replay: Recovery_Corruptx0, Recovery_Recoveredx0\ninfo behavior lakePublication: outcomes duckdb_engine_lakeCommit`publish: Publish_Result_Publishedx247, Publish_Result_Rejectedx81\ninfo behavior lakePublication: outcomes duckdb_engine_lakeUpkeep`reclaim: Reclaim_Result_Deletedx10, Reclaim_Result_Keptx0\ninfo behavior lakePublication: outcomes duckdb_engine_txn`write: Write_Result_Acceptedx0, Write_Result_Conflictx0\ninfo behavior lakePublication: outcomes duckdb_engine_txn`alter: Alter_Result_Acceptedx0, Alter_Result_Conflictx0\ninfo behavior lakePublication: outcomes duckdb_engine_txn`commit: Commit_Result_Committedx0, Commit_Result_Conflictx0\n\nPASS all: 0 error(s), 0 warning(s)",
+    "statusOutputSnippet": "{\"kind\":\"none\",\"frontier\":null,\"note\":\"no derived errors or missing #contract modules; does not prove requirement coverage or decomposition depth\"}",
+    "explainOutputSnippet": "{\n  \"designDir\": \"/tmp/ssot-bench-agents/sonnet56-low-clean-20261226/workspaces/sonnet56-low-clean-20261226__duckdb__autolith-sonnet-5-6-low/design\",\n  \"ok\": true,\n  \"error\": null,\n  \"diagnostics\": [],\n  \"summary\": {\n    \"fresh\": 150,\n    \"stale\": 0,\n    \"missing\": 0,\n    \"orphaned\": 0,\n    \"optionalMissing\": 8,\n    \"jargon\": 0\n  },\n  \"items\": [\n    {\n      \"carrier\": \"vdm\",\n      \"layer\": \"theory\",\n      \"module\": \"commit_log\",\n      \"key\": \"module\",\n      \"status\": \"fresh\",\n      \"required\": true,\n      \"currentVersion\": \"sha256:d8833960f2c43fe3\",\n      \"storedVersion\": \"sha256:d8833960f2c43fe3\",\n      \"location\": \"theory/commit_log.vdmsl:3\",\n      \"formalSnippet\": \"module commit_log (fn:corrupt, fn:law_foldedCommitsNotReplayed, fn:recover, type:CommitId, type:Health, type:Record, type:Recovered, type:Recovery)\",\n      \"diagramId\": \"theory:commit_log\"\n    },\n    {\n      \"carrier\": \"vdm\",\n      \"layer\": \"theory\",\n      \"module\": \"commit_log\",\n      \"key\": \"type:CommitId\",\n      \"status\": \"fresh\",\n      \"required\": true,\n      \"currentVersion\": \"sha256:9c582b195820cba0\",\n      \"storedVersion\": \"sha256:9c582b195820cba0\",\n      \"location\": \"theory/commit_log.vdmsl:12\",\n      \"formalSnippet\": \"CommitId = token\",\n      \"diagramId\": \"theory:commit_log\"\n    },\n    {\n      \"carrier\": \"vdm\",\n      \"layer\": \"theory\",\n      \"module\": \"com\n... [truncated] ...\n   \"carrier\": \"quint\",\n      \"layer\": \"behavior\",\n      \"module\": \"lakePublication\",\n      \"key\": \"target:witnessPendingAfterLostConnection\",\n      \"status\": \"fresh\",\n      \"required\": true,\n      \"currentVersion\": \"sha256:2aaa2623e0b2ca17\",\n      \"storedVersion\": \"sha256:2aaa2623e0b2ca17\",\n      \"location\": \"behavior/lakePublication.qnt:194\",\n      \"formalSnippet\": \"val witnessPendingAfterLostConnection = unknown.exists(x => requests.exists(p => p._1 == x))\",\n      \"diagramId\": \"wiring:lakePublication\"\n    },\n    {\n      \"carrier\": \"quint\",\n      \"layer\": \"behavior\",\n      \"module\": \"lakePublication\",\n      \"key\": \"gherkin\",\n      \"status\": \"missing\",\n      \"required\": false,\n      \"currentVersion\": \"sha256:44a5c5d70f3160e7\",\n      \"storedVersion\": null,\n      \"location\": \"behavior/lakePublication.qnt:1\",\n      \"formalSnippet\": \"gherkin lakePublication (module, participant:catalog, participant:maintenance, participant:network, participant:writer, var:started, var:waiting, var:toSend, var:requests, var:toReference, var:rejected, var:unknown, var:abandoned, var:retried, var:catalog, var:files, var:replies, action:cleanup, action:giveSnapshot, action:giveUp, action:loseConnection, action:onReply, action:recordFile, action:retryCommit, action:send, action:serve, action:startWrite, property:safety, property:publishedOnce, property:publishedFilesExist, property:unknownFilesKept, target:witnessPublishedButUnknown, target:witnessRetriedCommitPublished, target:witnessRejectedFileRemoved, target:witnessPendingAfterLostConnection)\",\n      \"diagramId\": \"wiring:lakePublication\"\n    }\n  ],\n  \"jargonViolations\": []\n}",
+    "d1Score": 25,
+    "d1Breakdown": {
+      "checkTruth": 10,
+      "statusConvergence": 3,
+      "renderIntegrity": 4,
+      "explainDeformalization": 5,
+      "gherkinAndGit": 3
+    }
+  },
+  "earlyFinishes": [
+    {
+      "startedAt": "2026-12-26T06:04:52.933Z",
+      "finishedAt": "2026-12-26T06:22:59.754Z",
+      "machine": {
+        "hostname": "cachyos-laptop-8u9i",
+        "platform": "linux",
+        "arch": "x64"
+      },
+      "wallMs": 1054519,
+      "attempt": 1,
+      "d1Score": 19,
+      "missing": [
+        "explain",
+        "uncommitted structure",
+        "uncommitted requirements.md",
+        "uncommitted contract"
+      ],
+      "cause": "The model sent one tool call of 8502 output tokens whose JSON arguments were invalid (gateway log 15:22:22: Expected ',' or ']' in array). autolith classed it as a non-retryable provider protocol error and aborted the turn it had started for the formal review report; nothing resumed the session, so the explanations were never written and the design was never committed. Not caused by the benchmark: the metering proxy forwards the stream unchanged."
+    }
+  ]
+}

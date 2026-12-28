@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "duckdb_engine_lakeUpkeep",
+  "items": {
+    "field:guarded": {
+      "version": "sha256:051905826888abc2",
+      "title": "Protected files",
+      "summary": "Files still held by a writer."
+    },
+    "field:refs": {
+      "version": "sha256:e4d174958a7ac3ad",
+      "title": "Snapshots using each file",
+      "summary": "For every file, the snapshots that need it."
+    },
+    "inv:state": {
+      "version": "sha256:499aa372d94d78d7",
+      "title": "Only known files are protected",
+      "summary": "Every protected file exists."
+    },
+    "module": {
+      "version": "sha256:9fc91474c1d07b05",
+      "title": "Cleaning up lake data files",
+      "summary": "Which data files exist, which snapshots need them and which are still being written (REQ-4)."
+    },
+    "op:expire": {
+      "version": "sha256:c7cc771c6a67ec31",
+      "title": "Expire a snapshot",
+      "summary": "The snapshot stops needing its files."
+    },
+    "op:letGo": {
+      "version": "sha256:4e6d2278805d198c",
+      "title": "Writer releases a file",
+      "summary": "The writer is finished with a file that no snapshot will take."
+    },
+    "op:reclaim": {
+      "version": "sha256:863f4c89073d67da",
+      "title": "Delete an unused file",
+      "summary": "A file needed by a snapshot or still protected is never deleted. Keeping an unneeded file is allowed (REQ-4)."
+    },
+    "op:reference": {
+      "version": "sha256:dfa47f5f9c95650c",
+      "title": "Snapshot takes a file",
+      "summary": "The snapshot records the file and the writer's protection ends."
+    },
+    "op:upload": {
+      "version": "sha256:fbf8ed924d3ed2d3",
+      "title": "Upload a new file",
+      "summary": "The file is added, protected and not yet used by a snapshot."
+    },
+    "state:Files": {
+      "version": "sha256:a80bcab271da72c0",
+      "title": "Known files",
+      "summary": "The files and the protection they have."
+    },
+    "type:FileId": {
+      "version": "sha256:ed53720fbb3b60da",
+      "title": "Data file",
+      "summary": "Identifies one data file."
+    },
+    "type:FileSet": {
+      "version": "sha256:915f33bc067ac5f5",
+      "title": "Group of files",
+      "summary": "A collection of data files."
+    },
+    "type:SnapshotId": {
+      "version": "sha256:88db188860b6f31b",
+      "title": "Snapshot",
+      "summary": "Identifies one snapshot."
+    }
+  }
+}

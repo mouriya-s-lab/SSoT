@@ -1,0 +1,37 @@
+-- @title: Room Event Authorization
+-- Precision stops at the dependency between an event and the events it cites as authority.
+module im_homeserver_authorization
+exports
+  types
+    EventId;
+    Verdict
+  operations
+    judge : EventId * set of EventId ==> Verdict
+definitions
+types
+  EventId = token;
+  Verdict = <Accepted> | <Rejected> | <Deferred>;
+
+state Judgements of
+  verdicts : map EventId to Verdict
+inv mk_Judgements(v) == <Deferred> not in set rng v
+init s == s = mk_Judgements({|->})
+end
+
+functions
+  meetsRoomRules : EventId * set of EventId -> bool
+  meetsRoomRules(e, cites) == is not yet specified;
+
+operations
+  -- REQ-2: an event citing a rejected event is rejected, also within one batch.
+  judge(e : EventId, cites : set of EventId) r : Verdict
+  ext wr verdicts
+  pre e not in set dom verdicts and e not in set cites
+  post
+    if exists c in set cites & c in set dom verdicts~ and verdicts~(c) = <Rejected>
+    then r = <Rejected> and verdicts = verdicts~ munion {e |-> <Rejected>}
+    else if not (cites subset dom verdicts~)
+    then r = <Deferred> and verdicts = verdicts~
+    else r = (if meetsRoomRules(e, cites) then <Accepted> else <Rejected>) and
+         verdicts = verdicts~ munion {e |-> r};
+end im_homeserver_authorization

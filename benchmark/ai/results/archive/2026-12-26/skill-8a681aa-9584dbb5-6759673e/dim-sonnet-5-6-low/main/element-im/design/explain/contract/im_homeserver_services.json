@@ -1,0 +1,214 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "im_homeserver_services",
+  "items": {
+    "field:builtFrom": {
+      "version": "sha256:161e23be65d10b22",
+      "title": "Build links",
+      "description": "The earlier versions each version is built from."
+    },
+    "field:current": {
+      "version": "sha256:d6db74435696d8bf",
+      "title": "Current version",
+      "description": "The room's current state, if any."
+    },
+    "field:retained": {
+      "version": "sha256:12c16166dd9de4eb",
+      "title": "Kept versions",
+      "description": "Versions that must stay."
+    },
+    "gherkin": {
+      "version": "sha256:e2de6fd57f5fa827",
+      "gherkin": {
+        "feature": "History removal and kept room state",
+        "narrative": "Saved versions of room state, what each is built from, and when they may be removed.",
+        "rules": [
+          {
+            "title": "Saving state",
+            "sourceKeys": [
+              "op:storeState"
+            ],
+            "scenarios": [
+              {
+                "title": "Base versions exist",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "all base versions exist"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a new version is saved"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it becomes the current version"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:storeState"
+                ]
+              },
+              {
+                "title": "A base version is missing",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a base version no longer exists"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a new version is saved"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it is refused and nothing changes"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:storeState"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Room state is preserved",
+            "sourceKeys": [
+              "op:purgeEvents",
+              "op:reclaim",
+              "inv:state"
+            ],
+            "scenarios": [
+              {
+                "title": "Purging history",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a version that is not current"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "its history is purged"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it is no longer marked as kept, while the current state stays (REQ-9)"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:purgeEvents",
+                  "op:reclaim",
+                  "inv:state"
+                ]
+              },
+              {
+                "title": "Cleaning up a needed version",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a version is kept or another is built on it"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "cleanup is attempted"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it stays"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:purgeEvents",
+                  "op:reclaim",
+                  "inv:state"
+                ]
+              },
+              {
+                "title": "Cleaning up an unneeded version",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a version is neither kept nor built upon"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "cleanup is attempted"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it is removed now or left for later"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:purgeEvents",
+                  "op:reclaim",
+                  "inv:state"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "inv:state": {
+      "version": "sha256:a56fb876c888a99c",
+      "title": "Kept state stays readable",
+      "description": "REQ-9: kept versions exist, the current one is kept, and everything a version is built from exists."
+    },
+    "module": {
+      "version": "sha256:a36969ad44d6dfa3",
+      "title": "History removal and kept room state",
+      "summary": "Saved versions of room state, what each is built from, and when they may be removed.",
+      "description": "Saved versions of room state, what each is built from, and when they may be removed."
+    },
+    "op:purgeEvents": {
+      "version": "sha256:022482719a2c2923",
+      "title": "Purge history",
+      "description": "REQ-9: releases a version but never the current one."
+    },
+    "op:reclaim": {
+      "version": "sha256:1973062233c90c76",
+      "title": "Clean up a version",
+      "description": "REQ-9: a version still kept or built upon is never removed; removal of others may be done later."
+    },
+    "op:storeState": {
+      "version": "sha256:a93e2541e8b86a3b",
+      "title": "Save a new version",
+      "description": "Saved only if everything it builds on exists; it becomes current. A new version cannot build on itself or reuse an existing identifier."
+    },
+    "state:History": {
+      "version": "sha256:804839696ab6a8b8",
+      "title": "State history",
+      "description": "Saved versions, which are still needed, and which is current."
+    },
+    "type:ReclaimResult": {
+      "version": "sha256:fff384ec686ccc84",
+      "title": "Cleanup result",
+      "description": "Outcome of cleanup.",
+      "quotes": {
+        "Reclaimed": "Removed",
+        "Kept": "Kept"
+      }
+    },
+    "type:StateId": {
+      "version": "sha256:8da468efaeff4e9b",
+      "title": "State version identifier",
+      "description": "State version identifier (the exact format is left open)."
+    },
+    "type:StoreResult": {
+      "version": "sha256:14d60a02458a48cf",
+      "title": "Save result",
+      "description": "Outcome of saving a version.",
+      "quotes": {
+        "Stored": "Saved",
+        "Refused": "Refused"
+      }
+    }
+  }
+}

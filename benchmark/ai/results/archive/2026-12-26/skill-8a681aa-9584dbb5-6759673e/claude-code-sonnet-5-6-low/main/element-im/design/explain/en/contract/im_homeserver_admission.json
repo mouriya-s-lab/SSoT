@@ -1,0 +1,273 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "im_homeserver_admission",
+  "items": {
+    "field:events": {
+      "version": "sha256:e50b276003dcf55c",
+      "title": "Events",
+      "description": "Received events, waiting or judged."
+    },
+    "gherkin": {
+      "version": "sha256:123bacd345db4d33",
+      "gherkin": {
+        "feature": "Event admission",
+        "narrative": "Received events wait for a verdict. A verdict is given once, and no event that is kept may depend on a rejected one.",
+        "background": [
+          {
+            "keyword": "Given",
+            "text": "The server keeps a record of received events and their verdicts."
+          }
+        ],
+        "rules": [
+          {
+            "id": "rule:op:receive",
+            "title": "Receiving is safe to repeat",
+            "description": "An event cannot cite itself.",
+            "sourceKeys": [
+              "op:receive"
+            ],
+            "scenarios": [
+              {
+                "id": "op:receive:1",
+                "title": "New event",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "event E has not been seen"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "E is received"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "E is stored as waiting for a verdict"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:receive"
+                ]
+              },
+              {
+                "id": "op:receive:2",
+                "title": "Repeated delivery",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "event E is already stored"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "E is received again"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the stored record stays as it was"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:receive"
+                ]
+              },
+              {
+                "id": "op:receive:3",
+                "title": "Event citing itself",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "an event lists itself among the events it cites"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it is received"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it is not accepted for storage"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:receive"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:op:admit",
+            "title": "Judging an event",
+            "description": "The room's permission rules choose the verdict, except that citing a rejected event forces rejection.",
+            "sourceKeys": [
+              "op:admit"
+            ],
+            "scenarios": [
+              {
+                "id": "op:admit:1",
+                "title": "Cited event was rejected",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "waiting event E cites a rejected event"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "E is judged"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "E is rejected"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:admit"
+                ]
+              },
+              {
+                "id": "op:admit:2",
+                "title": "No cited event was rejected",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "every event cited by E has a verdict other than rejected"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "E is judged"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "E gets one of accepted, set aside or rejected, as the room's permission rules decide"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:admit"
+                ]
+              },
+              {
+                "id": "op:admit:3",
+                "title": "Cited event still waiting",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "an event cited by E has no verdict yet"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "judging E is attempted"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the attempt is refused"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:admit"
+                ]
+              },
+              {
+                "id": "op:admit:4",
+                "title": "Second verdict",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "E already has a verdict"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "judging E is attempted again"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the attempt is refused"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:admit"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:inv:state",
+            "title": "Kept events rest on kept events",
+            "description": "This holds at all times.",
+            "sourceKeys": [
+              "inv:state"
+            ],
+            "scenarios": [
+              {
+                "id": "inv:state:1",
+                "title": "Dependency on a rejected event",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "event P is rejected"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "an event citing P is recorded as accepted"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "this is never allowed"
+                  }
+                ],
+                "sourceKeys": [
+                  "inv:state"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "inv:state": {
+      "version": "sha256:bd22d908046476c6",
+      "title": "Kept events rest on kept events",
+      "description": "An accepted or set-aside event only cites events that were judged and not rejected."
+    },
+    "module": {
+      "version": "sha256:cc92a24f33bf8ec2",
+      "title": "Event admission",
+      "summary": "Received events wait for a verdict. A verdict is given once, and no event that is kept may depend on a rejected one."
+    },
+    "op:admit": {
+      "version": "sha256:12ce674c27e4562b",
+      "title": "Judge an event",
+      "description": "Gives a waiting event its single verdict."
+    },
+    "op:receive": {
+      "version": "sha256:abeecaa81140ddba",
+      "title": "Receive an event",
+      "description": "The event is stored until judged; receiving it again changes nothing."
+    },
+    "state:Graph": {
+      "version": "sha256:856ef69f46a1d60e",
+      "title": "Event record",
+      "description": "Every received event, the events it cites and its verdict once given."
+    },
+    "type:EventId": {
+      "version": "sha256:490651ea290cf53b",
+      "title": "Event identifier",
+      "description": "Names one event in a room."
+    },
+    "type:Verdict": {
+      "version": "sha256:7c212439d9840c35",
+      "title": "Verdict",
+      "description": "The decision on a received event.",
+      "quotes": {
+        "Accepted": "Accepted",
+        "SoftFailed": "Set aside (soft-failed)",
+        "Rejected": "Rejected"
+      }
+    }
+  }
+}

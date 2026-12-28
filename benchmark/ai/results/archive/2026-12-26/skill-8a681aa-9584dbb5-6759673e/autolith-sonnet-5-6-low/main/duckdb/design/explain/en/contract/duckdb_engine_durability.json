@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "duckdb_engine_durability",
+  "items": {
+    "field:records": {
+      "version": "sha256:45ef6eab6357cc4a",
+      "title": "Records",
+      "summary": "Commits in the order they were logged."
+    },
+    "field:synced": {
+      "version": "sha256:84a2ac4e7a957b35",
+      "title": "Safely stored count",
+      "summary": "How many records at the start of the log are safely on disk."
+    },
+    "inv:state": {
+      "version": "sha256:c6dff3624da5ffe0",
+      "title": "Safely stored count stays within the log",
+      "summary": "It never exceeds the number of records."
+    },
+    "module": {
+      "version": "sha256:6fcdb04d82b2c861",
+      "title": "Write-ahead log",
+      "summary": "The log of commits and how much of it is safely on disk, assuming a successful save to disk survives power loss (REQ-1)."
+    },
+    "op:crash": {
+      "version": "sha256:c8638dd96deadfc2",
+      "title": "Process or power loss",
+      "summary": "Safely stored records survive, plus any amount of the rest, possibly with a partly written last record."
+    },
+    "op:logCommit": {
+      "version": "sha256:0cd2145c5081d00c",
+      "title": "Add a commit to the log",
+      "summary": "A commit not yet in the log is added at the end."
+    },
+    "op:replay": {
+      "version": "sha256:410bb3d143464d74",
+      "title": "Read the log at restart",
+      "summary": "The commits are recovered and a torn last record is cut off. A corrupt log is left untouched. Nothing new counts as safely stored."
+    },
+    "op:retire": {
+      "version": "sha256:2657920f957ef113",
+      "title": "Remove saved commits from the log",
+      "summary": "Only records already safely stored and saved into the database are removed."
+    },
+    "op:sync": {
+      "version": "sha256:6c7b35a3a4e3b298",
+      "title": "Save the log to disk",
+      "summary": "On success every record is safely stored. On failure nothing more is promised."
+    },
+    "state:Log": {
+      "version": "sha256:cb5f1402a9e0ce69",
+      "title": "Log contents",
+      "summary": "The log records and how many are safely on disk."
+    }
+  }
+}

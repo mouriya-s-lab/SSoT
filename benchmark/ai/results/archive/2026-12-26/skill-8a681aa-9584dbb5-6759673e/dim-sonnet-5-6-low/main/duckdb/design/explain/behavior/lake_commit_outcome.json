@@ -1,0 +1,362 @@
+{
+  "schema": 1,
+  "carrier": "quint",
+  "module": "lake_commit_outcome",
+  "items": {
+    "action:cleanUp": {
+      "version": "sha256:2e0b82ae839544d1",
+      "title": "清理文件",
+      "summary": "只删除不需要的文件。"
+    },
+    "action:discardRejected": {
+      "version": "sha256:c1c8194642d0e542",
+      "title": "放弃被拒提交的文件",
+      "summary": "仅在明确被拒之后。REQ-8"
+    },
+    "action:giveUpWaiting": {
+      "version": "sha256:53eb88447dd9bd58",
+      "title": "放弃等待",
+      "summary": "结果未知，保留文件。REQ-8"
+    },
+    "action:lookUp": {
+      "version": "sha256:95c014b0c2a2885a",
+      "title": "查询提交",
+      "summary": "请求仍在途时，查不到不能说明失败。"
+    },
+    "action:prepare": {
+      "version": "sha256:9fc44f1f3c7a26d7",
+      "title": "准备提交",
+      "summary": "声明数据文件。"
+    },
+    "action:receiveReply": {
+      "version": "sha256:763700ad2b7c3587",
+      "title": "收到回复",
+      "summary": "成功或明确失败。REQ-5"
+    },
+    "action:send": {
+      "version": "sha256:69d40db1b1067da9",
+      "title": "发送请求",
+      "summary": "基于当前快照。"
+    },
+    "action:serve": {
+      "version": "sha256:18f9fa26e4895391",
+      "title": "处理请求",
+      "summary": "发布或报告冲突。"
+    },
+    "gherkin": {
+      "version": "sha256:10c5cf6d63096300",
+      "gherkin": {
+        "feature": "回复丢失时的提交结果",
+        "narrative": "回复丢失绝不能让已发布的提交变成失败。",
+        "rules": [
+          {
+            "id": "rule:property:failedMeansUnpublished",
+            "title": "报告失败即未发布",
+            "description": "报告失败的提交确实没有发布。REQ-8",
+            "sourceKeys": [
+              "property:failedMeansUnpublished"
+            ],
+            "scenarios": [
+              {
+                "id": "safety:failedMeansUnpublished",
+                "title": "报告失败即未发布",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "系统处于任意可能出现的情形（含乱序与崩溃）"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "任一参与方推进一步"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "报告失败的提交确实没有发布。REQ-8"
+                  }
+                ],
+                "sourceKeys": [
+                  "property:failedMeansUnpublished"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:property:okMeansPublished",
+            "title": "报告成功即已发布",
+            "description": "报告成功的提交确实已经发布。REQ-5",
+            "sourceKeys": [
+              "property:okMeansPublished"
+            ],
+            "scenarios": [
+              {
+                "id": "safety:okMeansPublished",
+                "title": "报告成功即已发布",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "系统处于任意可能出现的情形（含乱序与崩溃）"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "任一参与方推进一步"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "报告成功的提交确实已经发布。REQ-5"
+                  }
+                ],
+                "sourceKeys": [
+                  "property:okMeansPublished"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:property:unknownKeepsFiles",
+            "title": "结果未知时保留文件",
+            "description": "结果未知的提交，其数据文件不被删除。REQ-8",
+            "sourceKeys": [
+              "property:unknownKeepsFiles"
+            ],
+            "scenarios": [
+              {
+                "id": "safety:unknownKeepsFiles",
+                "title": "结果未知时保留文件",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "系统处于任意可能出现的情形（含乱序与崩溃）"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "任一参与方推进一步"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "结果未知的提交，其数据文件不被删除。REQ-8"
+                  }
+                ],
+                "sourceKeys": [
+                  "property:unknownKeepsFiles"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:witnesses",
+            "title": "关键业务场景",
+            "sourceKeys": [
+              "target:witnessNegativeLookupInFlight",
+              "target:witnessPublishedWhileUnknown",
+              "target:witnessConflictCleaned",
+              "target:witnessTwoPublished"
+            ],
+            "scenarios": [
+              {
+                "id": "trace:lake_commit_outcome:witnessNegativeLookupInFlight",
+                "title": "请求在途时查询显示未发布",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "客户端已放弃等待，请求仍未处理"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "查询该提交"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "回答尚未发布，结果仍视为未知"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessNegativeLookupInFlight"
+                ]
+              },
+              {
+                "id": "trace:lake_commit_outcome:witnessPublishedWhileUnknown",
+                "title": "客户端不知情时已发布",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "客户端已放弃等待"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "目录发布了该提交"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "提交已发布，客户端仍视为未知"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessPublishedWhileUnknown"
+                ]
+              },
+              {
+                "id": "trace:lake_commit_outcome:witnessConflictCleaned",
+                "title": "被拒提交的文件被清除",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "提交收到冲突回复"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "放弃其文件并运行清理"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "文件被删除"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessConflictCleaned"
+                ]
+              },
+              {
+                "id": "trace:lake_commit_outcome:witnessTwoPublished",
+                "title": "两个提交都发布成功",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "两个独立的提交"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "目录无冲突地依次处理"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "二者均已发布"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessTwoPublished"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:7081023e88276a7e",
+      "title": "回复丢失时的提交结果",
+      "summary": "风险：已发布的提交被报告失败或数据文件被删。REQ-5、REQ-8"
+    },
+    "participant:catalogServer": {
+      "version": "sha256:d23aa927810add92",
+      "title": "目录服务",
+      "summary": "处理每个提交请求。"
+    },
+    "participant:client": {
+      "version": "sha256:4c5444892e0ad629",
+      "title": "客户端",
+      "summary": "发送提交并处理回复。"
+    },
+    "participant:maintenance": {
+      "version": "sha256:7b8f3621b66ffce1",
+      "title": "清理任务",
+      "summary": "删除不再需要的文件。"
+    },
+    "property:failedMeansUnpublished": {
+      "version": "sha256:2847fac63ac5e193",
+      "title": "报告失败即未发布",
+      "summary": "报告失败的提交确实没有发布。REQ-8"
+    },
+    "property:okMeansPublished": {
+      "version": "sha256:0bb87382eb979a2d",
+      "title": "报告成功即已发布",
+      "summary": "报告成功的提交确实已经发布。REQ-5"
+    },
+    "property:safety": {
+      "version": "sha256:9009e85858ff8e0a",
+      "title": "全部结果红线",
+      "summary": "三条规则同时成立。"
+    },
+    "property:unknownKeepsFiles": {
+      "version": "sha256:5ea5dfc7d313b5e9",
+      "title": "结果未知时保留文件",
+      "summary": "结果未知的提交，其数据文件不被删除。REQ-8"
+    },
+    "target:witnessConflictCleaned": {
+      "version": "sha256:18e4acbf7a3619ea",
+      "title": "被拒提交的文件被清除",
+      "summary": "关键业务场景。"
+    },
+    "target:witnessNegativeLookupInFlight": {
+      "version": "sha256:4dc4ab2d2754bf57",
+      "title": "请求在途时查询显示未发布",
+      "summary": "关键业务场景。"
+    },
+    "target:witnessPublishedWhileUnknown": {
+      "version": "sha256:b6148cbe5e566911",
+      "title": "客户端不知情时已发布",
+      "summary": "关键业务场景。"
+    },
+    "target:witnessTwoPublished": {
+      "version": "sha256:5c41830aa45030e0",
+      "title": "两个提交都发布成功",
+      "summary": "关键业务场景。"
+    },
+    "var:catalog": {
+      "version": "sha256:68d91814720a0e35",
+      "title": "元数据目录",
+      "summary": "快照、已发布提交与文件状态。"
+    },
+    "var:prepared": {
+      "version": "sha256:582921504ca211be",
+      "title": "已准备的提交",
+      "summary": "等待发送。"
+    },
+    "var:rejected": {
+      "version": "sha256:3b14d2a50ca60007",
+      "title": "被拒绝的提交",
+      "summary": "收到冲突回复。"
+    },
+    "var:replies": {
+      "version": "sha256:9cf9eb00b9cb70a5",
+      "title": "在途回复",
+      "summary": "已发回、未收到。"
+    },
+    "var:reportedFailed": {
+      "version": "sha256:74a31b6291f04187",
+      "title": "已报告失败",
+      "summary": "告知用户失败。"
+    },
+    "var:reportedOk": {
+      "version": "sha256:6ea4eb72289ee7ca",
+      "title": "已报告成功",
+      "summary": "告知用户成功。"
+    },
+    "var:reportedUnknown": {
+      "version": "sha256:d2a10c579f89ecfb",
+      "title": "已报告未知",
+      "summary": "告知用户结果未知。"
+    },
+    "var:requests": {
+      "version": "sha256:805b6d7e20e46838",
+      "title": "在途请求",
+      "summary": "已发送、未处理。"
+    },
+    "var:used": {
+      "version": "sha256:8bc64829958e4dda",
+      "title": "已用过的标识",
+      "summary": "不会重复使用。"
+    },
+    "var:waiting": {
+      "version": "sha256:446cb6078ecf6b35",
+      "title": "等待回复",
+      "summary": "客户端正在等待的提交。"
+    }
+  }
+}

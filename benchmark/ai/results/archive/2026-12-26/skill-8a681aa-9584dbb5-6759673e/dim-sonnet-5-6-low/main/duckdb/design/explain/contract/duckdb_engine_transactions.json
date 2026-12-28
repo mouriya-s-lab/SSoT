@@ -1,0 +1,314 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "duckdb_engine_transactions",
+  "items": {
+    "field:open": {
+      "version": "sha256:8cf662934121ef0e",
+      "title": "进行中的事务",
+      "summary": "尚未结束的事务。"
+    },
+    "field:rows": {
+      "version": "sha256:118ec5470df695f6",
+      "title": "已提交数据",
+      "summary": "当前已提交的数据行。"
+    },
+    "gherkin": {
+      "version": "sha256:e32d47d11c3fac3f",
+      "gherkin": {
+        "feature": "本地事务可见性与提交",
+        "narrative": "事务能看到什么，以及其改动如何生效。",
+        "rules": [
+          {
+            "id": "rule:inv:state",
+            "title": "数据一致性规则",
+            "description": "未完成的工作不会出现在已提交数据中。",
+            "sourceKeys": [
+              "inv:state"
+            ],
+            "scenarios": [
+              {
+                "id": "inv:state:1",
+                "title": "未提交写入保持私有",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "任意合法的数据库内容"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "执行任意操作"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "进行中的事务没有数据进入已提交部分"
+                  }
+                ],
+                "sourceKeys": [
+                  "inv:state"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:op:beginTx",
+            "title": "开始事务",
+            "description": "REQ-2",
+            "sourceKeys": [
+              "op:beginTx"
+            ],
+            "scenarios": [
+              {
+                "id": "op:beginTx:1",
+                "title": "生成快照",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "事务标识尚未使用"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "开始事务"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "它看到此刻已提交的数据"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:beginTx"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:op:writeRow",
+            "title": "写入",
+            "description": "在事务内插入或更新。",
+            "sourceKeys": [
+              "op:writeRow"
+            ],
+            "scenarios": [
+              {
+                "id": "op:writeRow:1",
+                "title": "写入暂不公开",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "进行中的事务，目标是新行或它可见的行"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "写入该行"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "只有该事务看到新值"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:writeRow"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:op:readRows",
+            "title": "读取",
+            "description": "REQ-2",
+            "sourceKeys": [
+              "op:readRows"
+            ],
+            "scenarios": [
+              {
+                "id": "op:readRows:1",
+                "title": "读取不受他人影响",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "进行中的事务"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "读取数据"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "得到快照叠加自己的写入"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:readRows"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:op:commitTx",
+            "title": "提交",
+            "description": "REQ-2",
+            "sourceKeys": [
+              "op:commitTx"
+            ],
+            "scenarios": [
+              {
+                "id": "op:commitTx:1",
+                "title": "提交成功",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "所写的行在快照之后未被改动"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "提交事务"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "可以提交成功，全部写入一起生效"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:commitTx"
+                ]
+              },
+              {
+                "id": "op:commitTx:2",
+                "title": "提交冲突",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "事务有写入，且期间他人已提交改动"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "提交事务"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "可报告冲突，此时它的写入全部不生效"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:commitTx"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:op:rollbackTx",
+            "title": "回滚",
+            "description": "REQ-2",
+            "sourceKeys": [
+              "op:rollbackTx"
+            ],
+            "scenarios": [
+              {
+                "id": "op:rollbackTx:1",
+                "title": "回滚后写入消失",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "进行中的事务"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "回滚事务"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "已提交数据保持不变"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:rollbackTx"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "inv:state": {
+      "version": "sha256:b81cc1810f3df1c5",
+      "title": "未结束事务不进入已提交数据",
+      "summary": "进行中的事务没有任何内容出现在已提交数据里。"
+    },
+    "module": {
+      "version": "sha256:be642da49e8afd00",
+      "title": "本地事务可见性与提交",
+      "summary": "快照读取、整体提交、不丢失更新。REQ-2"
+    },
+    "op:beginTx": {
+      "version": "sha256:686a65b7904d4f08",
+      "title": "开始事务",
+      "summary": "以当前已提交数据作为快照。REQ-2"
+    },
+    "op:commitTx": {
+      "version": "sha256:51153b2c6afa94ba",
+      "title": "提交事务",
+      "summary": "写入要么全部生效要么全不生效，不覆盖快照之后提交的行。REQ-2"
+    },
+    "op:readRows": {
+      "version": "sha256:8f42548827787442",
+      "title": "读取数据",
+      "summary": "快照加上本事务自己的写入。REQ-2"
+    },
+    "op:rollbackTx": {
+      "version": "sha256:9913948a947c58f3",
+      "title": "回滚事务",
+      "summary": "其写入永远不可见。REQ-2"
+    },
+    "op:writeRow": {
+      "version": "sha256:8a9cf68eb773d8f4",
+      "title": "写入一行",
+      "summary": "插入新行，或更新快照中的行。"
+    },
+    "state:Database": {
+      "version": "sha256:453cdbcac88629ec",
+      "title": "数据库",
+      "summary": "已提交数据与进行中的事务。"
+    },
+    "type:CommitResult": {
+      "version": "sha256:55245cd1b9101c43",
+      "title": "提交结果",
+      "summary": "提交是否生效。",
+      "quotes": {
+        "Committed": "已提交",
+        "Conflict": "冲突"
+      }
+    },
+    "type:RowId": {
+      "version": "sha256:b80bfb12036eeacc",
+      "title": "行标识",
+      "summary": "用来区分数据行。"
+    },
+    "type:TxId": {
+      "version": "sha256:8c6241634126cd8b",
+      "title": "事务标识",
+      "summary": "用来区分事务。"
+    },
+    "type:Txn": {
+      "version": "sha256:bd81cd63a6cb8ba6",
+      "title": "进行中的事务",
+      "summary": "开始时看到的数据，以及自己尚未提交的写入。"
+    },
+    "type:Value": {
+      "version": "sha256:2ae8485780453616",
+      "title": "行内容",
+      "summary": "一行数据的内容。"
+    },
+    "type:Version": {
+      "version": "sha256:0494ba9e7ab08a18",
+      "title": "已提交的行版本",
+      "summary": "内容以及写入它的事务。"
+    }
+  }
+}

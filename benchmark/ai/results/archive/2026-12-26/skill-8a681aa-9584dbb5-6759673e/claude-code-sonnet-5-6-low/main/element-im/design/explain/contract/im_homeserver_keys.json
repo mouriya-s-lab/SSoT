@@ -1,0 +1,343 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "im_homeserver_keys",
+  "items": {
+    "field:changes": {
+      "version": "sha256:f8352a266ad15393",
+      "title": "Change stream",
+      "description": "Announcements in order."
+    },
+    "field:devices": {
+      "version": "sha256:fd798d60998f2c9f",
+      "title": "Known devices",
+      "description": "All registered devices."
+    },
+    "field:keyed": {
+      "version": "sha256:fb7872b302671baa",
+      "title": "Devices with keys",
+      "description": "Devices whose keys have been uploaded."
+    },
+    "gherkin": {
+      "version": "sha256:73a6ed7ca63596b7",
+      "gherkin": {
+        "feature": "Device key directory",
+        "narrative": "Publishes devices and their identity keys, and a stream of changes so that others learn when keys appear.",
+        "background": [
+          {
+            "keyword": "Given",
+            "text": "The server maintains a device directory and its change stream."
+          }
+        ],
+        "rules": [
+          {
+            "id": "rule:op:registerDevice",
+            "title": "Registering a device",
+            "description": "Announcing at this point is optional.",
+            "sourceKeys": [
+              "op:registerDevice"
+            ],
+            "scenarios": [
+              {
+                "id": "op:registerDevice:1",
+                "title": "New device",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "device D is unknown"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "D is registered"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "D becomes known"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "Allowed outcome 1 or 2, chosen by the implementation: D is announced, or it is not announced yet"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:registerDevice"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:op:uploadDeviceKeys",
+            "title": "Available keys are announced",
+            "description": "An earlier empty answer gets corrected.",
+            "sourceKeys": [
+              "op:uploadDeviceKeys"
+            ],
+            "scenarios": [
+              {
+                "id": "op:uploadDeviceKeys:1",
+                "title": "Uploading keys",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "device D is registered"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "keys for D are uploaded"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "D is listed with keys"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "D is announced in the change stream"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:uploadDeviceKeys"
+                ]
+              },
+              {
+                "id": "op:uploadDeviceKeys:2",
+                "title": "Unregistered device",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "device D is not registered"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "keys for D are uploaded"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the upload is not accepted"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:uploadDeviceKeys"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:op:queryDevice",
+            "title": "Looking up a device",
+            "description": "Looking up changes nothing.",
+            "sourceKeys": [
+              "op:queryDevice"
+            ],
+            "scenarios": [
+              {
+                "id": "op:queryDevice:1",
+                "title": "Device with keys",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "D has uploaded keys"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "D is looked up"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the answer is 'device with keys'"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:queryDevice"
+                ]
+              },
+              {
+                "id": "op:queryDevice:2",
+                "title": "Device without keys",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "D is registered without keys"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "D is looked up"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the answer is 'device without keys'"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:queryDevice"
+                ]
+              },
+              {
+                "id": "op:queryDevice:3",
+                "title": "Unknown device",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "D was never registered"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "D is looked up"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the answer is 'unknown device'"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:queryDevice"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:op:changesSince",
+            "title": "Reading announcements",
+            "description": "The reader's position cannot be beyond the end of the stream.",
+            "sourceKeys": [
+              "op:changesSince"
+            ],
+            "scenarios": [
+              {
+                "id": "op:changesSince:1",
+                "title": "Catching up",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a subscriber has processed some announcements"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it asks for the rest"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it receives all later announcements in order"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:changesSince"
+                ]
+              },
+              {
+                "id": "op:changesSince:2",
+                "title": "Position past the end",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the stream is shorter than the given position"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "announcements are requested"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the request is not accepted"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:changesSince"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:inv:state",
+            "title": "Keys belong to known devices",
+            "description": "This holds at all times.",
+            "sourceKeys": [
+              "inv:state"
+            ],
+            "scenarios": [
+              {
+                "id": "inv:state:1",
+                "title": "Listed keys",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a device is listed with keys"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the directory is inspected"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "that device is also registered"
+                  }
+                ],
+                "sourceKeys": [
+                  "inv:state"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "inv:state": {
+      "version": "sha256:acc73e239118b2f5",
+      "title": "Keys belong to known devices",
+      "description": "A device with keys is always a known device."
+    },
+    "module": {
+      "version": "sha256:6438c82c2d74233a",
+      "title": "Device key directory",
+      "summary": "Publishes devices and their identity keys, and a stream of changes so that others learn when keys appear."
+    },
+    "op:changesSince": {
+      "version": "sha256:329fed4c7a1d42bf",
+      "title": "Read new announcements",
+      "description": "A subscriber reads what it has not yet processed."
+    },
+    "op:queryDevice": {
+      "version": "sha256:ae8aab0930b84ec5",
+      "title": "Look up a device",
+      "description": "Reports unknown, without keys, or with keys."
+    },
+    "op:registerDevice": {
+      "version": "sha256:601ccffd3eb9afe2",
+      "title": "Register a device",
+      "description": "Whether it is announced before it has keys is the implementation's choice."
+    },
+    "op:uploadDeviceKeys": {
+      "version": "sha256:03e3035996940baf",
+      "title": "Upload device keys",
+      "description": "Newly available keys are announced."
+    },
+    "state:Directory": {
+      "version": "sha256:c10a5459201f3874",
+      "title": "Directory",
+      "description": "Known devices, those with keys and the announced changes."
+    },
+    "type:DeviceId": {
+      "version": "sha256:01e35560eb27f984",
+      "title": "Device identifier",
+      "description": "Names one device."
+    },
+    "type:Listing": {
+      "version": "sha256:a66dbb64c9966d32",
+      "title": "Lookup answer",
+      "description": "What the directory knows about a device.",
+      "quotes": {
+        "Unknown": "Unknown device",
+        "NoKeys": "Device without keys",
+        "HasKeys": "Device with keys"
+      }
+    }
+  }
+}

@@ -1,0 +1,54 @@
+-- @title: Room Event Authority
+-- Verdicts on room events and the accepted frontier from which current room state is resolved.
+-- Authorization rule contents and the state resolution algorithm stay unspecified.
+module elementIm_homeserver_roomAuthority
+exports
+  types
+    EventId; struct Verdict; struct Pdu; struct Judged
+  operations
+    admit : Pdu ==> Verdict;
+    stateBasis : () ==> set of EventId
+definitions
+types
+  EventId = token;
+  Verdict = <Accepted> | <SoftFailed> | <Rejected> | <MissingDeps>;
+  Pdu :: id : EventId
+         prev : set of EventId
+         auth : set of EventId;
+  Judged :: verdict : Verdict
+            auth : set of EventId
+  inv j == j.verdict <> <MissingDeps>;
+
+state Room of
+  events   : map EventId to Judged
+  frontier : set of EventId
+-- REQ-2, REQ-3, REQ-4: only accepted events form the frontier; nothing not rejected rests on a rejected auth event.
+inv mk_Room(es, fr) ==
+  fr subset dom es and
+  (forall e in set fr & es(e).verdict = <Accepted>) and
+  (forall e in set dom es & es(e).verdict <> <Rejected> =>
+     forall a in set es(e).auth & a in set dom es and es(a).verdict <> <Rejected>)
+init s == s = mk_Room({|->}, {})
+end
+
+operations
+  -- REQ-2: an event citing a rejected auth event is rejected.
+  -- REQ-3: a soft failed event is recorded but does not enter the frontier.
+  -- REQ-4: an accepted event replaces its predecessors on the frontier.
+  admit(p : Pdu) r : Verdict
+  ext wr events, frontier
+  pre p.id not in set dom events
+  post if not ((p.prev union p.auth) subset dom events~)
+       then r = <MissingDeps> and events = events~ and frontier = frontier~
+       else r <> <MissingDeps> and
+            events = events~ munion {p.id |-> mk_Judged(r, p.auth)} and
+            ((exists a in set p.auth & events~(a).verdict = <Rejected>) => r = <Rejected>) and
+            ((r = <Accepted> and frontier = (frontier~ \ p.prev) union {p.id}) or
+             (r <> <Accepted> and frontier = frontier~));
+
+  -- REQ-4: current room state is resolved from the states at these events.
+  stateBasis() r : set of EventId
+  ext rd frontier
+  post r = frontier;
+
+end elementIm_homeserver_roomAuthority

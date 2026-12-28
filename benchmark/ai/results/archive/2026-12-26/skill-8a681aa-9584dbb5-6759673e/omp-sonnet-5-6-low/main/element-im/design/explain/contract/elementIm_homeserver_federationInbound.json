@@ -1,0 +1,103 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "elementIm_homeserver_federationInbound",
+  "items": {
+    "field:waiting": {
+      "version": "sha256:03141f503d5ae8ae",
+      "title": "等待中的事件"
+    },
+    "gherkin": {
+      "version": "sha256:01aeb7fde6a24dbe",
+      "gherkin": {
+        "feature": "联邦事件收件区",
+        "narrative": "已确认收到的事件在放行前一直保留。",
+        "rules": [
+          {
+            "title": "事件保留到放行为止",
+            "sourceKeys": [
+              "op:receive",
+              "op:complete"
+            ],
+            "scenarios": [
+              {
+                "title": "接收事件",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "远端服务器发来一个事件"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "事件进入收件区"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "它加入等待中的事件"
+                  }
+                ]
+              },
+              {
+                "title": "放行事件",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "某事件正在等待"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "处理进程放行它"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "它离开等待列表"
+                  }
+                ]
+              },
+              {
+                "title": "放行不存在的事件",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "某事件并未在等待"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "请求放行"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "该调用不被允许"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:c3b3897582d8fa83",
+      "title": "联邦事件收件区",
+      "summary": "已向远端服务器确认收到的事件保存在这里，直到处理进程放行。不解读事件内容。"
+    },
+    "op:complete": {
+      "version": "sha256:a31db9767c89b023",
+      "title": "放行事件",
+      "description": "仅限等待中的事件，放行后移出。"
+    },
+    "op:receive": {
+      "version": "sha256:6f71d33e44aaacc4",
+      "title": "接收事件",
+      "description": "已确认收到的事件会被保存。"
+    },
+    "state:Intake": {
+      "version": "sha256:084c2277a39f5c1d",
+      "title": "收件记录",
+      "description": "等待处理的事件，起初为空。"
+    }
+  }
+}

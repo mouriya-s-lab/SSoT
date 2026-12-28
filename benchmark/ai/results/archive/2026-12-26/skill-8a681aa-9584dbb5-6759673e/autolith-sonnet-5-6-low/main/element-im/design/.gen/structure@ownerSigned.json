@@ -1,0 +1,573 @@
+{
+  "generatedBy": "ssot gen",
+  "elements": [
+    {
+      "fqn": "elementIm",
+      "kind": "system",
+      "parent": null,
+      "children": [
+        "elementIm.bus",
+        "elementIm.database",
+        "elementIm.homeserver",
+        "elementIm.localStore",
+        "elementIm.webApp"
+      ],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIm.bus",
+      "kind": "container",
+      "parent": "elementIm",
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIm.database",
+      "kind": "store",
+      "parent": "elementIm",
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIm.homeserver",
+      "kind": "container",
+      "parent": "elementIm",
+      "children": [
+        "elementIm.homeserver.admission",
+        "elementIm.homeserver.clientApi",
+        "elementIm.homeserver.delivery",
+        "elementIm.homeserver.keyDirectory",
+        "elementIm.homeserver.membership",
+        "elementIm.homeserver.roomState"
+      ],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIm.homeserver.admission",
+      "kind": "component",
+      "parent": "elementIm.homeserver",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": null,
+      "business": false,
+      "contract": {
+        "module": "elementIm_homeserver_admission"
+      }
+    },
+    {
+      "fqn": "elementIm.homeserver.clientApi",
+      "kind": "component",
+      "parent": "elementIm.homeserver",
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIm.homeserver.delivery",
+      "kind": "component",
+      "parent": "elementIm.homeserver",
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIm.homeserver.keyDirectory",
+      "kind": "component",
+      "parent": "elementIm.homeserver",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": null,
+      "business": false,
+      "contract": {
+        "module": "elementIm_homeserver_keyDirectory"
+      }
+    },
+    {
+      "fqn": "elementIm.homeserver.membership",
+      "kind": "component",
+      "parent": "elementIm.homeserver",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": null,
+      "business": false,
+      "contract": {
+        "module": "elementIm_homeserver_membership"
+      }
+    },
+    {
+      "fqn": "elementIm.homeserver.roomState",
+      "kind": "component",
+      "parent": "elementIm.homeserver",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": null,
+      "business": false,
+      "contract": {
+        "module": "elementIm_homeserver_roomState"
+      }
+    },
+    {
+      "fqn": "elementIm.localStore",
+      "kind": "store",
+      "parent": "elementIm",
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIm.webApp",
+      "kind": "container",
+      "parent": "elementIm",
+      "children": [
+        "elementIm.webApp.deviceTrust",
+        "elementIm.webApp.shell",
+        "elementIm.webApp.widgetHost"
+      ],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIm.webApp.deviceTrust",
+      "kind": "component",
+      "parent": "elementIm.webApp",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": null,
+      "business": false,
+      "contract": {
+        "module": "elementIm_webApp_deviceTrust"
+      }
+    },
+    {
+      "fqn": "elementIm.webApp.shell",
+      "kind": "component",
+      "parent": "elementIm.webApp",
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIm.webApp.widgetHost",
+      "kind": "component",
+      "parent": "elementIm.webApp",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": null,
+      "business": false,
+      "contract": {
+        "module": "elementIm_webApp_widgetHost"
+      }
+    },
+    {
+      "fqn": "identity",
+      "kind": "system",
+      "parent": null,
+      "children": [],
+      "tags": [
+        "external"
+      ],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "notify",
+      "kind": "system",
+      "parent": null,
+      "children": [],
+      "tags": [
+        "external"
+      ],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "operator",
+      "kind": "actor",
+      "parent": null,
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "remote",
+      "kind": "system",
+      "parent": null,
+      "children": [],
+      "tags": [
+        "external"
+      ],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "user",
+      "kind": "actor",
+      "parent": null,
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "widgets",
+      "kind": "system",
+      "parent": null,
+      "children": [],
+      "tags": [
+        "external"
+      ],
+      "group": null,
+      "business": false,
+      "contract": null
+    }
+  ],
+  "relations": [
+    {
+      "source": "elementIm",
+      "target": "identity",
+      "title": "looks up contacts in"
+    },
+    {
+      "source": "elementIm",
+      "target": "notify",
+      "title": "notifies and bridges through"
+    },
+    {
+      "source": "elementIm",
+      "target": "remote",
+      "title": "shares rooms with"
+    },
+    {
+      "source": "elementIm",
+      "target": "widgets",
+      "title": "embeds pages from"
+    },
+    {
+      "source": "elementIm.homeserver",
+      "target": "elementIm.bus",
+      "title": "coordinates processes through"
+    },
+    {
+      "source": "elementIm.homeserver",
+      "target": "elementIm.database",
+      "title": "persists in"
+    },
+    {
+      "source": "elementIm.homeserver",
+      "target": "notify",
+      "title": "notifies and bridges through"
+    },
+    {
+      "source": "elementIm.homeserver",
+      "target": "remote",
+      "title": "joins rooms and sends events to"
+    },
+    {
+      "source": "elementIm.homeserver.admission",
+      "target": "elementIm.database",
+      "title": "stages received events in"
+    },
+    {
+      "source": "elementIm.homeserver.admission",
+      "target": "elementIm.homeserver.membership",
+      "title": "passes invitations to"
+    },
+    {
+      "source": "elementIm.homeserver.admission",
+      "target": "elementIm.homeserver.roomState",
+      "title": "adds accepted events to"
+    },
+    {
+      "source": "elementIm.homeserver.clientApi",
+      "target": "elementIm.bus",
+      "title": "follows changes through"
+    },
+    {
+      "source": "elementIm.homeserver.clientApi",
+      "target": "elementIm.homeserver.keyDirectory",
+      "title": "uploads and queries keys in"
+    },
+    {
+      "source": "elementIm.homeserver.clientApi",
+      "target": "elementIm.homeserver.membership",
+      "title": "requests membership changes from"
+    },
+    {
+      "source": "elementIm.homeserver.clientApi",
+      "target": "elementIm.homeserver.roomState",
+      "title": "reads and appends history in"
+    },
+    {
+      "source": "elementIm.homeserver.delivery",
+      "target": "notify",
+      "title": "notifies and bridges through"
+    },
+    {
+      "source": "elementIm.homeserver.delivery",
+      "target": "remote",
+      "title": "sends events to"
+    },
+    {
+      "source": "elementIm.homeserver.keyDirectory",
+      "target": "elementIm.database",
+      "title": "persists keys in"
+    },
+    {
+      "source": "elementIm.homeserver.membership",
+      "target": "elementIm.database",
+      "title": "records local membership in"
+    },
+    {
+      "source": "elementIm.homeserver.membership",
+      "target": "elementIm.homeserver.roomState",
+      "title": "checks room state in"
+    },
+    {
+      "source": "elementIm.homeserver.membership",
+      "target": "remote",
+      "title": "joins rooms through"
+    },
+    {
+      "source": "elementIm.homeserver.roomState",
+      "target": "elementIm.bus",
+      "title": "announces changes through"
+    },
+    {
+      "source": "elementIm.homeserver.roomState",
+      "target": "elementIm.database",
+      "title": "persists"
+    },
+    {
+      "source": "elementIm.homeserver.roomState",
+      "target": "elementIm.homeserver.delivery",
+      "title": "hands new events to"
+    },
+    {
+      "source": "elementIm.webApp",
+      "target": "elementIm.homeserver",
+      "title": "sends, syncs and fetches keys through"
+    },
+    {
+      "source": "elementIm.webApp",
+      "target": "elementIm.localStore",
+      "title": "keeps session and keys in"
+    },
+    {
+      "source": "elementIm.webApp",
+      "target": "identity",
+      "title": "looks up contacts in"
+    },
+    {
+      "source": "elementIm.webApp",
+      "target": "widgets",
+      "title": "embeds pages from"
+    },
+    {
+      "source": "elementIm.webApp.deviceTrust",
+      "target": "elementIm.homeserver.keyDirectory",
+      "title": "fetches device keys from"
+    },
+    {
+      "source": "elementIm.webApp.deviceTrust",
+      "target": "elementIm.localStore",
+      "title": "keeps trusted identities in"
+    },
+    {
+      "source": "elementIm.webApp.shell",
+      "target": "elementIm.homeserver.clientApi",
+      "title": "synchronises and sends through"
+    },
+    {
+      "source": "elementIm.webApp.shell",
+      "target": "elementIm.localStore",
+      "title": "keeps the session in"
+    },
+    {
+      "source": "elementIm.webApp.shell",
+      "target": "elementIm.webApp.deviceTrust",
+      "title": "asks who may read"
+    },
+    {
+      "source": "elementIm.webApp.shell",
+      "target": "elementIm.webApp.widgetHost",
+      "title": "embeds widgets through"
+    },
+    {
+      "source": "elementIm.webApp.shell",
+      "target": "identity",
+      "title": "looks up contacts in"
+    },
+    {
+      "source": "elementIm.webApp.widgetHost",
+      "target": "widgets",
+      "title": "loads and exchanges messages with"
+    },
+    {
+      "source": "operator",
+      "target": "elementIm",
+      "title": "administers"
+    },
+    {
+      "source": "operator",
+      "target": "elementIm.homeserver",
+      "title": "administers"
+    },
+    {
+      "source": "operator",
+      "target": "elementIm.homeserver.clientApi",
+      "title": "administers"
+    },
+    {
+      "source": "remote",
+      "target": "elementIm",
+      "title": "sends room traffic to"
+    },
+    {
+      "source": "remote",
+      "target": "elementIm.homeserver",
+      "title": "sends events and invitations to"
+    },
+    {
+      "source": "remote",
+      "target": "elementIm.homeserver.admission",
+      "title": "sends events and invitations to"
+    },
+    {
+      "source": "user",
+      "target": "elementIm",
+      "title": "uses for messaging"
+    },
+    {
+      "source": "user",
+      "target": "elementIm.webApp",
+      "title": "reads and sends messages"
+    },
+    {
+      "source": "user",
+      "target": "elementIm.webApp.shell",
+      "title": "reads and sends messages"
+    },
+    {
+      "source": "widgets",
+      "target": "elementIm",
+      "title": "requests actions from"
+    },
+    {
+      "source": "widgets",
+      "target": "elementIm.webApp",
+      "title": "requests actions from"
+    },
+    {
+      "source": "widgets",
+      "target": "elementIm.webApp.widgetHost",
+      "title": "requests actions from"
+    }
+  ],
+  "views": [
+    {
+      "id": "elementImView",
+      "of": "elementIm",
+      "nodes": [
+        "elementIm",
+        "elementIm.bus",
+        "elementIm.database",
+        "elementIm.homeserver",
+        "elementIm.localStore",
+        "elementIm.webApp",
+        "identity",
+        "notify",
+        "operator",
+        "remote",
+        "user",
+        "widgets"
+      ]
+    },
+    {
+      "id": "homeserverView",
+      "of": "elementIm.homeserver",
+      "nodes": [
+        "elementIm.bus",
+        "elementIm.database",
+        "elementIm.homeserver",
+        "elementIm.homeserver.admission",
+        "elementIm.homeserver.clientApi",
+        "elementIm.homeserver.delivery",
+        "elementIm.homeserver.keyDirectory",
+        "elementIm.homeserver.membership",
+        "elementIm.homeserver.roomState",
+        "elementIm.webApp",
+        "notify",
+        "operator",
+        "remote"
+      ]
+    },
+    {
+      "id": "index",
+      "of": null,
+      "nodes": [
+        "elementIm",
+        "identity",
+        "notify",
+        "operator",
+        "remote",
+        "user",
+        "widgets"
+      ]
+    },
+    {
+      "id": "webAppView",
+      "of": "elementIm.webApp",
+      "nodes": [
+        "elementIm.homeserver",
+        "elementIm.localStore",
+        "elementIm.webApp",
+        "elementIm.webApp.deviceTrust",
+        "elementIm.webApp.shell",
+        "elementIm.webApp.widgetHost",
+        "identity",
+        "user",
+        "widgets"
+      ]
+    }
+  ]
+}

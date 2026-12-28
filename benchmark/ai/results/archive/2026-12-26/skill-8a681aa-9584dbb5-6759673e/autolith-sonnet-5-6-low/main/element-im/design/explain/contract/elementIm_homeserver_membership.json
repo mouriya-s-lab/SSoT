@@ -1,0 +1,458 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "elementIm_homeserver_membership",
+  "items": {
+    "field:rule": {
+      "version": "sha256:89feb5877f8269f7",
+      "title": "Current join rule",
+      "description": "Who may join now."
+    },
+    "field:users": {
+      "version": "sha256:f61f4f3e2823560f",
+      "title": "User records",
+      "description": "What is known about each user."
+    },
+    "fn:outsideOf": {
+      "version": "sha256:58304a7c2a8a158b",
+      "title": "Waiting outside invitation",
+      "description": "Whether an outside invitation is waiting for the user."
+    },
+    "fn:roomOf": {
+      "version": "sha256:8994330ce32e1000",
+      "title": "Membership according to the room",
+      "description": "The room membership of a user, or none."
+    },
+    "gherkin": {
+      "version": "sha256:2792e86cfd06e669",
+      "gherkin": {
+        "feature": "Local user membership",
+        "narrative": "Entry is decided by the room, never by an outside invitation alone. REQ-2",
+        "rules": [
+          {
+            "id": "rule-1",
+            "title": "Outside invitations",
+            "description": "They are kept apart from room membership.",
+            "sourceKeys": [
+              "op:receiveOutsideInvite"
+            ],
+            "scenarios": [
+              {
+                "id": "s-1-1",
+                "title": "An invitation arrives from another server",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the room says nothing about Alice"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "an outside invitation for Alice arrives"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it is shown as waiting and the room still says nothing about her"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:receiveOutsideInvite"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule-2",
+            "title": "Room membership",
+            "description": "The room's word is recorded as given.",
+            "sourceKeys": [
+              "op:applyRoomState"
+            ],
+            "scenarios": [
+              {
+                "id": "s-2-1",
+                "title": "The room bans a user",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Alice has a waiting outside invitation"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the room records Alice as banned"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "she is banned and the invitation is still waiting"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:applyRoomState"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule-3",
+            "title": "Join rule",
+            "description": "The newest rule applies.",
+            "sourceKeys": [
+              "op:applyJoinRule"
+            ],
+            "scenarios": [
+              {
+                "id": "s-3-1",
+                "title": "The room opens",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the room is for invited users only"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the rule changes to public"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "anyone not banned may join"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:applyJoinRule"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule-4",
+            "title": "Declining an invitation",
+            "description": "Declining needs no answer from the other server.",
+            "sourceKeys": [
+              "op:rejectOutsideInvite"
+            ],
+            "scenarios": [
+              {
+                "id": "s-4-1",
+                "title": "Declining a waiting invitation",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Alice has a waiting outside invitation"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "she declines it"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "no invitation is waiting and her room membership is unchanged"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:rejectOutsideInvite"
+                ]
+              },
+              {
+                "id": "s-4-2",
+                "title": "Nothing to decline",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Alice has no waiting invitation"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "she tries to decline one"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the request is not allowed"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:rejectOutsideInvite"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule-5",
+            "title": "Joining",
+            "description": "REQ-2",
+            "sourceKeys": [
+              "op:join"
+            ],
+            "scenarios": [
+              {
+                "id": "s-5-1",
+                "title": "Invited by the room",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the room records Alice as invited"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "she joins"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "she is joined and any waiting outside invitation is cleared"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:join"
+                ]
+              },
+              {
+                "id": "s-5-2",
+                "title": "Public room",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the room is public and Alice is not banned"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "she joins"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "she is joined"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:join"
+                ]
+              },
+              {
+                "id": "s-5-3",
+                "title": "Only an outside invitation",
+                "kind": "forbidden",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the room is for invited users only and Alice has just an outside invitation"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "she tries to join"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the join is refused and nothing changes"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:join"
+                ]
+              },
+              {
+                "id": "s-5-4",
+                "title": "Banned user",
+                "kind": "forbidden",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the room is public and Alice is banned"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "she tries to join"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the join is refused and nothing changes"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:join"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule-6",
+            "title": "Forgetting",
+            "description": "Only an inactive room with no waiting invitation can be forgotten.",
+            "sourceKeys": [
+              "op:forget"
+            ],
+            "scenarios": [
+              {
+                "id": "s-6-1",
+                "title": "Forgetting a room that was left",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Alice left the room and has no waiting invitation"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "she forgets the room"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the room is forgotten for her"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:forget"
+                ]
+              },
+              {
+                "id": "s-6-2",
+                "title": "Invitation still waiting",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Alice has a waiting outside invitation"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "she tries to forget the room"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the request is not allowed"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:forget"
+                ]
+              },
+              {
+                "id": "s-6-3",
+                "title": "Still a member",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Alice is joined"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "she tries to forget the room"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the request is not allowed"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:forget"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:fe793a150cacbe67",
+      "title": "Local user membership",
+      "summary": "Keeps what the room itself says apart from invitations received from outside it, so that an outside invitation cannot grant entry and a pending one can always be cleared. REQ-2"
+    },
+    "op:applyJoinRule": {
+      "version": "sha256:41c0e9029804145e",
+      "title": "Change the join rule",
+      "description": "Records the new rule."
+    },
+    "op:applyRoomState": {
+      "version": "sha256:1780b9a4ee349d29",
+      "title": "Apply room membership",
+      "description": "Records what the room says and leaves any outside invitation as it is."
+    },
+    "op:forget": {
+      "version": "sha256:3f6a041221802f15",
+      "title": "Forget the room",
+      "description": "Not allowed while an invitation is waiting or the user is invited or joined."
+    },
+    "op:join": {
+      "version": "sha256:79002a50719625ba",
+      "title": "Join the room",
+      "description": "Only the room membership or the join rule can allow a join. REQ-2"
+    },
+    "op:receiveOutsideInvite": {
+      "version": "sha256:8b5163727415e6e5",
+      "title": "Receive an outside invitation",
+      "description": "The invitation is unverified and is kept apart from the room's own membership."
+    },
+    "op:rejectOutsideInvite": {
+      "version": "sha256:227a8934f8c2e621",
+      "title": "Decline an outside invitation",
+      "description": "A waiting invitation can always be cleared, whatever the other server answers."
+    },
+    "state:Members": {
+      "version": "sha256:267ce5214f7da1d1",
+      "title": "Membership records",
+      "description": "The join rule and each user's record. A new room is for invited users only."
+    },
+    "type:Forgotten": {
+      "version": "sha256:3ba9488fe14bdfe6",
+      "title": "Forgotten room",
+      "description": "A forgotten room has no waiting invitation and no active membership."
+    },
+    "type:Invitation": {
+      "version": "sha256:35682aa64fcb44fe",
+      "title": "Outside invitation",
+      "description": "Whether an invitation received from outside the room is waiting.",
+      "quotes": {
+        "Pending": "Waiting",
+        "NoInvitation": "None waiting"
+      }
+    },
+    "type:JoinResult": {
+      "version": "sha256:c8e4ada73efec216",
+      "title": "Join outcome",
+      "description": "Whether a join succeeded.",
+      "quotes": {
+        "Done": "Joined",
+        "Refused": "Refused"
+      }
+    },
+    "type:JoinRule": {
+      "version": "sha256:1e64ad30a9ab4eb9",
+      "title": "Join rule",
+      "description": "Who may join the room.",
+      "quotes": {
+        "Public": "Anyone not banned",
+        "InviteOnly": "Invited users only"
+      }
+    },
+    "type:Known": {
+      "version": "sha256:75209e4b0c8b3e7e",
+      "title": "Remembered room",
+      "description": "The room membership, if any, and any waiting outside invitation."
+    },
+    "type:Membership": {
+      "version": "sha256:7bcb18eae86a7209",
+      "title": "Room membership",
+      "description": "What the room says about a user.",
+      "quotes": {
+        "Invited": "Invited",
+        "Joined": "Joined",
+        "Left": "Left",
+        "Banned": "Banned"
+      }
+    },
+    "type:Record": {
+      "version": "sha256:d02649763c599063",
+      "title": "User record",
+      "description": "The room is either remembered or forgotten by the user."
+    },
+    "type:UserId": {
+      "version": "sha256:f23acfd0db94ae57",
+      "title": "User identifier",
+      "description": "Identifies one user."
+    }
+  }
+}

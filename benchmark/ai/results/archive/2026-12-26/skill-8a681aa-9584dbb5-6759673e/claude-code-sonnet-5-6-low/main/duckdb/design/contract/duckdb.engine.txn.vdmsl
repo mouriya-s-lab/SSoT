@@ -1,0 +1,58 @@
+-- @title: Commit Validation Against Concurrent Schema Change
+-- Decides whether a transaction built on an older snapshot may still take effect.
+-- Precision stops at one table and one not-null rule; row payloads and other constraints stay unspecified.
+module duckdb_engine_txn
+exports
+  types
+    RowId; Snapshot; struct Cell; struct Outcome
+  operations
+    snapshot : () ==> Snapshot;
+    commitInsert : Snapshot * RowId * Cell ==> Outcome;
+    commitNotNull : Snapshot ==> Outcome
+definitions
+types
+  RowId = token;
+  Snapshot = nat;
+  Cell = <Null> | <Value>;
+  Outcome = <Committed> | <Conflict> | <Rejected>;
+
+state Table of
+  rows    : map RowId to Cell
+  notNull : bool
+  clock   : nat
+  dataAt  : nat
+  shapeAt : nat
+inv mk_Table(rows, notNull, clock, dataAt, shapeAt) ==
+  (notNull => <Null> not in set rng rows) and dataAt <= clock and shapeAt <= clock
+init s == s = mk_Table({|->}, false, 0, 0, 0)
+end
+
+operations
+  snapshot() r : Snapshot
+  ext rd clock
+  post r = clock;
+
+  -- REQ-3: a failed commit leaves nothing behind, and a committed row never breaks the current rule.
+  commitInsert(base : Snapshot, id : RowId, cell : Cell) r : Outcome
+  ext rd notNull, shapeAt
+      wr rows, clock, dataAt
+  pre base <= clock and id not in set dom rows
+  post (r = <Committed> and not (notNull and cell = <Null>) and
+        rows = rows~ munion {id |-> cell} and clock = clock~ + 1 and dataAt = clock) or
+       (r = <Conflict> and shapeAt > base and rows = rows~ and clock = clock~ and dataAt = dataAt~) or
+       (r = <Rejected> and notNull and cell = <Null> and
+        rows = rows~ and clock = clock~ and dataAt = dataAt~);
+
+  -- REQ-3: a rule added on an old snapshot cannot take effect over a row it does not allow.
+  commitNotNull(base : Snapshot) r : Outcome
+  ext rd rows, dataAt
+      wr notNull, clock, shapeAt
+  pre base <= clock
+  post (r = <Committed> and <Null> not in set rng rows and
+        notNull and clock = clock~ + 1 and shapeAt = clock) or
+       (r = <Conflict> and (dataAt > base or shapeAt > base) and
+        notNull = notNull~ and clock = clock~ and shapeAt = shapeAt~) or
+       (r = <Rejected> and <Null> in set rng rows and
+        notNull = notNull~ and clock = clock~ and shapeAt = shapeAt~);
+
+end duckdb_engine_txn

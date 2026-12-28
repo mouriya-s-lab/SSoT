@@ -1,0 +1,319 @@
+{
+  "schema": 1,
+  "carrier": "quint",
+  "module": "commit_durability",
+  "items": {
+    "action:acknowledge": {
+      "version": "sha256:c0479689fa7b5db6",
+      "title": "Report success",
+      "summary": "Only after the record is complete. REQ-3"
+    },
+    "action:appendLog": {
+      "version": "sha256:410bfc45ba459727",
+      "title": "Write the log record",
+      "summary": "Stores the commit."
+    },
+    "action:crash": {
+      "version": "sha256:97de95e30876abc5",
+      "title": "Process crash",
+      "summary": "Work in memory is lost."
+    },
+    "action:crashMidAppend": {
+      "version": "sha256:e423988e1da8ceab",
+      "title": "Crash while writing",
+      "summary": "Leaves an incomplete record."
+    },
+    "action:damageStorage": {
+      "version": "sha256:aa697d85e5db7808",
+      "title": "Storage damage",
+      "summary": "A written record is harmed while the database is down."
+    },
+    "action:finishCheckpoint": {
+      "version": "sha256:f860f9c56540208b",
+      "title": "Publish the checkpoint",
+      "summary": "Updates the database file."
+    },
+    "action:requestCommit": {
+      "version": "sha256:bfe9141cb3ba5e8f",
+      "title": "Request a commit",
+      "summary": "A new transaction asks to commit."
+    },
+    "action:restart": {
+      "version": "sha256:e272904697144077",
+      "title": "Restart and recover",
+      "summary": "Opens the database or reports damage."
+    },
+    "action:startCheckpoint": {
+      "version": "sha256:3f985e05311d034e",
+      "title": "Start a checkpoint",
+      "summary": "Gathers commits for the new file."
+    },
+    "gherkin": {
+      "version": "sha256:aed381f8f35ec005",
+      "gherkin": {
+        "feature": "Commit durability across checkpoints and crashes",
+        "narrative": "Acknowledged commits must survive crashes and checkpoints.",
+        "rules": [
+          {
+            "id": "rule:property:ackedNeverDiscarded",
+            "title": "Acknowledged commits are never lost",
+            "description": "Every commit reported as successful is still stored. REQ-3",
+            "sourceKeys": [
+              "property:ackedNeverDiscarded"
+            ],
+            "scenarios": [
+              {
+                "id": "safety:ackedNeverDiscarded",
+                "title": "Acknowledged commits are never lost",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the system in any reachable situation, including reordering and crashes"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "any participant takes a step"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "Every commit reported as successful is still stored. REQ-3"
+                  }
+                ],
+                "sourceKeys": [
+                  "property:ackedNeverDiscarded"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:property:ackedReadableWhenOpen",
+            "title": "Acknowledged commits are readable after opening",
+            "description": "While the database is open, every acknowledged commit is readable. REQ-3",
+            "sourceKeys": [
+              "property:ackedReadableWhenOpen"
+            ],
+            "scenarios": [
+              {
+                "id": "safety:ackedReadableWhenOpen",
+                "title": "Acknowledged commits are readable after opening",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the system in any reachable situation, including reordering and crashes"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "any participant takes a step"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "While the database is open, every acknowledged commit is readable. REQ-3"
+                  }
+                ],
+                "sourceKeys": [
+                  "property:ackedReadableWhenOpen"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:property:onlyUnackedTailsDropped",
+            "title": "Recovery drops only unacknowledged work",
+            "description": "Discarded incomplete records were never acknowledged. REQ-3",
+            "sourceKeys": [
+              "property:onlyUnackedTailsDropped"
+            ],
+            "scenarios": [
+              {
+                "id": "safety:onlyUnackedTailsDropped",
+                "title": "Recovery drops only unacknowledged work",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the system in any reachable situation, including reordering and crashes"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "any participant takes a step"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "Discarded incomplete records were never acknowledged. REQ-3"
+                  }
+                ],
+                "sourceKeys": [
+                  "property:onlyUnackedTailsDropped"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:witnesses",
+            "title": "Key business scenarios",
+            "sourceKeys": [
+              "target:witnessCommitSurvivedPublish",
+              "target:witnessReopenedAfterTornTail",
+              "target:witnessDamagedAcked"
+            ],
+            "scenarios": [
+              {
+                "id": "trace:commit_durability:witnessCommitSurvivedPublish",
+                "title": "A commit made during a checkpoint survives",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a checkpoint is running"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a commit is logged and acknowledged, then the checkpoint is published"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "that commit is still kept in the log"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessCommitSurvivedPublish"
+                ]
+              },
+              {
+                "id": "trace:commit_durability:witnessReopenedAfterTornTail",
+                "title": "Reopen after an interrupted append",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "acknowledged commits and a crash during another append"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the database restarts"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it opens, dropping only the incomplete record"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessReopenedAfterTornTail"
+                ]
+              },
+              {
+                "id": "trace:commit_durability:witnessDamagedAcked",
+                "title": "Damage to acknowledged data blocks the open",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "an acknowledged commit whose record is damaged while the database is down"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the database restarts"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it stays closed and keeps the files untouched"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessDamagedAcked"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:7c6f5d48be8159a8",
+      "title": "Commit durability across checkpoints and crashes",
+      "summary": "Risk: an acknowledged commit is lost after a crash. REQ-3"
+    },
+    "participant:checkpointer": {
+      "version": "sha256:8970dd1b0fafac15",
+      "title": "Checkpoint task",
+      "summary": "Builds and publishes checkpoints."
+    },
+    "participant:committer": {
+      "version": "sha256:e928ce08c1bd63f0",
+      "title": "Committer",
+      "summary": "Logs commits and reports success."
+    },
+    "participant:crashEnv": {
+      "version": "sha256:509904c319cf36b5",
+      "title": "Failures and restarts",
+      "summary": "Crashes, storage damage and restarts."
+    },
+    "property:ackedNeverDiscarded": {
+      "version": "sha256:71fd88ff75aea717",
+      "title": "Acknowledged commits are never lost",
+      "summary": "Every commit reported as successful is still stored. REQ-3"
+    },
+    "property:ackedReadableWhenOpen": {
+      "version": "sha256:6a0b6118ad12f060",
+      "title": "Acknowledged commits are readable after opening",
+      "summary": "While the database is open, every acknowledged commit is readable. REQ-3"
+    },
+    "property:onlyUnackedTailsDropped": {
+      "version": "sha256:87dac45d4082a88d",
+      "title": "Recovery drops only unacknowledged work",
+      "summary": "Discarded incomplete records were never acknowledged. REQ-3"
+    },
+    "property:safety": {
+      "version": "sha256:625deeced4db7030",
+      "title": "All durability red lines",
+      "summary": "All three rules hold together."
+    },
+    "target:witnessCommitSurvivedPublish": {
+      "version": "sha256:ec815dc48e4a2e9f",
+      "title": "A commit made during a checkpoint survives",
+      "summary": "Key business scenario."
+    },
+    "target:witnessDamagedAcked": {
+      "version": "sha256:577deb0d62371911",
+      "title": "Damage to acknowledged data blocks the open",
+      "summary": "Key business scenario."
+    },
+    "target:witnessReopenedAfterTornTail": {
+      "version": "sha256:e3f33d42145c538b",
+      "title": "Reopen after an interrupted append",
+      "summary": "Key business scenario."
+    },
+    "var:acked": {
+      "version": "sha256:2a66360006724eed",
+      "title": "Acknowledged commits",
+      "summary": "Reported as successful."
+    },
+    "var:disk": {
+      "version": "sha256:1fbd2e2ace872838",
+      "title": "Durable storage",
+      "summary": "Database file and commit log."
+    },
+    "var:droppedTails": {
+      "version": "sha256:7ae9aefb9e4cc331",
+      "title": "Discarded incomplete records",
+      "summary": "Dropped during recovery."
+    },
+    "var:running": {
+      "version": "sha256:844e6f37c48fa251",
+      "title": "Database open",
+      "summary": "Whether the database is running."
+    },
+    "var:toAck": {
+      "version": "sha256:a191c5e0726591a6",
+      "title": "Commits waiting for acknowledgement",
+      "summary": "Logged but not yet reported."
+    },
+    "var:toLog": {
+      "version": "sha256:4c9a49c1086cbfc5",
+      "title": "Commits waiting to be logged",
+      "summary": "Requested but not yet written."
+    }
+  }
+}

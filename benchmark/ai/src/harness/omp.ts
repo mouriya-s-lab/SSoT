@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { startGatewayMeterProxy } from "../proxy";
@@ -357,7 +357,6 @@ export const ompHarnessAdapter: HarnessAdapter = {
         cfg.modelId,
         "--approval-mode",
         "yolo",
-        "--no-session",
         "--no-judge",
         "--no-spotlight",
         promptText,
@@ -484,6 +483,9 @@ export const ompHarnessAdapter: HarnessAdapter = {
       } catch {
       }
       try {
+        await cp(join(agentDir, "sessions"), join(req.logDir, "native-sessions"), {
+          recursive: true,
+        });
         await rm(agentDir, { recursive: true, force: true });
       } catch {
       }

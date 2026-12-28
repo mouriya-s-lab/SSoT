@@ -1,6 +1,6 @@
 ---
 name: ssot-present
-description: "SSoT outbound presentation card for ssot:presenter: run explain check --pending, explain write/prune, 5-category explain.jargon gate, and ssot diff --plan. Read ssot first."
+description: "SSoT outbound conceptual-translation card: run explain check --pending, explain write/prune, 5-category explain.jargon gate, and ssot diff --plan. Read ssot first."
 hide: true
 ---
 
@@ -23,7 +23,7 @@ Run `ssot explain check <design> --pending --json`; inspect only `missing`, `sta
 
 ## PRES-2 Write and Re-Verify Overlays
 
-`--lang` defaults to system locale (`en` on non-Chinese locales, `zh` on Chinese locales). Match user language: `--lang en` writes English overlays under `explain/en/`, `--lang zh` writes Chinese overlays under `explain/`.
+`--lang` defaults to system locale (`--lang en` writes `explain/en/`, `--lang zh` writes `explain/`); match user language:
 
 1. Assemble annotation JSON for each pending module and write it:
    ```sh
@@ -36,14 +36,14 @@ Run `ssot explain check <design> --pending --json`; inspect only `missing`, `sta
 3. Run `ssot explain prune <design> --json` to remove stale entries for deleted definitions or modules.
 4. Re-run `ssot explain check <design> --json`; confirm `missing`, `stale`, `orphaned`, and `summary.jargon` all equal `0`.
 
-## PRES-3 Five-Category explain.jargon Firewall and Plain-Language Whitelist
+## PRES-3 Five-Category explain.jargon Firewall and Conceptual-Translation Whitelist
 
 > [!CAUTION]
 > `explain.jargon` scans `title`, `summary`, `description`, `concern[]`, `section`, `quotes` values, and `gherkin` on `ssot explain write` (exit `2`) and `ssot explain check` (exit `1`). Zero hits are required.
 
-Author overlay text in target user language (`explain/en/` for `--lang en`, `explain/` for `--lang zh`) using plain business terms:
+Translate high-dimensional mathematical notation into the audience's native domain language for cognitive load reduction:
 
-| Category | Forbidden Terms in Human-Readable Fields (Rejected) | Plain-Language Whitelist |
+| Category | Forbidden Terms in Human-Readable Fields (Rejected) | Native Domain Whitelist |
 |---|---|---|
 | 1. Carriers & engines | `VDM`, `VDM-SL`, `VDMJ`, `QuickCheck`, `Quint`, `LikeC4`, `ITF`, `AST`, `IR`, `Span(Set)`, `Span(Graph)`, `String Diagram` | Omit carrier names; use `Automated rule checks`, `Automated exploration` |
 | 2a. Spec & contract terms | `PO`, `Proof Obligation`, `invariant`, `precondition`, `postcondition`, `ext rd`, `ext wr`, `post RESULT`, `frame condition`, `(pre\|post\|inv)_*`, `` `pre` ``/`` `post` ``/`` `inv` ``/`` `safety` `` | `Call prerequisites`, `Guaranteed outcome`, `Data consistency rules`, `Value rules`, `Always-true rules`, `Data read/write permissions`, `Business red-line rule` |
@@ -54,8 +54,8 @@ Author overlay text in target user language (`explain/en/` for `--lang en`, `exp
 
 - **No metaphors**: Never use physical objects, wiring, film terms, or engineering slogans for business rules or flows, including unlisted equivalents.
 - **Module names**: `theory` = `Shared business rules`, `contract` = `Module business rules`, `behavior` = `Collaboration flow`.
-- **Plain-language rules**:
-  1. State rules with business subjects and actions (e.g., "Once an order item closes its lock window, reject later reservation requests"); never translate formulas literally ("if X is in dom Y...").
+- **Conceptual-translation rules**:
+  1. Translate mathematical predicates into domain subjects and actions in the audience's native language (e.g., "Once an order item closes its lock window, reject later reservation requests"); never transcribe formulas symbol-by-symbol ("if X is in dom Y...").
   2. Write multi-outcome results as `Allowed outcome 1 / 2 (implementation chooses one)`, `precisification`s as `Design option (<name>)`, restarts as `Process crash & restart (run N)`.
   3. Keep technical IDs only in machine keys (`version`, `sourceKeys`, `traceTarget`) and `REQ-<n>`.
 

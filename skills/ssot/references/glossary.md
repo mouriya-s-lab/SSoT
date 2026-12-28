@@ -1,6 +1,6 @@
 # SSoT Glossary and Domain Dictionary
 
-This reference defines SSoT's two-layer audience terminology boundary: the inner layer (`skills/**`, `CLAUDE.md`, CLI, and diagnostics) serves AI agents and formal toolchains using exact English formal terms; the outer layer (`ssot serve`, `explain/`, `diff/`) serves human readers and is fully de-formalized by `ssot:presenter`.
+This reference defines SSoT's two-layer audience terminology boundary: the inner layer (`skills/**`, `CLAUDE.md`, CLI, and diagnostics) serves AI agents and formal toolchains using exact English formal terms; the outer layer (`ssot serve`, `explain/`, `diff/`) serves human readers via conceptual translation by `ssot:presenter`—translating high-dimensional mathematical notation into the audience's native domain language for cognitive load reduction.
 
 ## GLOS-1 Controlled Terminology and Two-Layer Boundary
 
@@ -37,7 +37,7 @@ This reference defines SSoT's two-layer audience terminology boundary: the inner
 
 ## GLOS-2 Eleven View and Page Route Bridge
 
-`ssot render` exports only the first two C4 diagram kinds (PNG, for self-checks and `diagram-only review`); `ssot serve` renders all 11 de-formalized human workbench views and pages while keeping every route ID and anchor invariant.
+`ssot render` exports only the first two C4 diagram kinds (PNG, for self-checks and `diagram-only review`); `ssot serve` renders all 11 conceptually translated, cognitive-load-reduced human workbench views and pages while keeping every route ID and anchor invariant.
 
 | Formal Route ID | Human UI Page Kind (EN) | Human UI Title (EN / ZH) | Producer | Build condition |
 |---|---|---|---|---|

@@ -39,7 +39,7 @@ hide: true
 | 3. 层级与过度建模 | 假 C4 元素或 `#theory`；过度拆分的 `component`；未过准入的模块；理论层混入单业务定义；操作收 `fudge factor`；`state` 或行为 `var` 藏进度字段 | `ssot-judge` 或对应写作 skill |
 | 4. `specification determinacy` | `spec.loose`、隐式定义、`token`、`is not yet specified`、无出处显式体与每步 `nondet` 是否写对；变体是否完整且仅在模糊点不同 | 对应写作 skill；疑似压平或判不出是否已选定的交用户 |
 | 5. 工具查不出的红线 | `ext wr` 在各 `or` 分支漏约束；`safety` 合取项缺 `val witness*`；显式函数缺期望规格注释或与体矛盾 | 对应写作 skill |
-| 6. 头指令与呈现 | `@title`/`@hazard`/`@contracts` 头指令、`epoch_<id>`；源码混入外行导读；`explain/` 新鲜度、`explain.jargon` 与 `REQ-*` 链接缺口 | 头指令交写作 skill；`explain/` 留到 `ALN-4` |
+| 6. 头指令与呈现 | `@title`/`@hazard`/`@contracts` 头指令、`epoch_<id>`；源码混入概念转译导读；`explain/` 新鲜度、`explain.jargon` 与 `REQ-*` 链接缺口 | 头指令交写作 skill；`explain/` 留到 `ALN-4` |
 
 ## ALN-3 波次 2 排序
 
@@ -56,7 +56,7 @@ hide: true
 
 ## ALN-5 交付模板
 
-待用户裁决项用业务白话写：讲清真实场景、当前设计的做法与各方案的行为差别，不堆砌标识符、枚举名或行号。
+待用户裁决项用听众母语（业务与工程领域语言）概念转译写出：讲清真实场景、当前设计的做法与各方案的行为差别，不堆砌标识符、枚举名或行号。
 
 ```markdown
 ### 1. 盘点与阻断状态

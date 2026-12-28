@@ -11,7 +11,7 @@ Rules govern all tasks; companion manuals omit repeats. Main session reads [orch
 
 > [!WARNING]
 > 1. Inbound Isolation: Main session, authors, reviewers read only `<design>`, user notes, skill tree, `ssot:hotspot`/`ssot:reader` reports. Never read code, tests, configs, legacy docs, git history, diffs, or issue stacks (code/docs->`ssot:reader`; churn/issues->`ssot:hotspot`).
-> 2. Outbound Isolation: Only `ssot:presenter` writes `<design>/explain/**` and `<design>/diff/**` via CLI; never hand-edit. Keep formal sources/comments in exact English terms—no lay prose. Only main session runs `ssot serve`.
+> 2. Outbound Isolation: Only `ssot:presenter` writes `<design>/explain/**` and `<design>/diff/**` via CLI; never hand-edit. Keep formal sources/comments in exact English terms—no narrative translations. Only main session runs `ssot serve`.
 > 3. No Process State: Never store confirmed/reviewed/judged logs or workbench comments in `<design>`.
 > 4. Git Protection: `<design>` must sit in a git worktree and be `git commit`ted after every edit; else `ssot` refuses. Run `git init` only with user approval.
 > 5. Slice Scope: Edit only files in card `Write`; preserve others' uncommitted edits.

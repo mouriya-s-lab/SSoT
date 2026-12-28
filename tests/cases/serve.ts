@@ -149,7 +149,7 @@ async function serveViewerIn(root: string): Promise<number> {
           await page.click('#sheet-host [data-deep-tab="rules"]');
           await page.waitForSelector("#sheet-host details.formula");
           const rawSummaryText = await page.locator("#sheet-host details.formula > summary").first().textContent();
-          assert.ok(rawSummaryText?.includes("查看形式源码与核验明细"), `折叠区应使用去专业化标题：${rawSummaryText}`);
+          assert.ok(rawSummaryText?.includes("查看形式源码与核验明细"), `折叠区应使用概念转译后的标题：${rawSummaryText}`);
 
           const exTrigger = page.locator('#sheet-host [data-open="examples:shop_api"]');
           assert.ok((await exTrigger.count()) > 0, "契约页应有进入场景举例的触发器");
@@ -308,7 +308,7 @@ async function serveViewerIn(root: string): Promise<number> {
           sidebarText.includes("协作流程") &&
           sidebarText.includes("规则依赖全景") &&
           sidebarText.includes("多方协作流程"),
-        `左侧目录应使用去专业化 4 分区与页面标题：${sidebarText}`,
+        `左侧目录应使用概念转译后的 4 分区与页面标题：${sidebarText}`,
       );
       const desktopNavLensClearance = await page.evaluate(() => {
         const sb = document.getElementById("sidebar")!.getBoundingClientRect();

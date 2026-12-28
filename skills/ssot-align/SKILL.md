@@ -39,7 +39,7 @@ Once unblocked, audit norm drift the CLI may not flag as `error`:
 | 3. Layering & overmodeling | Fake C4 elements/`#theory`; over-split `component`s; unadmitted modules; single-business items in theory; `fudge factor` ops; progress fields in `state`/behavior `var`s | `ssot-judge` or write skill |
 | 4. `specification determinacy` | Proper `spec.loose`, implicit defs, `token`, `is not yet specified`, ungrounded explicit bodies, per-step `nondet`; complete variants differing only at ambiguity | Write skill; user if flattened or choice unclear |
 | 5. Unchecked rules | `ext wr` unconstrained in an `or` branch; `safety` conjuncts missing `val witness*`; explicit functions missing or contradicting expected-spec comments | Write skill |
-| 6. Directives & presentation | `@title`/`@hazard`/`@contracts`, `epoch_<id>`; lay prose in formal sources; `explain/` freshness, `explain.jargon`, missing `REQ-*` links | Directives: write skill; `explain/`: `ALN-4` |
+| 6. Directives & presentation | `@title`/`@hazard`/`@contracts`, `epoch_<id>`; narrative translations mixed into formal sources; `explain/` freshness, `explain.jargon`, missing `REQ-*` links | Directives: write skill; `explain/`: `ALN-4` |
 
 ## ALN-3 Wave 2 Ordering
 
@@ -56,7 +56,7 @@ Once unblocked, audit norm drift the CLI may not flag as `error`:
 
 ## ALN-5 Delivery Template
 
-Write user-decision items in plain business prose: state scenario, current behavior, and option differences without identifiers, enum names, or line numbers.
+Translate user-decision items into the audience's native domain language: state scenario, current behavior, and option differences without identifiers, enum names, or line numbers.
 
 ```markdown
 ### 1. Inventory & Gating

@@ -1,6 +1,6 @@
 # SSoT 术语表与值域字典
 
-本参考手册定义 SSoT 双层受众术语边界：内层（`skills/**`、`CLAUDE.md` 与 CLI/诊断）面向 Agent 与形式化工具链，统一采用精确英文原词；外层（`ssot serve`、`explain/`、`diff/`）面向人类读者，由 `ssot:presenter` 彻底去专业化。
+本参考手册定义 SSoT 双层受众术语边界：内层（`skills/**`、`CLAUDE.md` 与 CLI/诊断）面向 Agent 与形式化工具链，统一采用精确英文原词；外层（`ssot serve`、`explain/`、`diff/`）面向人类读者，由 `ssot:presenter` 将高维抽象数学语言概念转译为听众母语以实现认知降载。
 
 ## GLOS-1 受控术语与双层边界表
 
@@ -37,7 +37,7 @@
 
 ## GLOS-2 11 类视图与页面桥梁映射表
 
-`ssot render` 仅导出前两类 C4 架构图（PNG，供结构自查与 `diagram-only review`）；`ssot serve` 呈现全部 11 类面向人类读者的去专业化视图与页面，全部既有路由 ID 与锚点保持不变。
+`ssot render` 仅导出前两类 C4 架构图（PNG，供结构自查与 `diagram-only review`）；`ssot serve` 呈现全部 11 类面向人类读者、经概念转译与认知降载的视图与页面，全部既有路由 ID 与锚点保持不变。
 
 | Formal Route ID | 人类 UI 页面类型 (ZH) | 人类 UI 标题 (ZH / EN) | 产出入口 | 构建条件 |
 |---|---|---|---|---|

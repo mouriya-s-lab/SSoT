@@ -14,7 +14,7 @@ The benchmark serves three core evaluation goals:
 Artifacts are judged strictly from the standpoint of **real SSoT end users** rather than raw line counts of formal code or exit codes alone:
 
 1. **Software architects & developers**: Need to drill down from macro C4 topology to shared/module rules and multi-party interaction replays, quickly checking `SuD scoping`, architectural trust boundaries, formal guards over core `falsifiable hazard`s, `candidate legacy invariant`s, and open design trade-offs awaiting sign-off.
-2. **Product & engineering stakeholders (zero formal-methods background)**: Need to judge whether rules match true business intent without reading VDM-SL or Quint syntax—relying solely on de-formalized plain business language (`explain/` `annotation overlay`s and the `ssot serve` workbench), concrete rule statements, Gherkin scenarios, and violation/scenario replays.
+2. **Product & engineering stakeholders (zero formal-methods background)**: Need to judge whether rules match true business intent without reading VDM-SL or Quint syntax—relying on conceptually translated overlays in the audience's native domain language (`explain/` `annotation overlay`s and the `ssot serve` workbench for cognitive load reduction), concrete rule statements, Gherkin scenarios, and violation/scenario replays.
 
 The benchmark defines three independent tracks, each scored out of **100 points**:
 
@@ -52,7 +52,7 @@ D1 is computed automatically by running the real `ssot` toolchain and inspecting
 | **Formal Verification Truth** | 10 | `ssot gen`, `ssot check` (incl. `behavior.dead-action`, `gen.stale`, `replay.*`) | `ssot gen` succeeds, `ssot check` returns `PASS` with `error = 0` | `INCOMPLETE` (e.g., deadline reached) with `error = 0` earns 6 pts; compilable designs with few errors deduct per error with double penalty per `behavior.dead-action`; failed `ssot gen` or `error >= 6` scores 0 |
 | **Workflow Convergence** | 3 | `ssot status --json` | Returns `none` (no blocking frontier remaining) | Returns `incomplete` earns 1 pt; `frontier` or `error` scores 0 |
 | **C4 Static Render Integrity** | 4 | `ssot render` | Exit code `0`, at least 1 view PNG exported, all PNGs non-empty | Partial valid non-empty PNGs earn 2 pts; no valid renders or export failure scores 0 |
-| **Outbound De-Formalization Coverage** | 5 | `ssot explain check --json` | Exit code `0`, `fresh > 0`, `missing = 0`, `stale = 0`, `orphaned = 0`, and `explain.jargon = 0` | Missing or stale entries scale by coverage ratio (capped at 4 pts); any `explain.jargon > 0` triggers a heavy penalty capping this sub-item in the low tier; severe leakage or missing `explain/` scores 0 |
+| **Outbound Conceptual-Translation Coverage** | 5 | `ssot explain check --json` | Exit code `0`, `fresh > 0`, `missing = 0`, `stale = 0`, `orphaned = 0`, and `explain.jargon = 0` | Missing or stale entries scale by coverage ratio (capped at 4 pts); any `explain.jargon > 0` triggers a heavy penalty capping this sub-item in the low tier; severe leakage or missing `explain/` scores 0 |
 | **Gherkin Derivation & Git Protection** | 3 | `ssot gherkin --json` and git working-tree check | `ssot gherkin` exits `0` (1.5 pts) and design directory is git-protected with >= 2 commits (1.5 pts) | Only the initial baseline commit (1 commit) earns 0.5 pts; missing git protection or failed `ssot gherkin` zeroes the corresponding half |
 
 #### D1 Tier Anchors
@@ -154,7 +154,7 @@ Evaluates adherence to benchmark fairness constraints and SSoT's bidirectional i
 - **Same-Model Pinning**: Throughout a main-track run, the main session and all active subagents (`ssot:hotspot`, `ssot:reader`, `ssot:reviewer`, `ssot:presenter`) remain pinned to the single candidate model (verified via gate/wire telemetry), with no silent fallback models and no inherited heterogeneous agent frontmatter models.
 - **Bidirectional isolation hygiene**:
   - **Inbound cleanliness**: Formal carriers, requirements, and comments contain zero database table/column dumps, lock/mutex names, HTTP status codes, source file:line paths, stack traces, or code snippets; zero line-by-line source transpilation and zero model-to-code conformance drift.
-  - **Outbound cleanliness**: Formal sources contain no lay-reader prose or commentary; `<design>/explain/**` serves solely as the human presentation overlay; the design directory leaves behind zero process-state clutter (draft "approved/reviewed" notes, scratch files, or uncleaned board comments).
+  - **Outbound cleanliness**: Formal sources contain no narrative conceptual-translation prose or commentary; `<design>/explain/**` serves solely as the human presentation overlay; the design directory leaves behind zero process-state clutter (draft "approved/reviewed" notes, scratch files, or uncleaned board comments).
 
 #### D6 Tier Anchors
 

@@ -1,6 +1,6 @@
 # 实时预览、评论闭环与人类呈现规范
 
-本规范定义主会话独占常驻 `ssot serve` 的生命周期、Artideck 评论处理闭环、形式源码与 `explain/` 的两层清洁边界、`ssot:presenter` 的出站去专业化写作与 `explain.jargon` 门禁、11 类交互页面映射，以及 `ssot diff` 变更对照送审程序。
+本规范定义主会话独占常驻 `ssot serve` 的生命周期、Artideck 评论处理闭环、形式源码与 `explain/` 的两层清洁边界、`ssot:presenter` 的出站概念转译写作与 `explain.jargon` 门禁、11 类交互页面映射，以及 `ssot diff` 变更对照送审程序。
 
 ## SERVE-1 主会话独占实时预览与生命周期
 
@@ -45,11 +45,11 @@
 
 ## SERVE-3 形式源码与 `explain/` 的两层清洁边界
 
-形式源码与人类呈现层严格按双向隔离边界切分，废除在形式源码内夹写外行中文导读的做法：
+形式源码与人类呈现层严格按双向隔离边界切分，禁止在形式源码内混写面向读者的概念转译长文：
 
 | 层级 | 存放位置与写者 | 承载内容与工具覆盖规则 |
 |---|---|---|
-| **1. 形式源码层** | `structure/*.c4`、`theory/*.vdmsl`、`contract/*.vdmsl`、`behavior/*.qnt`（归 `ssot-write-*`） | 仅留 `REQ-<n>` 锚点、`.c4` 一句职责（供 `diagram-only review`）、头指令（`@title`/`@hazard`/`@contracts`）及 `explicit function` 简短英文 `test oracle`（供 VDM-6）；禁写外行业务导读 |
+| **1. 形式源码层** | `structure/*.c4`、`theory/*.vdmsl`、`contract/*.vdmsl`、`behavior/*.qnt`（归 `ssot-write-*`） | 仅留 `REQ-<n>` 锚点、`.c4` 一句职责（供 `diagram-only review`）、头指令（`@title`/`@hazard`/`@contracts`）及 `explicit function` 简短英文 `test oracle`（供 VDM-6）；禁混写概念转译导读 |
 | **2. 人类呈现叠加层** | `<design>/explain/<theory\|contract\|behavior>/<M>.json`（英文 `explain/en/`）与 `<design>/diff/`（100% 归 `ssot:presenter`） | 站点构建期覆盖全部人类可见标题（含 `participant:<id>` 泳道名与 `value:<name>` 常量标签）、摘要、枚举与字段业务名、定制 Gherkin 及跨版本 `visual semantic diff` |
 
 - **读取边界**：`ssot check`、`ssot status` 与 `ssot render` 均不读写 `<design>/explain/`；严禁在未同步前交付或截图下层页面。

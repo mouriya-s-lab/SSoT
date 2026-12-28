@@ -1,0 +1,255 @@
+{
+  "schema": 1,
+  "carrier": "quint",
+  "module": "recovery_rotation",
+  "items": {
+    "action:beginRotation": {
+      "version": "sha256:cbeead5ee3159330",
+      "title": "Start replacing the key backup",
+      "description": "A device makes a new backup key and keeps it, before any key backup depends on it. A device that is still busy with an earlier replacement does not start another. REQ-25"
+    },
+    "action:createActive": {
+      "version": "sha256:ce9126897b6889a0",
+      "title": "Create the new key backup",
+      "description": "The device creates the key backup for its new key. It becomes the active one at once. Until the new sealed key is stored, the recovery key does not open it."
+    },
+    "action:stopDevice": {
+      "version": "sha256:dbb79fdecc86c0cf",
+      "title": "A device stops",
+      "description": "The device forgets the steps it still had to take. The backup keys it has kept are still there when it starts again."
+    },
+    "action:storeSealed": {
+      "version": "sha256:9d2b2a510f3a5578",
+      "title": "Store the new sealed key",
+      "description": "The device stores the sealed key for the key backup it created. It replaces whatever sealed key was stored before, even one that another device stored for a newer key backup."
+    },
+    "gherkin": {
+      "version": "sha256:3fd0161f4e8055ab",
+      "gherkin": {
+        "feature": "Replacing the key backup from several devices",
+        "narrative": "Alice uses a phone and a laptop. Whatever goes wrong while the key backup is being replaced, at least one way to open it remains.",
+        "rules": [
+          {
+            "title": "The active key backup can always be opened",
+            "description": "REQ-25",
+            "scenarios": [
+              {
+                "title": "Any mix of replacements and failures",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Alice's phone and laptop may replace the key backup at any time"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "either device may stop halfway"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "there is an active key backup"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "their recovery key opens it, or one of their own devices keeps its key"
+                  }
+                ],
+                "sourceKeys": [
+                  "property:safety"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Replacing the key backup can succeed or stop halfway",
+            "scenarios": [
+              {
+                "title": "Successful replacement",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Alice already has a key backup"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "one of their devices creates a new key backup and stores its sealed key"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the new key backup is the active one"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "their recovery key opens it"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessReplaced"
+                ],
+                "traceTarget": "witnessReplaced"
+              },
+              {
+                "title": "The device stops before storing the sealed key",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Alice's recovery key opens their current key backup"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "their phone creates a new key backup"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the phone stops before storing the new sealed key"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "their recovery key does not open the new key backup"
+                  },
+                  {
+                    "keyword": "But",
+                    "text": "the phone still keeps the key that opens it"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessStoppedBeforeStoring",
+                  "action:stopDevice"
+                ],
+                "traceTarget": "witnessStoppedBeforeStoring"
+              }
+            ]
+          },
+          {
+            "title": "Two devices may replace the key backup at the same time",
+            "scenarios": [
+              {
+                "title": "Both devices are halfway through",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Alice's phone and laptop have both started to replace the key backup"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "both have created a new key backup"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "two sealed keys are still waiting to be stored"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessRacingRotations"
+                ],
+                "traceTarget": "witnessRacingRotations"
+              },
+              {
+                "title": "The sealed keys arrive in the wrong order",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Alice's phone creates a new key backup"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "their laptop creates an even newer one"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the laptop stores its sealed key first and the phone stores its own afterwards"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "their recovery key does not open the active key backup"
+                  },
+                  {
+                    "keyword": "But",
+                    "text": "their laptop still keeps the key that opens it"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessStoredInOppositeOrder"
+                ],
+                "traceTarget": "witnessStoredInOppositeOrder"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:d15d8a108690d9f8",
+      "title": "Replacing the key backup from several devices",
+      "summary": "Replacing the key backup must never leave it closed to both the recovery key and all of the user's own devices, even if a device stops halfway.",
+      "description": "A user has a phone and a laptop, and either of them may replace the key backup. This takes three steps: the device keeps the new backup key, creates the new key backup, and stores the new sealed key. A device can stop between two steps, and both devices can do this at the same time. The rule checked here is that the active key backup can always still be opened, either with the recovery key or by one of the user's own devices. The recovery key alone may not be enough for a while. If the user loses all devices during that time, the history in the active key backup is lost.",
+      "concern": [
+        "If a device stops after replacing the key backup but before storing the new sealed key, or if two devices replace it at once, the user could end up with a key backup that nothing can open. Their message history would be lost. REQ-25"
+      ]
+    },
+    "participant:crashEnv": {
+      "version": "sha256:8c90d759f948260b",
+      "title": "Device failures",
+      "description": "A phone or laptop can stop at any moment, for example because the app is closed or the battery is empty."
+    },
+    "participant:ownDevice": {
+      "version": "sha256:492031491139d870",
+      "title": "The user's own devices",
+      "description": "The phone and the laptop on which the user is signed in. Each can replace the key backup, one step at a time."
+    },
+    "property:safety": {
+      "version": "sha256:6e16d1fefbe4f7c8",
+      "title": "The active key backup can always be opened",
+      "description": "If there is an active key backup, then the recovery key opens it, or at least one of the user's own devices keeps its key. It is never closed to both. REQ-25"
+    },
+    "target:witnessRacingRotations": {
+      "version": "sha256:bd4db7d573364c93",
+      "title": "Both devices replace the key backup at once",
+      "description": "The phone and the laptop have each created a new key backup, and neither has stored its sealed key yet."
+    },
+    "target:witnessReplaced": {
+      "version": "sha256:ecf98061af2943d5",
+      "title": "The key backup is replaced successfully",
+      "description": "A new key backup has taken over from an earlier one, its sealed key is stored, and the recovery key opens it."
+    },
+    "target:witnessStoppedBeforeStoring": {
+      "version": "sha256:335b5bcfcd55cfcf",
+      "title": "The device stops before storing the sealed key",
+      "description": "A device has replaced the key backup but stops before storing the new sealed key. The stored sealed key still belongs to an earlier key backup, so only this device can open the active one."
+    },
+    "target:witnessStoredInOppositeOrder": {
+      "version": "sha256:35ced48288a6078d",
+      "title": "The sealed keys are stored in the wrong order",
+      "description": "Both devices finish without any failure. However, the device with the older key backup stores its sealed key last, so the recovery key does not open the active key backup."
+    },
+    "var:crashes": {
+      "version": "sha256:b2b3e8a42570ed6d",
+      "title": "Number of stops",
+      "description": "How often a device has stopped so far. Up to two stops are examined."
+    },
+    "var:devices": {
+      "version": "sha256:0ffe00d71f74dd06",
+      "title": "What the own devices keep",
+      "description": "The backup keys stored on the phone and the laptop. They are still there after a device restarts."
+    },
+    "var:toCreate": {
+      "version": "sha256:47835340545dabc2",
+      "title": "Key backups about to be created",
+      "description": "Devices that have kept a new backup key and still have to create the key backup for it. A device that stops forgets this step."
+    },
+    "var:toStore": {
+      "version": "sha256:e231f36134ba595f",
+      "title": "Sealed keys about to be stored",
+      "description": "Devices that have created a new key backup and still have to store its sealed key. A device that stops forgets this step."
+    },
+    "var:vault": {
+      "version": "sha256:3661784d372cf075",
+      "title": "What the homeserver stores",
+      "description": "The user's key backups and sealed key. They survive when a device stops."
+    }
+  }
+}

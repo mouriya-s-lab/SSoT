@@ -1,0 +1,249 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "device_trust",
+  "items": {
+    "fn:law_brokenConfirmationGetsNothing": {
+      "version": "sha256:fae4027746526a43",
+      "title": "Nothing is sent while a confirmed identity has changed",
+      "description": "If the user had confirmed a contact and the homeserver then presents another identity, none of the contact's devices receives a message key. This also applies to devices that the new identity has vouched for. It ends when the user accepts or confirms the new identity, or when the homeserver presents the confirmed identity again."
+    },
+    "fn:law_unvouchedGetsNothing": {
+      "version": "sha256:6c6dd15def4add54",
+      "title": "Devices that are not vouched for receive nothing",
+      "description": "A device without its owner's signature never receives the message key. Nothing the user has accepted or confirmed about the contact changes this."
+    },
+    "fn:mayReceiveKeys": {
+      "version": "sha256:2b497a491e0ef7b0",
+      "title": "May this device receive the message key?",
+      "description": "Yes only if the device is vouched for and the contact's confirmed identity has not changed. If the user never confirmed the contact, a changed identity alone does not stop a device that this identity has vouched for. REQ-27, REQ-28"
+    },
+    "gherkin": {
+      "version": "sha256:ed55d8148e54b6d4",
+      "gherkin": {
+        "feature": "Who may receive a message key when only vouched-for devices count",
+        "narrative": "Messages go out only to devices the contact has vouched for, and to none while a confirmed identity has changed.",
+        "rules": [
+          {
+            "title": "Devices that are not vouched for receive nothing",
+            "description": "REQ-27, REQ-28",
+            "scenarios": [
+              {
+                "title": "The identity is unchanged",
+                "kind": "law",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Bob's identity is unchanged"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "a laptop is listed for Bob that they have not vouched for"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "Alice sends Bob a message"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the laptop does not receive the message key"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:mayReceiveKeys",
+                  "fn:law_unvouchedGetsNothing"
+                ]
+              },
+              {
+                "title": "The identity changed but was never confirmed",
+                "kind": "law",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Alice never confirmed Bob's identity"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the homeserver now presents a different identity for Bob"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "a laptop is listed for Bob that nobody has vouched for"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "Alice sends Bob a message"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the laptop does not receive the message key"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:mayReceiveKeys",
+                  "fn:law_unvouchedGetsNothing"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "A changed confirmed identity stops all sending",
+            "description": "REQ-27, REQ-28",
+            "scenarios": [
+              {
+                "title": "The changed identity has vouched for the device",
+                "kind": "law",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Alice had confirmed Bob's identity"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the homeserver now presents a different identity for Bob"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "that new identity has vouched for a phone"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "Alice sends Bob a message"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the phone does not receive the message key"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:mayReceiveKeys",
+                  "fn:law_brokenConfirmationGetsNothing"
+                ]
+              },
+              {
+                "title": "The device is not vouched for",
+                "kind": "law",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Alice had confirmed Bob's identity"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the homeserver now presents a different identity for Bob"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "a laptop is listed for Bob that nobody has vouched for"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "Alice sends Bob a message"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the laptop does not receive the message key"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:mayReceiveKeys",
+                  "fn:law_brokenConfirmationGetsNothing"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Vouched-for devices receive the message key otherwise",
+            "description": "REQ-27, REQ-28",
+            "scenarios": [
+              {
+                "title": "The identity is unchanged",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Bob's identity is unchanged"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "Bob has vouched for their phone"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "Alice sends Bob a message"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "Bob's phone receives the message key"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:mayReceiveKeys"
+                ]
+              },
+              {
+                "title": "The identity changed but was never confirmed",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Alice never confirmed Bob's identity"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the homeserver now presents a different identity for Bob"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "that new identity has vouched for a phone"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "Alice sends Bob a message"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the phone receives the message key"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:mayReceiveKeys"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:a7bcc4cd4fceb7e0",
+      "title": "Who may receive a message key: Design option (vouchedOnly)",
+      "summary": "Design option (vouchedOnly): only devices the contact has vouched for receive the message key, and none do while a confirmed identity has changed.",
+      "description": "Every new encrypted message has a key, and only devices that receive this key can read the message. These rules decide which of a contact's devices receive it. The product has not yet decided how strict to be, so there are three design options. This is the strictest option. A device that is not vouched for never receives the message key, so a contact who has not signed one of their devices cannot read new messages on it. In addition, none of the contact's devices receives the key while an identity the user had confirmed has changed. A device that is vouched for still receives the key if the identity changed but the user had never confirmed it."
+    },
+    "type:ContactStanding": {
+      "version": "sha256:25fe7c714a0f0b9c",
+      "title": "Has the contact's identity changed?",
+      "description": "Tells whether the homeserver still presents the identity the user relies on for this contact. An identity counts as changed until the user accepts or confirms the new one. A change matters more if the user had confirmed the earlier identity with the contact.",
+      "quotes": {
+        "Unchanged": "Identity unchanged",
+        "ChangedUnconfirmed": "Identity changed, earlier one never confirmed",
+        "ChangedConfirmed": "Identity changed after the user had confirmed it"
+      }
+    },
+    "type:DeviceStanding": {
+      "version": "sha256:58a5758547b3f274",
+      "title": "Is the device vouched for?",
+      "description": "Tells whether the contact's identity, as the user's app currently knows it, has signed the device. A device without that signature could belong to somebody else.",
+      "quotes": {
+        "Vouched": "Vouched for by its owner",
+        "Unvouched": "Not vouched for"
+      }
+    },
+    "value:refused": {
+      "version": "sha256:84ba0d8a0bab1f6d",
+      "title": "Cases in which a device receives nothing",
+      "description": "A device is left out if it is not vouched for. All devices are left out if the user had confirmed the contact's identity and it has changed since."
+    }
+  }
+}

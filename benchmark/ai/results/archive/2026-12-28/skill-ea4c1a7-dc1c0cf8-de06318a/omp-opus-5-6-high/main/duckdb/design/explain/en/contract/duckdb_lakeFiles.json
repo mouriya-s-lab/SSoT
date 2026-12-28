@@ -1,0 +1,381 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "duckdb_lakeFiles",
+  "items": {
+    "field:stored": {
+      "version": "sha256:315ec39a7fa26b2d",
+      "title": "Stored Files and Their Origin",
+      "description": "For each file in storage, whether DuckLake wrote it or the user supplied it (REQ-39)."
+    },
+    "gherkin": {
+      "version": "sha256:e76e05ffc407b111",
+      "gherkin": {
+        "feature": "DuckLake Data Files",
+        "narrative": "Records which files are in lake storage and who brought them there, so that a user's file is removed only after DuckLake owns it (REQ-39).",
+        "rules": [
+          {
+            "id": "rule:op:addFile",
+            "title": "Write or Register a File",
+            "description": "DuckLake writes only new files. Registering a user's file writes no data and may be repeated.",
+            "sourceKeys": [
+              "op:addFile"
+            ],
+            "scenarios": [
+              {
+                "id": "op:addFile:1",
+                "title": "DuckLake writes a new file",
+                "kind": "behavior",
+                "tags": [
+                  "Normal behavior"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "lake storage does not contain the file"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "DuckLake writes the file"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "lake storage contains the file, recorded as written by DuckLake"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:addFile"
+                ]
+              },
+              {
+                "id": "op:addFile:2",
+                "title": "A user registers an existing file with the lake",
+                "kind": "behavior",
+                "tags": [
+                  "Normal behavior"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the lake has no record of the user's file"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the user registers the file"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the file is recorded as supplied by the user"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:addFile"
+                ]
+              },
+              {
+                "id": "op:addFile:3",
+                "title": "A user registers the same file again",
+                "kind": "behavior",
+                "tags": [
+                  "Normal behavior"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the file is already recorded as supplied by the user"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the user registers the file again"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "nothing changes"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:addFile"
+                ]
+              },
+              {
+                "id": "op:addFile:4",
+                "title": "DuckLake never overwrites a stored file",
+                "kind": "refusal",
+                "tags": [
+                  "Not allowed"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "lake storage already contains the file"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "DuckLake tries to write that file again"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the write is not allowed"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:addFile"
+                ]
+              },
+              {
+                "id": "op:addFile:5",
+                "title": "A file that DuckLake wrote cannot be registered as a user's file",
+                "kind": "refusal",
+                "tags": [
+                  "Not allowed"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "lake storage contains a file written by DuckLake"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a user tries to register that file as their own"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the registration is not allowed"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:addFile"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:op:discard",
+            "title": "Remove an Unpublished File",
+            "description": "A transaction that published nothing removes only files that DuckLake wrote for it (REQ-39).",
+            "sourceKeys": [
+              "op:discard"
+            ],
+            "scenarios": [
+              {
+                "id": "op:discard:1",
+                "title": "A transaction that published nothing removes the file DuckLake wrote for it",
+                "kind": "behavior",
+                "tags": [
+                  "Normal behavior"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "lake storage contains a file that DuckLake wrote for a transaction"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "that transaction published nothing"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the unpublished file is removed"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "lake storage no longer contains the file"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:discard"
+                ]
+              },
+              {
+                "id": "op:discard:2",
+                "title": "The unpublished file is already gone",
+                "kind": "behavior",
+                "tags": [
+                  "Normal behavior"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "lake storage does not contain the file"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the unpublished file is removed"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "nothing changes"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:discard"
+                ]
+              },
+              {
+                "id": "op:discard:3",
+                "title": "A user's file survives a transaction that published nothing",
+                "kind": "refusal",
+                "tags": [
+                  "Not allowed"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a user registered a file in a transaction"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "that transaction published nothing"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the file is to be removed as an unpublished file"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the removal is not allowed and the user keeps the file"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:discard"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:op:remove",
+            "title": "Remove a File During Maintenance",
+            "description": "DuckLake owns every published file, so maintenance may remove it whoever brought it (REQ-39).",
+            "sourceKeys": [
+              "op:remove"
+            ],
+            "scenarios": [
+              {
+                "id": "op:remove:1",
+                "title": "Maintenance removes a file that DuckLake wrote",
+                "kind": "behavior",
+                "tags": [
+                  "Normal behavior"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "lake storage contains a file written by DuckLake"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "no readable lake version needs the file"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "maintenance removes the file"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "lake storage no longer contains the file"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:remove"
+                ]
+              },
+              {
+                "id": "op:remove:2",
+                "title": "Maintenance removes a file that a user supplied",
+                "kind": "behavior",
+                "tags": [
+                  "Normal behavior"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a user's file was published in the lake"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "no readable lake version needs the file any more"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "maintenance removes the file"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "lake storage no longer contains the file"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:remove"
+                ]
+              },
+              {
+                "id": "op:remove:3",
+                "title": "The file is already gone",
+                "kind": "behavior",
+                "tags": [
+                  "Normal behavior"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "lake storage does not contain the file"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "maintenance removes the file"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "nothing changes"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:remove"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:cdda2a10a747ce52",
+      "title": "DuckLake Data Files",
+      "summary": "Records which files are present in lake storage and whether DuckLake wrote them or the user supplied them. This decides who may remove a file: a transaction that published nothing never removes a user's file, while lake maintenance may remove any file that is no longer needed (REQ-39). File paths, formats, and contents are not covered."
+    },
+    "op:addFile": {
+      "version": "sha256:1108389c8868a5ad",
+      "title": "Write or Register a File",
+      "description": "Adds a file to lake storage together with its origin. DuckLake writes only new files and never overwrites an existing one. Registering a user's file writes no data, and registering it again changes nothing. A file that DuckLake wrote cannot be registered as a user's file."
+    },
+    "op:discard": {
+      "version": "sha256:8f16da66a6f68473",
+      "title": "Remove an Unpublished File",
+      "description": "Removes a file that DuckLake wrote for a transaction that published nothing. A file supplied by the user is never removed this way, because DuckLake takes ownership only when the file is published (REQ-39). If the file is already gone, nothing changes."
+    },
+    "op:remove": {
+      "version": "sha256:b0d88e5581996fc4",
+      "title": "Remove a File During Maintenance",
+      "description": "Removes a file that is no longer needed, whether DuckLake wrote it or the user supplied it, because DuckLake owns every published file (REQ-39). The caller must already know that no readable lake version needs the file. If the file is already gone, nothing changes."
+    },
+    "state:Files": {
+      "version": "sha256:b1697e861c3dfa71",
+      "title": "Lake Storage Contents",
+      "description": "All files currently present in lake storage, each with its origin. Storage starts empty."
+    },
+    "type:FileId": {
+      "version": "sha256:cf37f467097ded76",
+      "title": "Stored File",
+      "description": "Identifies one file in lake storage. Different spellings of the same path mean the same file."
+    },
+    "type:Origin": {
+      "version": "sha256:b7a905c6507451d6",
+      "title": "File Origin",
+      "description": "States who brought the file into lake storage. A user-supplied file existed before DuckLake was told about it (REQ-39).",
+      "quotes": {
+        "LakeWritten": "Written by DuckLake",
+        "UserRegistered": "Supplied by the user"
+      }
+    }
+  }
+}

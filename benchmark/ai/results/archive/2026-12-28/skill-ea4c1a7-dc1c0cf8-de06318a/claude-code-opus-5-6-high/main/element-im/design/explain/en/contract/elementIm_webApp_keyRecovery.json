@@ -1,0 +1,317 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "elementIm_webApp_keyRecovery",
+  "items": {
+    "field:custody": {
+      "version": "sha256:f2185379926e61e8",
+      "title": "What each own device keeps",
+      "description": "For every own device: the backup keys it keeps and the sealed key it recognises."
+    },
+    "fn:custodyOf": {
+      "version": "sha256:544e494a849aa9ee",
+      "title": "What does this device know?",
+      "description": "Looks up what a device keeps. A device that has not stored anything yet keeps no backup keys and recognises no sealed key."
+    },
+    "gherkin": {
+      "version": "sha256:660395631543b57f",
+      "gherkin": {
+        "feature": "Checking recovery on an own device",
+        "narrative": "A device reports recovery as working only if it has checked for itself that the recovery key opens the active key backup.",
+        "rules": [
+          {
+            "title": "A device recognises only a sealed key it has compared",
+            "scenarios": [
+              {
+                "title": "Keeping a new backup key",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Alice's phone already keeps the key of an earlier key backup"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the phone stores the key of a new key backup"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it keeps both keys"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:keepKey"
+                ]
+              },
+              {
+                "title": "Recognising a matching sealed key",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Alice's phone keeps the key of their key backup"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the sealed key contains the same key"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the phone compares the two"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the phone recognises the sealed key"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:recognise"
+                ]
+              },
+              {
+                "title": "The device does not keep the backup key",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Alice's laptop does not keep the key of their key backup"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the laptop tries to recognise the sealed key of that key backup"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "this is refused, because the laptop has nothing to compare it with"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:recognise"
+                ]
+              },
+              {
+                "title": "The sealed key contains something else",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Alice's phone keeps the key of their new key backup"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the sealed key still contains the key of an earlier key backup"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the phone tries to recognise the sealed key as the one for the new key backup"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "this is refused, because the two do not match"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:recognise"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Recovery counts as working only if the recovery key opens the active key backup",
+            "description": "REQ-25",
+            "scenarios": [
+              {
+                "title": "Everything fits together",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Alice's phone keeps the key of the active key backup"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the phone recognises the stored sealed key"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the sealed key opens the active key backup"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the phone checks recovery"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it reports that recovery is working"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:assess"
+                ]
+              },
+              {
+                "title": "The key backup was replaced but the sealed key was not",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "another device created a new key backup"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the stored sealed key still belongs to the earlier key backup"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "Alice's phone checks recovery"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it reports that recovery is out of step"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:assess"
+                ]
+              },
+              {
+                "title": "The device has not checked the sealed key itself",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "an active key backup and a sealed key are stored for Alice"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "their laptop has never compared the sealed key with a backup key it keeps"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the laptop checks recovery"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it reports that recovery is out of step"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:assess"
+                ]
+              },
+              {
+                "title": "The sealed key is missing",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Alice has an active key backup but no sealed key"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "their phone checks recovery"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it reports that recovery is out of step"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:assess"
+                ]
+              },
+              {
+                "title": "There is no active key backup",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Alice has no active key backup"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "their phone checks recovery"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it reports that there is no active key backup"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:assess"
+                ]
+              },
+              {
+                "title": "Trusting a sealed key just because it exists",
+                "kind": "forbidden",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a sealed key is stored, but it does not open the active key backup"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "Alice's phone checks recovery"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it must never report that recovery is working"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:assess"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:c8c1608ea9c0d318",
+      "title": "Would the recovery key bring the history back?",
+      "summary": "Each own device checks for itself whether the recovery key would open the active key backup, and reports the result.",
+      "description": "Users set up recovery so that they can still read their message history on a new device or after losing all their devices. The app checks whether this would really work. It is not enough that some sealed key is stored: the sealed key has to open the active key backup, and the device has to know this from its own checks. How the app words its reminders is not covered here."
+    },
+    "op:assess": {
+      "version": "sha256:80a7aec900f25ddf",
+      "title": "Check whether recovery would work",
+      "description": "The device compares what the homeserver has stored with what it knows itself. Recovery is working only if the sealed key opens the active key backup, the device keeps the key of that key backup, and the device recognises this very sealed key. If there is no active key backup, the device says so. In every other case recovery is out of step, and the user cannot count on it. A stored sealed key alone proves nothing. REQ-25"
+    },
+    "op:keepKey": {
+      "version": "sha256:f6228e4ee609cc49",
+      "title": "Keep a backup key on the device",
+      "description": "The device stores the key of a key backup. It keeps all backup keys it already had, and it still recognises the same sealed key as before."
+    },
+    "op:recognise": {
+      "version": "sha256:cd5f255a84b1411a",
+      "title": "Recognise a sealed key",
+      "description": "The device notes that it knows what is inside a sealed key, because it compared the content with a backup key it keeps. It cannot do this for a sealed key it has not been able to compare. It remembers only the latest sealed key it recognised."
+    },
+    "state:Devices": {
+      "version": "sha256:02d2dfe0dc88a0d4",
+      "title": "Knowledge of each own device",
+      "description": "What each of the user's own devices keeps and has checked. At the start, no device knows anything."
+    },
+    "type:Custody": {
+      "version": "sha256:fae0a2b58388c8f8",
+      "title": "What an own device knows",
+      "description": "The backup keys kept on the device, and the sealed key the device made or opened itself, if any. A device can recognise a sealed key only if it also keeps the backup key locked inside."
+    },
+    "type:Health": {
+      "version": "sha256:1745fa640ba396a4",
+      "title": "State of recovery",
+      "description": "The result a device reports about the user's recovery.",
+      "quotes": {
+        "Healthy": "Working",
+        "OutOfSync": "Out of step",
+        "NoBackup": "No active key backup"
+      }
+    },
+    "type:OwnDevice": {
+      "version": "sha256:41ad241b0524d96e",
+      "title": "Own device",
+      "description": "One of the devices on which the user is signed in to their own account."
+    }
+  }
+}

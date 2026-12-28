@@ -1,0 +1,388 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "duckdb_engine_transactions",
+  "items": {
+    "field:confirmed": {
+      "version": "sha256:ef5c10515bd6d6b0",
+      "title": "已确认持久的提交数",
+      "description": "从提交顺序的开头算起，有多少个提交已确认能在崩溃后保留。新事务看到的正是这些提交（REQ-4、REQ-5）。"
+    },
+    "field:order": {
+      "version": "sha256:8b432f73b1f7b937",
+      "title": "提交顺序",
+      "description": "按生效先后排列的提交，包括尚未确认能在崩溃后保留的提交。"
+    },
+    "field:snapshots": {
+      "version": "sha256:1263ab8d28379d53",
+      "title": "各事务能看到的提交数",
+      "description": "每个进行中的事务能看到多少个提交，从提交顺序的开头算起。"
+    },
+    "gherkin": {
+      "version": "sha256:f895db741e4a48f5",
+      "gherkin": {
+        "feature": "事务协调",
+        "narrative": "每个事务能看到的提交是固定的，而且都已确认能在崩溃后保留（REQ-4、REQ-5）。",
+        "rules": [
+          {
+            "title": "新事务看到所有已确认持久的提交，除此之外一个也看不到（REQ-4、REQ-5）",
+            "sourceKeys": [
+              "op:begin"
+            ],
+            "scenarios": [
+              {
+                "title": "有提交尚未确认持久时开始事务",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "提交顺序中有三个提交"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "前两个已确认持久"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "开始一个事务"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "该事务能看到前两个提交"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "该事务看不到第三个提交"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:begin"
+                ]
+              },
+              {
+                "title": "拒绝重复开始同一事务",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "某个事务正在进行"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "准备再次开始同一事务"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "请求被拒绝"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:begin"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "提交先排定位置，其他事务才能看到",
+            "sourceKeys": [
+              "op:enter",
+              "op:finish"
+            ],
+            "scenarios": [
+              {
+                "title": "提交事务",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "某个事务正在进行"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "该事务提交"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "它的提交排到提交顺序末尾"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "该事务结束"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "新事务还看不到这个提交"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:enter"
+                ]
+              },
+              {
+                "title": "拒绝已在提交顺序中的提交",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "提交顺序中已有某个提交"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "一个进行中的事务准备使用相同的提交编号提交"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "请求被拒绝"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:enter"
+                ]
+              },
+              {
+                "title": "不提交并结束事务",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "某个事务正在进行"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "该事务不提交并结束"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "该事务结束"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "提交顺序不变"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:finish"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "提交确认持久后才可见（REQ-4）",
+            "sourceKeys": [
+              "op:confirm"
+            ],
+            "scenarios": [
+              {
+                "title": "确认更多提交已持久",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "提交顺序中有三个提交"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "只有第一个已确认持久"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "确认前三个提交均已持久"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "新事务能看到全部三个提交"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "已在进行中的事务看到的提交不变"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:confirm"
+                ]
+              },
+              {
+                "title": "拒绝确认超过总数的提交",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "提交顺序中有三个提交"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "准备确认四个提交已持久"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "请求被拒绝"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:confirm"
+                ]
+              },
+              {
+                "title": "拒绝撤回确认",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "两个提交已确认持久"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "准备把已确认持久的提交数降为一个"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "请求被拒绝"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:confirm"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "重启后保留所有已确认持久的提交（REQ-5）",
+            "sourceKeys": [
+              "op:reopen"
+            ],
+            "scenarios": [
+              {
+                "title": "重启后恢复提交顺序",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "恢复出的提交包含此前已确认持久的全部提交"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "恢复提交顺序"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "恢复出的提交全部视为已确认持久，新事务都能看到"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "没有进行中的事务"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:reopen"
+                ]
+              },
+              {
+                "title": "拒绝缺少已确认持久提交的恢复",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "某个提交在重启前已确认持久"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "恢复出的提交中没有它"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "准备恢复提交顺序"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "请求被拒绝"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:reopen"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "进行中的事务看不到未确认持久的提交（REQ-4）",
+            "sourceKeys": [
+              "inv:state"
+            ],
+            "scenarios": [
+              {
+                "title": "事务看到的提交不超出已确认持久的范围",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "有一些事务正在进行"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "有事务开始、提交或结束，或者又有提交确认持久"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "任何进行中的事务看到的提交数都不超过已确认持久的提交数"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "提交顺序中没有重复的提交"
+                  }
+                ],
+                "sourceKeys": [
+                  "inv:state"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "inv:state": {
+      "version": "sha256:31f45e737f7ab891",
+      "title": "事务只能看到已确认持久的提交",
+      "description": "提交顺序中没有重复的提交；已确认持久的提交数不超过提交总数；任何进行中的事务看到的提交数都不超过已确认持久的提交数。"
+    },
+    "module": {
+      "version": "sha256:d8d81fee7c234895",
+      "title": "事务协调",
+      "summary": "一个已附加数据库中各提交的生效顺序，以及每个事务能看到其中哪些提交。新事务看到的正是已确认能在崩溃后保留的提交（REQ-4、REQ-5）。规则只涉及完整的提交；事务如何看到自己的写入不在此说明。"
+    },
+    "op:begin": {
+      "version": "sha256:68f9f2ab81c9446e",
+      "title": "开始事务",
+      "description": "开始一个新事务，并返回它能看到的提交数：包括所有已确认持久的提交，除此之外一个也没有（REQ-4、REQ-5）。同一事务不能已在进行中。"
+    },
+    "op:confirm": {
+      "version": "sha256:7f7b24fe5408c5ca",
+      "title": "确认提交已持久",
+      "description": "相关提交安全落盘后，提高已确认持久的提交数，使新事务可以看到它们（REQ-4）。这个数量只能增加，且不能超过提交总数。"
+    },
+    "op:enter": {
+      "version": "sha256:6d7d5d2fdc70ba91",
+      "title": "提交事务",
+      "description": "把事务的提交排到提交顺序末尾，并结束该事务。在其他事务能看到它之前，它的位置就已确定。事务必须正在进行，且该提交不能已在提交顺序中。"
+    },
+    "op:finish": {
+      "version": "sha256:4a54b638d3db4352",
+      "title": "不提交并结束事务",
+      "description": "结束一个进行中的事务，提交顺序不变。"
+    },
+    "op:reopen": {
+      "version": "sha256:92e9d4a16db1bb5f",
+      "title": "重启后恢复提交顺序",
+      "description": "重启后，恢复出的提交成为新的提交顺序，全部视为已确认持久并且可见，同时没有进行中的事务（REQ-5）。恢复出的提交必须包含重启前已确认持久的全部提交，且不能重复。"
+    },
+    "state:Transactions": {
+      "version": "sha256:89c6d78320c54e10",
+      "title": "提交顺序与进行中的事务",
+      "description": "引擎掌握的信息：提交的先后顺序、其中多少个已确认能在崩溃后保留，以及每个进行中的事务能看到什么。初始时没有提交，也没有进行中的事务。"
+    },
+    "type:TxnId": {
+      "version": "sha256:ccd6e5730aaadc07",
+      "title": "事务编号",
+      "description": "标识一个进行中的事务，格式不作规定。"
+    }
+  }
+}

@@ -1,0 +1,97 @@
+# Element IM Requirements
+
+- REQ-1 Federation is the process by which users on different servers can participate in the same room.
+  - all: structure
+- REQ-2 Passes signature checks, otherwise it is dropped.
+  - all: code
+- REQ-3 Passes authorization rules based on the event’s auth events, otherwise it is rejected.
+  - all: contract
+- REQ-4 If there are entries which were themselves rejected under the checks performed on receipt of a PDU, reject.
+  - all: contract
+- REQ-5 Passes authorization rules based on the state before the event, otherwise it is rejected.
+  - all: contract
+- REQ-6 Passes authorization rules based on the current state of the room, otherwise it is “soft failed”.
+  - all: contract
+- REQ-7 They should not go down sync or event streams, or generally sent to clients. They should not be added to the forward extremities (and therefore not to current state).
+  - "They should not go down sync or event streams, or generally sent to clients.": code
+  - "They should not be added to the forward extremities (and therefore not to current state).": contract
+- REQ-8 Most-recent-in-time events in the DAG which are not referenced by any other events' ... yet. (In this definition, outliers, rejected events, and soft-failed events don't count.)
+  - all: contract
+- REQ-9 The "current state" of a room (ie: the state which would be used if we generated a new event) is, therefore, the resolution of the room states at each of the forward extremities.
+  - all: theory, contract
+- REQ-10 Fix a long-standing bug where previously rejected events could end up in room state because they pass auth checks given the current state of the room.
+  - all: theory
+- REQ-11 Passes authorization rules based on the resolution between the partial state before `E` and `E`'s auth events. If the event fails to pass authorization rules, it is rejected.
+  - all: contract
+- REQ-12 This means Synapse has (or can compute) the full state before `E`, which allows Synapse to properly authorise or reject `E`.
+  - all: contract, behavior
+- REQ-13 When all events since the join `J` have been fully-stated, the room resync process is complete.
+  - all: contract, behavior
+- REQ-14 Resume state re-syncing for rooms with partial state after a Synapse restart.
+  - all: behavior
+- REQ-15 restoring the database to an older backup can cause used one-time-keys to be re-issued, causing subsequent [message decryption errors] ... Clearing all one-time-keys from the database ensures that this cannot happen, and will prompt clients to generate and upload new one-time-keys.
+  - "restoring the database to an older backup can cause used one-time-keys to be re-issued, causing subsequent [message decryption errors]": contract
+  - "Clearing all one-time-keys from the database ensures that this cannot happen, and will prompt clients to generate and upload new one-time-keys.": code
+- REQ-16 keys are issued in the same order they were uploaded, which reduces the chances of a client expiring its copy of a (private) key while the public key is still on the server, waiting to be issued.
+  - all: contract
+- REQ-17 The public key which should be used if the device's one-time keys are exhausted. The fallback key is not deleted once used, but should be replaced when additional one-time keys are being uploaded. The server will notify the client of the fallback key being used through `/sync`.
+  - "The public key which should be used if the device's one-time keys are exhausted. The fallback key is not deleted once used": contract
+  - "but should be replaced when additional one-time keys are being uploaded.": code
+  - "The server will notify the client of the fallback key being used through `/sync`.": contract
+- REQ-18 Keep fallback key marked as used if it's re-uploaded.
+  - all: contract
+- REQ-19 This ensures that the client will always receive *some count*, even if it's 0.
+  - all: contract
+- REQ-20 if the remote server sees that it has missed an entry in the ... sequence for a given user, it will request a full list of that user's devices.
+  - all: contract, behavior
+- REQ-21 Given a set of remote users check if the server still shares a room with them. If not then mark those users' device cache as stale.
+  - all: contract, behavior
+- REQ-22 Some EDU types (notably, to-device messages) are, despite their name, expected to be reliable; if we weren't able to do something with it, we have to tell the sender that
+  - all: contract, behavior
+- REQ-23 if we have a since token, delete any to-device messages before that token (since we now know that the device has received them)
+  - all: contract, behavior
+- REQ-24 Check if we've already inserted a matching message_id for that origin. This can happen if the origin doesn't receive our acknowledgement from the first time we received the message.
+  - all: contract, behavior
+- REQ-25 Once enabled, encryption for a room cannot be disabled. Messages sent in an encrypted room cannot be seen by the server, only by the participants of the room.
+  - "Once enabled, encryption for a room cannot be disabled.": contract
+  - "Messages sent in an encrypted room cannot be seen by the server, only by the participants of the room.": contract
+- REQ-26 users who have not explicitly verified with you (e.g. using emoji) will not receive your encrypted messages. Also, unverified devices of verified users will not receive your encrypted messages.
+  - all: theory, contract, behavior
+- REQ-27 Alarm if any unverified users were verified before.
+  - all: theory, contract
+- REQ-28 Warns when an unverified user's identity was reset, and gives the user a button to acknowledge the change.
+  - "Warns when an unverified user's identity was reset": theory, contract, behavior
+  - "gives the user a button to acknowledge the change.": contract, behavior
+- REQ-29 Do not send or receive messages to/from devices that are not properly verified. Users with unverified devices will not receive your messages at all on those devices, and if they send messages, you will not be able to read them, but you will be aware that a message exists.
+  - "Users with unverified devices will not receive your messages at all on those devices": theory
+  - "if they send messages, you will not be able to read them, but you will be aware that a message exists.": code
+- REQ-30 Check the sender of an event matches owner of session, preventing sender spoofing by homeserver owners.
+  - all: contract
+- REQ-31 Encrypted by a device not verified by its owner.
+  - all: contract
+- REQ-32 The actual payload of the encrypted keys is completely opaque to the handler.
+  - all: structure
+- REQ-33 This automatically becomes the new backup version for the user's keys; previous backups will no longer be writeable to.
+  - all: contract, behavior
+- REQ-34 is_verified sessions always win over unverified sessions ... older first_message_index always win over newer sessions ... lower forwarded_count always wins over higher forwarded_count
+  - all: theory, contract
+- REQ-35 We warn if key backup upload is active, but we don't have the decryption key, so can't *fetch* keys from backup.
+  - all: contract
+- REQ-36 the user does not want key backup so we should not treat the absence of working key backup as a problem requiring recovery or reset.
+  - all: contract
+- REQ-37 Only reset your digital identity if you don't have access to another verified device and you don't have your recovery key.
+  - all: contract
+- REQ-38 Enter your new recovery key below to finish. Your old one will no longer work.
+  - all: contract, behavior
+- REQ-39 When resetting identity is interrupted, it can be retried.
+  - all: unformalized
+- REQ-40 Ensure that only one instance of the application is running at once.
+  - all: code
+- REQ-41 If true, users must verify new logins (eg. with another device / their recovery key). Defaults to true.
+  - all: code
+- REQ-42 You can use your recovery key to confirm new devices or restore your encrypted chats if you lose access to all your devices.
+  - all: structure, contract, behavior
+- REQ-43 While partially joined to a room, Synapse receives events ... from remote homeservers as normal, and can create events at the request of its local users.
+  - all: contract
+- REQ-44 Additionally, check 6 is deleted: no soft-failures are enforced.
+  - all: contract

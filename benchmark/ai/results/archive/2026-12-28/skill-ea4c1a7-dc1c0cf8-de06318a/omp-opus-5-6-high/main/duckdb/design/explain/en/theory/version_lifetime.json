@@ -1,0 +1,263 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "version_lifetime",
+  "items": {
+    "fn:law_replacementLeavesNoGap": {
+      "version": "sha256:86a578e938539007",
+      "title": "A Replacement Leaves No Gap",
+      "description": "When a new item replaces an old one, every position from the start of the old item onward sees exactly one of the two. No reader finds both versions, and no reader finds neither."
+    },
+    "fn:law_retainingMoreReleasesNothing": {
+      "version": "sha256:a4952007700b8d2f",
+      "title": "Keeping More Positions Releases Nothing",
+      "description": "If an item is needed for the positions being kept, it is still needed when more positions are kept. Keeping additional snapshots or versions never makes needed data removable."
+    },
+    "fn:neededBy": {
+      "version": "sha256:9cbdb145cb68ff59",
+      "title": "Item Still Needed",
+      "description": "An item is needed as long as at least one of the positions being kept can still see it. An item that none of them sees is no longer needed."
+    },
+    "fn:visibleAt": {
+      "version": "sha256:513cecf545b28af5",
+      "title": "Item Visible at a Position",
+      "description": "An item is visible from the position that added it until just before the position that ended it. At the ending position itself it is no longer visible. An item without an end stays visible at every later position."
+    },
+    "gherkin": {
+      "version": "sha256:787aa2107647e378",
+      "gherkin": {
+        "feature": "Version Lifetime",
+        "narrative": "When a stored item is visible, and how long it is needed.",
+        "rules": [
+          {
+            "title": "Lifetime of an item",
+            "description": "An item ends later than it starts, or has no end yet.",
+            "sourceKeys": [
+              "type:Lifetime"
+            ],
+            "scenarios": [
+              {
+                "title": "An item cannot end where it starts",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "an item was added at position 5"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "its end would be recorded as position 5 or earlier"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "this lifetime is ruled out, because the end must be later than the start"
+                  }
+                ],
+                "sourceKeys": [
+                  "type:Lifetime"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Visibility at a position",
+            "description": "The starting position sees the item, and the ending position does not.",
+            "sourceKeys": [
+              "fn:visibleAt"
+            ],
+            "scenarios": [
+              {
+                "title": "An item is visible between its start and its end",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "an item was added at position 3 and ended at position 7"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "readers at positions 3 and 6 look for the item"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "both readers see it"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:visibleAt"
+                ]
+              },
+              {
+                "title": "An item is not visible outside its lifetime",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "an item was added at position 3 and ended at position 7"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "readers at positions 2 and 7 look for the item"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "neither reader sees it"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:visibleAt"
+                ]
+              },
+              {
+                "title": "An item without an end stays visible",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "an item was added at position 3 and has not been replaced or removed"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a reader at position 100 looks for the item"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the reader sees it"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:visibleAt"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Items that are still needed",
+            "description": "One kept position that sees the item is enough.",
+            "sourceKeys": [
+              "fn:neededBy"
+            ],
+            "scenarios": [
+              {
+                "title": "A kept position still sees the item",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "an item was added at position 3 and ended at position 7"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "positions 5 and 9 are kept"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the item is needed, because position 5 sees it"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:neededBy"
+                ]
+              },
+              {
+                "title": "No kept position sees the item",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "an item was added at position 3 and ended at position 7"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "only positions 8 and 9 are kept"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the item is no longer needed"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:neededBy"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "A replacement leaves no gap",
+            "description": "Every position from the start of the old item onward sees exactly one of the two items.",
+            "sourceKeys": [
+              "fn:law_replacementLeavesNoGap"
+            ],
+            "scenarios": [
+              {
+                "title": "Readers on both sides of a replacement",
+                "kind": "law",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "an old item was added at position 3 and a new item replaced it at position 7"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "readers at positions 6 and 7 look for the items"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the reader at position 6 sees only the old item"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the reader at position 7 sees only the new item"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:law_replacementLeavesNoGap"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Keeping more positions releases nothing",
+            "description": "A needed item stays needed when further positions are kept.",
+            "sourceKeys": [
+              "fn:law_retainingMoreReleasesNothing"
+            ],
+            "scenarios": [
+              {
+                "title": "Keep an additional position",
+                "kind": "law",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "an item is needed because position 5 is kept and sees it"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "position 9 is kept as well"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the item is still needed"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:law_retainingMoreReleasesNothing"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:bae850889ad287cc",
+      "title": "Version Lifetime",
+      "summary": "Defines during which positions a stored item can be seen. A position is a commit position in a database or a version of a lake. The same rules decide which data a snapshot sees and when an old item is no longer needed. They do not say what the item contains."
+    },
+    "type:Lifetime": {
+      "version": "sha256:3039b2fc5973fe0d",
+      "title": "Lifetime of an Item",
+      "description": "The position that added an item and, if it has been replaced or removed, the position that ended it. An item without an end is still current. The end is always later than the start."
+    }
+  }
+}

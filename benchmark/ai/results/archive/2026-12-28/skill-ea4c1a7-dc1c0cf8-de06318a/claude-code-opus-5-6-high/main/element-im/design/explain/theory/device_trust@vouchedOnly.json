@@ -1,0 +1,249 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "device_trust",
+  "items": {
+    "fn:law_brokenConfirmationGetsNothing": {
+      "version": "sha256:fae4027746526a43",
+      "title": "已核实的身份变更期间，一律不发送",
+      "description": "如果用户核实过联系人，而主服务器随后给出了另一个身份，联系人的所有设备都收不到消息密钥，由新身份担保的设备也不例外。用户接受或核实新身份后，或者主服务器重新给出已核实的身份后，恢复发送。"
+    },
+    "fn:law_unvouchedGetsNothing": {
+      "version": "sha256:6c6dd15def4add54",
+      "title": "未经担保的设备一律收不到",
+      "description": "没有主人签名的设备永远收不到消息密钥。无论用户是否接受或核实过这位联系人，结果都一样。"
+    },
+    "fn:mayReceiveKeys": {
+      "version": "sha256:2b497a491e0ef7b0",
+      "title": "这台设备能否收到消息密钥？",
+      "description": "设备经过担保，并且联系人已核实的身份没有变更，才能收到。如果用户从未核实过联系人，仅仅身份变更并不会排除由该身份担保的设备。REQ-27、REQ-28"
+    },
+    "gherkin": {
+      "version": "sha256:ed55d8148e54b6d4",
+      "gherkin": {
+        "feature": "只认可已担保的设备时，谁能收到消息密钥",
+        "narrative": "消息只发给联系人担保过的设备；已核实的身份变更期间，一台也不发。",
+        "rules": [
+          {
+            "title": "未经担保的设备一律收不到",
+            "description": "REQ-27、REQ-28",
+            "scenarios": [
+              {
+                "title": "身份没有变",
+                "kind": "law",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小王的身份没有变"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "小王名下列出了一台未经小王担保的笔记本电脑"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "小李给小王发消息"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "这台笔记本电脑收不到消息密钥"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:mayReceiveKeys",
+                  "fn:law_unvouchedGetsNothing"
+                ]
+              },
+              {
+                "title": "身份已变更，但从未核实过",
+                "kind": "law",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小李从未核实过小王的身份"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "主服务器现在给出了小王的另一个身份"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "小王名下列出了一台无人担保的笔记本电脑"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "小李给小王发消息"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "这台笔记本电脑收不到消息密钥"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:mayReceiveKeys",
+                  "fn:law_unvouchedGetsNothing"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "已核实的身份一旦变更，就停止发送",
+            "description": "REQ-27、REQ-28",
+            "scenarios": [
+              {
+                "title": "设备由变更后的身份担保",
+                "kind": "law",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小李核实过小王的身份"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "主服务器现在给出了小王的另一个身份"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "这个新身份为一部手机做了担保"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "小李给小王发消息"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "这部手机收不到消息密钥"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:mayReceiveKeys",
+                  "fn:law_brokenConfirmationGetsNothing"
+                ]
+              },
+              {
+                "title": "设备未经担保",
+                "kind": "law",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小李核实过小王的身份"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "主服务器现在给出了小王的另一个身份"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "小王名下列出了一台无人担保的笔记本电脑"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "小李给小王发消息"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "这台笔记本电脑收不到消息密钥"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:mayReceiveKeys",
+                  "fn:law_brokenConfirmationGetsNothing"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "其他情况下，已担保的设备能收到消息密钥",
+            "description": "REQ-27、REQ-28",
+            "scenarios": [
+              {
+                "title": "身份没有变",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小王的身份没有变"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "小王为自己的手机做了担保"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "小李给小王发消息"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "小王的手机收到消息密钥"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:mayReceiveKeys"
+                ]
+              },
+              {
+                "title": "身份已变更，但从未核实过",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小李从未核实过小王的身份"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "主服务器现在给出了小王的另一个身份"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "这个新身份为一部手机做了担保"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "小李给小王发消息"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "这部手机收到消息密钥"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:mayReceiveKeys"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:a7bcc4cd4fceb7e0",
+      "title": "谁能收到消息密钥：设计方案（vouchedOnly）",
+      "summary": "设计方案（vouchedOnly）：只有联系人担保过的设备才能收到消息密钥；已核实的身份变更期间，所有设备都收不到。",
+      "description": "每条新的加密消息都有一个消息密钥，只有收到它的设备才能读到消息。这里决定联系人的哪些设备可以收到。产品尚未决定要严格到什么程度，因此有三种设计方案。本方案最严格。未经担保的设备一律收不到消息密钥，因此联系人如果没有为自己的某台设备签名，就无法在那台设备上读到新消息。此外，用户核实过的身份变更期间，联系人的所有设备都收不到。如果身份变了，但用户从未核实过原来的身份，已担保的设备仍能收到。"
+    },
+    "type:ContactStanding": {
+      "version": "sha256:25fe7c714a0f0b9c",
+      "title": "联系人的身份是否变了？",
+      "description": "说明主服务器给出的身份是否仍是用户所信赖的那一个。在用户接受或核实新身份之前，一直算作已变更。如果用户曾与联系人核实过原来的身份，这种变更就更值得警惕。",
+      "quotes": {
+        "Unchanged": "身份未变",
+        "ChangedUnconfirmed": "身份已变更，原身份未核实过",
+        "ChangedConfirmed": "身份已变更，原身份曾核实过"
+      }
+    },
+    "type:DeviceStanding": {
+      "version": "sha256:58a5758547b3f274",
+      "title": "设备是否已由本人担保？",
+      "description": "说明应用目前所知的联系人身份是否为这台设备签过名。没有这个签名的设备，有可能是别人的。",
+      "quotes": {
+        "Vouched": "已由本人担保",
+        "Unvouched": "未经担保"
+      }
+    },
+    "value:refused": {
+      "version": "sha256:84ba0d8a0bab1f6d",
+      "title": "设备收不到消息密钥的情况",
+      "description": "未经担保的设备会被排除。如果用户核实过联系人的身份，而这个身份后来变了，则所有设备都被排除。"
+    }
+  }
+}

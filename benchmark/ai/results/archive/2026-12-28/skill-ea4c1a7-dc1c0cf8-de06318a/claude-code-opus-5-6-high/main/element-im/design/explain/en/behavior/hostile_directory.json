@@ -1,0 +1,454 @@
+{
+  "schema": 1,
+  "carrier": "quint",
+  "module": "hostile_directory",
+  "items": {
+    "action:acceptChange": {
+      "version": "sha256:d0c77194c5742e3d",
+      "title": "Alice accepts a changed identity",
+      "description": "After a warning, Alice decides to rely on the new identity without comparing it with Bob. From then on, the change of identity no longer causes a warning."
+    },
+    "action:addDevice": {
+      "version": "sha256:08ca026b9188005f",
+      "title": "Bob adds a device",
+      "description": "Bob publishes their phone or their laptop. They may vouch for the device or leave that out."
+    },
+    "action:answerFalsely": {
+      "version": "sha256:5089edcb0f95d09c",
+      "title": "The homeserver gives a false answer",
+      "description": "The homeserver lists a device of its own for Bob. It may also present its own identity instead of Bob's, sign its device with that identity, and hide Bob's real devices. It cannot make its device look as if Bob had vouched for it."
+    },
+    "action:answerHonestly": {
+      "version": "sha256:9f5d3fca2ccaac13",
+      "title": "The homeserver answers truthfully",
+      "description": "The homeserver returns Bob's real identity and exactly the devices they published."
+    },
+    "action:confirmCompared": {
+      "version": "sha256:5e3e395d9516e9a3",
+      "title": "Alice confirms the identity compared with Bob",
+      "description": "Alice confirms the identity Bob showed in person. This works only if the homeserver still presents that same identity."
+    },
+    "action:dropOutdated": {
+      "version": "sha256:a7e72e4cedfd7d17",
+      "title": "Alice's app discards an outdated device list",
+      "description": "The homeserver has presented a different identity since the list arrived. The app discards the list and does not send with it."
+    },
+    "action:publishSelf": {
+      "version": "sha256:851a71e85084dae6",
+      "title": "Bob publishes their identity",
+      "description": "Bob publishes their identity on the homeserver. They do this once."
+    },
+    "action:receiveAnswer": {
+      "version": "sha256:6c6bbbe18adff3bc",
+      "title": "Alice's app receives an answer",
+      "description": "The app notes the identity in the answer and keeps the device list for sending. If the identity differs from the one Alice relies on, it counts as changed."
+    },
+    "action:sendMessageKey": {
+      "version": "sha256:87f0a89fa945b1d3",
+      "title": "Alice's app sends a message key",
+      "description": "The app sends the message key to the listed devices that the chosen design option allows. It warns Alice if Bob's identity has changed, or if a device that receives the key is not vouched for."
+    },
+    "action:showIdentityInPerson": {
+      "version": "sha256:4e4be5e516930931",
+      "title": "Bob shows the real identity in person",
+      "description": "Bob shows Alice the real identity directly. The homeserver has no influence on this."
+    },
+    "gherkin": {
+      "version": "sha256:0a304163578e81ae",
+      "gherkin": {
+        "feature": "Sending messages when the homeserver cannot be trusted",
+        "narrative": "Alice writes to Bob. The homeserver between them may lie about Bob's identity and devices.",
+        "rules": [
+          {
+            "title": "A confirmed identity is always the real one",
+            "description": "REQ-1",
+            "scenarios": [
+              {
+                "title": "Whatever the homeserver answers",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the homeserver may give true or false answers about Bob"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "Alice has confirmed Bob"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the identity on record is the one Bob really published"
+                  }
+                ],
+                "sourceKeys": [
+                  "property:confirmedIsGenuine"
+                ]
+              },
+              {
+                "title": "The identity is swapped while Alice is comparing",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Alice relies on Bob's real identity"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "Bob is showing Alice the real identity in person"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the homeserver presents its own identity for Bob"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "Bob's identity counts as changed"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "Alice cannot confirm Bob while the false identity is presented"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessSwapWhileComparing",
+                  "action:confirmCompared"
+                ],
+                "traceTarget": "witnessSwapWhileComparing"
+              }
+            ]
+          },
+          {
+            "title": "No false device receives a message key unnoticed",
+            "description": "REQ-1",
+            "scenarios": [
+              {
+                "title": "Whatever the homeserver lists",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the homeserver may list devices of its own for Bob"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "one of these devices receives a message key and Alice is not warned"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the homeserver was presenting a false identity for Bob"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "Alice's app had met Bob under that identity, or Alice had been warned about it before"
+                  }
+                ],
+                "sourceKeys": [
+                  "property:noSilentLeak"
+                ]
+              },
+              {
+                "title": "The homeserver adds its own device to Bob's list",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the homeserver presents Bob's real identity"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "it lists a device of its own for Bob"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "Alice sends Bob a message"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "Alice is warned if the false device receives the message key"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessForeignDeviceListed"
+                ],
+                "traceTarget": "witnessForeignDeviceListed"
+              },
+              {
+                "title": "The identity of an unconfirmed contact is swapped",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Alice has never confirmed Bob"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the homeserver now presents its own identity and its own device for Bob"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "Alice sends Bob a message and the false device receives the key"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "Alice is warned that Bob's identity has changed"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessForeignReader"
+                ],
+                "traceTarget": "witnessForeignReader"
+              },
+              {
+                "title": "The identity of a confirmed contact is swapped",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Alice has confirmed Bob"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the homeserver now presents its own identity for Bob"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "Alice sends Bob a message"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "Alice is warned that Bob's identity has changed"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the chosen design option decides whether any device receives the message key"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessSendAfterBrokenConfirmation"
+                ],
+                "traceTarget": "witnessSendAfterBrokenConfirmation"
+              },
+              {
+                "title": "Alice accepts a false identity",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Alice was warned that Bob's identity has changed"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "Alice accepted the new identity without comparing it with Bob"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the new identity has vouched for all devices that may receive the message key"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "Alice sends another message"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the message goes out without a warning"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessAcceptedSwap",
+                  "action:acceptChange"
+                ],
+                "traceTarget": "witnessAcceptedSwap"
+              }
+            ]
+          },
+          {
+            "title": "Normal use stays free of warnings",
+            "scenarios": [
+              {
+                "title": "A message to a confirmed contact",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Alice has confirmed Bob"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the homeserver presents Bob's real identity"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "Bob has vouched for all their listed devices"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "Alice sends Bob a message"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "Bob's devices receive the message key"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "Alice is not warned"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessQuietDelivery"
+                ],
+                "traceTarget": "witnessQuietDelivery"
+              }
+            ]
+          },
+          {
+            "title": "Outdated device lists are not used",
+            "scenarios": [
+              {
+                "title": "The identity changes before the message is sent",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Alice's app has received a device list for Bob"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the homeserver presents a different identity before the message is sent"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the app does not send with the outdated list"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessOutdatedList",
+                  "action:dropOutdated"
+                ],
+                "traceTarget": "witnessOutdatedList"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:7f2fd85ec8c8bec1",
+      "title": "Sending messages when the homeserver cannot be trusted",
+      "summary": "A dishonest homeserver must not get a message key unnoticed, and must not get its own identity confirmed as the contact's.",
+      "description": "Bob publishes their identity and their devices, and Alice's app asks the homeserver about them. The homeserver may lie: it can present its own identity as Bob's, add a device of its own, hide Bob's devices, or let an answer arrive late. It cannot sign anything with Bob's identity. Two rules are checked. An identity Alice has confirmed is always Bob's real one. And a device that Bob never published does not receive a message key without a warning, unless Alice first met Bob under the false identity or has already been warned about it. Both rules hold in every design option.",
+      "concern": [
+        "A homeserver could swap the identity of a contact the user already knows, or add its own device to the contact's list, and so read messages without the user being warned. It could also swap the identity while the user is comparing it, so that the user confirms the wrong one. REQ-1"
+      ]
+    },
+    "participant:client": {
+      "version": "sha256:024b6b0d8af6860e",
+      "title": "Alice's app",
+      "description": "Receives the answers, sorts out outdated ones, and sends message keys to the devices that may have them."
+    },
+    "participant:contact": {
+      "version": "sha256:838155a416fc2bac",
+      "title": "Bob, the contact",
+      "description": "Publishes their identity and their devices, vouches for some of them, and shows the real identity to Alice in person."
+    },
+    "participant:homeserver": {
+      "version": "sha256:c4a88482b8cb3d3b",
+      "title": "The homeserver, honest or not",
+      "description": "Answers questions about Bob. It may tell the truth or make things up, but it cannot sign with Bob's identity."
+    },
+    "participant:user": {
+      "version": "sha256:29eb0e31cedd8a83",
+      "title": "Alice, the user",
+      "description": "Compares identities with Bob, confirms Bob, or accepts a changed identity after a warning."
+    },
+    "property:confirmedIsGenuine": {
+      "version": "sha256:bd20bd023c3ef761",
+      "title": "A confirmed identity is always the real one",
+      "description": "If Alice has confirmed Bob, the identity on record is the one Bob really published, whatever the homeserver has answered. REQ-1"
+    },
+    "property:noSilentLeak": {
+      "version": "sha256:658fa5e31c868fe3",
+      "title": "No false device receives a message key unnoticed",
+      "description": "If a device that Bob never published receives a message key, Alice is warned. There are two limits. The app cannot notice a false identity that was already presented at first contact. And it does not repeat the warning once Alice has been warned about a false identity and accepted it. If the homeserver presents Bob's real identity, there is always a warning. REQ-1"
+    },
+    "property:safety": {
+      "version": "sha256:dd9811d0a452f192",
+      "title": "A dishonest homeserver cannot deceive the user unnoticed",
+      "description": "Both rules hold at all times: a confirmed identity is the contact's real one, and no message key reaches a false device without a warning, apart from the two limits named in that rule. REQ-1"
+    },
+    "target:witnessAcceptedSwap": {
+      "version": "sha256:a192a61f0adffb15",
+      "title": "Alice accepts a false identity",
+      "description": "Alice was warned about the changed identity and accepted it without comparing it. A later message goes out without a warning."
+    },
+    "target:witnessForeignDeviceListed": {
+      "version": "sha256:3db69f8f440c3213",
+      "title": "The homeserver adds its own device to Bob's list",
+      "description": "The homeserver presents Bob's real identity but lists a device of its own as well. Alice sends a message using this list."
+    },
+    "target:witnessForeignReader": {
+      "version": "sha256:10735e90d3fa298c",
+      "title": "A false device receives a message key, with a warning",
+      "description": "Alice never confirmed Bob, and the homeserver replaces Bob's identity. The homeserver's own device receives a message key. This can happen in every design option, but Alice is warned."
+    },
+    "target:witnessOutdatedList": {
+      "version": "sha256:e443356aee1d2ce6",
+      "title": "A device list becomes outdated before sending",
+      "description": "Alice's app has received a device list, but the homeserver has presented a different identity since then."
+    },
+    "target:witnessQuietDelivery": {
+      "version": "sha256:7406eee9080e805a",
+      "title": "A normal message to a confirmed contact",
+      "description": "Alice has confirmed Bob. The message key reaches at least one device, and there is no reason for a warning."
+    },
+    "target:witnessSendAfterBrokenConfirmation": {
+      "version": "sha256:22c46189a36bc943",
+      "title": "Sending after a confirmed identity has changed",
+      "description": "Alice had confirmed Bob, and the homeserver now presents a different identity. Alice sends a message and is warned. The chosen design option decides whether any device receives the key."
+    },
+    "target:witnessSwapWhileComparing": {
+      "version": "sha256:da03a6612378d974",
+      "title": "The identity is swapped while Alice is comparing",
+      "description": "Alice relies on Bob's real identity and is comparing it with Bob. In the meantime the homeserver presents its own identity."
+    },
+    "var:answers": {
+      "version": "sha256:96e7c3ffa69213ef",
+      "title": "Answers on their way",
+      "description": "Answers from the homeserver that have not reached Alice's app yet. They may arrive in any order."
+    },
+    "var:compared": {
+      "version": "sha256:6b6656f207dd0b68",
+      "title": "Identity Alice has compared with Bob",
+      "description": "The identity Bob showed Alice in person. Alice has not used it to confirm Bob yet."
+    },
+    "var:contacts": {
+      "version": "sha256:14b5c887dcda1479",
+      "title": "What Alice's app remembers about Bob",
+      "description": "The identity presented last, the identity Alice relies on, and whether Alice has confirmed it."
+    },
+    "var:directory": {
+      "version": "sha256:d373fcd4fe138649",
+      "title": "What Bob has really published",
+      "description": "Bob's real identity and devices. Everything else that is listed for Bob is false."
+    },
+    "var:firstSeen": {
+      "version": "sha256:53aee2de170dfeed",
+      "title": "Identity seen at first contact",
+      "description": "The identity the homeserver presented when Alice's app met Bob for the first time. The app has to take it as it comes."
+    },
+    "var:sent": {
+      "version": "sha256:f919092a7fb9ddd8",
+      "title": "Message keys sent so far",
+      "description": "For each message: the device list used, whether Bob was confirmed, whether Bob's identity had changed, which devices received the key, and whether Alice was warned."
+    },
+    "var:toSend": {
+      "version": "sha256:174aad9dee0bdcf4",
+      "title": "Device lists ready for sending",
+      "description": "Device lists Alice's app has received and is about to use for a message."
+    },
+    "var:told": {
+      "version": "sha256:5cdc493643309e62",
+      "title": "Identities Alice was warned about",
+      "description": "The identities presented for Bob when Alice received a warning while sending."
+    }
+  }
+}

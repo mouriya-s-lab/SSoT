@@ -1,0 +1,392 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "elementIm_homeserver_keyDirectory",
+  "items": {
+    "field:devices": {
+      "version": "sha256:6870dbe869c10a1b",
+      "title": "Published devices",
+      "description": "All published devices, each with its owner, its signatures and its publication stage."
+    },
+    "field:identities": {
+      "version": "sha256:e827fb709f7cd277",
+      "title": "Identity of each user",
+      "description": "The identity each user published last. A user has one identity at a time."
+    },
+    "gherkin": {
+      "version": "sha256:4c4cb0b00ab18d2e",
+      "gherkin": {
+        "feature": "Publishing and finding identities and devices",
+        "narrative": "An honest homeserver lists what users published, and announces a new device only when others can really use it.",
+        "rules": [
+          {
+            "title": "Users publish one identity at a time",
+            "scenarios": [
+              {
+                "title": "First identity",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Bob has not published an identity"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "Bob publishes their identity"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the homeserver lists it as Bob's identity"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:publishIdentity"
+                ]
+              },
+              {
+                "title": "Replacing an identity",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Bob has published an identity and a phone"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "Bob publishes a new identity"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the homeserver lists only the new identity for Bob"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "Bob's phone stays listed as before"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:publishIdentity"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "A new device is announced only after its keys are stored",
+            "description": "REQ-23",
+            "scenarios": [
+              {
+                "title": "Publishing a new device",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Bob has a new phone that is not published yet"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "Bob publishes the phone"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the homeserver lists the phone under Bob's name"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the phone has no stored keys yet"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:publishDevice"
+                ]
+              },
+              {
+                "title": "Publishing the same device twice",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Bob's phone is already published"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "someone tries to publish the same phone again"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the homeserver refuses"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:publishDevice"
+                ]
+              },
+              {
+                "title": "Storing the keys",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Bob's phone is published without stored keys"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the homeserver stores the keys of the phone"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the phone appears among the devices still to be announced"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:storeKeys",
+                  "op:owedAnnouncements"
+                ]
+              },
+              {
+                "title": "Storing keys for an unknown device",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a tablet that was never published"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "someone tries to store keys for the tablet"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the homeserver refuses"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:storeKeys"
+                ]
+              },
+              {
+                "title": "Announcing the device",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the keys of Bob's phone are stored"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the homeserver announces the phone"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the phone is no longer among the devices still to be announced"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:announce",
+                  "op:owedAnnouncements"
+                ]
+              },
+              {
+                "title": "Announcing too early",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Bob's phone is published without stored keys"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the homeserver tries to announce the phone"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the announcement is refused"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:announce"
+                ]
+              },
+              {
+                "title": "Restart before the announcement",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the keys of Bob's phone are stored"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the homeserver restarts before announcing the phone"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the homeserver checks which devices it still has to announce"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "Bob's phone is among them"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:owedAnnouncements"
+                ]
+              },
+              {
+                "title": "Storing more keys for an announced device",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Bob's phone has already been announced"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the homeserver stores new keys for the phone"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the phone does not have to be announced again"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:storeKeys"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Looking a user up shows what that user published",
+            "scenarios": [
+              {
+                "title": "A user with two devices",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Bob has published their identity, a phone and a laptop"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "Bob has vouched for the phone only"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "Alice looks Bob up"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "Alice receives Bob's identity and both devices"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the answer shows Bob's signature on the phone but not on the laptop"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:lookUp"
+                ]
+              },
+              {
+                "title": "A user without an identity",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Bob has not published an identity"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "Alice tries to look Bob up"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "there is no answer to give Alice"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:lookUp"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:4be448d1c60e8121",
+      "title": "Public identities and devices on the homeserver",
+      "summary": "Lists each user's identity and devices, and announces a new device only once its keys are stored.",
+      "description": "People publish their identity and their devices on their homeserver, so that others can look them up and send encrypted messages. The rules here describe an honest homeserver. The user's app must not rely on them to decide who a device belongs to, because a dishonest homeserver can answer differently. Two points are fixed: which user each device is listed under, and that a new device is announced only after its keys are stored."
+    },
+    "op:announce": {
+      "version": "sha256:25e430acc2b5cba5",
+      "title": "Announce a device",
+      "description": "Tells other users that a new device has arrived. This is allowed only once the keys of the device are stored. Otherwise others would look the device up too early and miss its keys. REQ-23"
+    },
+    "op:lookUp": {
+      "version": "sha256:f6cc368ffd4892f4",
+      "title": "Look a user up",
+      "description": "Returns the user's identity and all devices published for them, each with its signatures. Devices whose keys are not stored yet are listed too. A user who has not published an identity cannot be looked up."
+    },
+    "op:owedAnnouncements": {
+      "version": "sha256:df2704fb102f55c7",
+      "title": "Devices still to be announced",
+      "description": "Lists the devices whose keys are stored but which other users have not been told about. The list is still correct after the homeserver restarts, so an interrupted announcement can be made later. REQ-23"
+    },
+    "op:publishDevice": {
+      "version": "sha256:5f20f5347cfa4aa6",
+      "title": "Publish a device",
+      "description": "A user adds a new device, together with any signatures on it. The device starts without stored keys. A device that is already published cannot be published again."
+    },
+    "op:publishIdentity": {
+      "version": "sha256:ffe56ca035ab3dc5",
+      "title": "Publish an identity",
+      "description": "A user publishes their identity. If they had published one before, the new one replaces it. Their devices stay as they are."
+    },
+    "op:storeKeys": {
+      "version": "sha256:bc0776c8e83ef0f7",
+      "title": "Store the keys of a device",
+      "description": "The homeserver stores the keys that others need to send encrypted messages to a published device. Storing keys again for a device that has already been announced does not make it a new device again."
+    },
+    "state:Directory": {
+      "version": "sha256:bf8fb156a4ad3b4a",
+      "title": "Published identities and devices",
+      "description": "Everything the homeserver has published about its users. It starts empty."
+    },
+    "type:DeviceKey": {
+      "version": "sha256:361cc43cf910f215",
+      "title": "Device",
+      "description": "The public key that stands for one phone, computer or browser session of a user."
+    },
+    "type:IdentityKey": {
+      "version": "sha256:f4566a0cf23108b7",
+      "title": "Identity",
+      "description": "The public key that stands for one person across all their devices."
+    },
+    "type:Listed": {
+      "version": "sha256:b7a6f855f7b09cad",
+      "title": "Listed device",
+      "description": "One device in the answer about a user, together with the identities whose signature on that device was checked and found valid. The device is vouched for if the user's own identity is among them."
+    },
+    "type:Listing": {
+      "version": "sha256:1ffdf65a3179d911",
+      "title": "Answer about a user",
+      "description": "What someone receives when they look a user up: the user's identity and the devices listed for them."
+    },
+    "type:Published": {
+      "version": "sha256:1d4ce9d21e0539a6",
+      "title": "Published device",
+      "description": "What the homeserver keeps about a device: the user it belongs to, the identities that have signed it, and how far its publication has got.",
+      "quotes": {
+        "NoKeys": "Keys not stored yet",
+        "KeysStored": "Keys stored, not announced yet",
+        "Announced": "Announced to other users"
+      }
+    },
+    "type:UserId": {
+      "version": "sha256:f23acfd0db94ae57",
+      "title": "User",
+      "description": "The account a person uses on their homeserver."
+    }
+  }
+}

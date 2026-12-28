@@ -1,0 +1,449 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "elementIm_webApp_deviceTrust",
+  "items": {
+    "field:pins": {
+      "version": "sha256:dc5aa30b2923d501",
+      "title": "联系人及其身份",
+      "description": "每位联系人最近一次给出的身份、用户信赖的身份，以及是否已核实。"
+    },
+    "fn:contactStanding": {
+      "version": "sha256:e11918b7c184cbf7",
+      "title": "联系人的身份是否变了？",
+      "description": "主服务器给出的身份与用户信赖的一致，就算没有变，否则就算变了，此时还要看用户是否核实过原来的身份。如果主服务器重新给出原来的身份，又会算作没有变。"
+    },
+    "fn:deviceStanding": {
+      "version": "sha256:34a88fce026f92fd",
+      "title": "设备是否已由本人担保？",
+      "description": "联系人最近一次给出的身份为设备签过名，设备就算已担保。因此，当给出的是虚假身份时，由虚假身份签名的设备也会算作已担保。正因为如此，应用还要检查身份是否变更。"
+    },
+    "gherkin": {
+      "version": "sha256:05bc6e54243989b6",
+      "gherkin": {
+        "feature": "信赖联系人的身份",
+        "narrative": "主服务器可以对联系人的情况随意声称，信赖哪个身份由用户决定。",
+        "rules": [
+          {
+            "title": "身份变更会被发现，但绝不会自动采信",
+            "description": "REQ-1",
+            "scenarios": [
+              {
+                "title": "初次接触",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小李的应用从未见过小王"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "主服务器给出小王的身份"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "小李信赖这个身份"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "小王还不算已核实"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:observeIdentity"
+                ]
+              },
+              {
+                "title": "已知联系人的身份变了",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小李核实过小王的身份"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "主服务器给出小王的另一个身份"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "小王的身份算作已变更"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "小李核实过的身份仍保留在记录中"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:observeIdentity",
+                  "fn:contactStanding"
+                ]
+              },
+              {
+                "title": "原来的身份重新出现",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小李信赖小王的某个身份"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "主服务器曾给出另一个身份"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "主服务器重新给出原来的身份"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "小王的身份算作没有变"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:observeIdentity",
+                  "fn:contactStanding"
+                ]
+              },
+              {
+                "title": "不经询问就取代已核实的身份",
+                "kind": "forbidden",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小李核实过小王的身份"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "主服务器给出小王的另一个身份"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "应用绝不能把新身份当作已核实"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:observeIdentity"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "用户接受或核实的，就是自己看到的那个身份",
+            "description": "REQ-1",
+            "scenarios": [
+              {
+                "title": "接受变更后的身份",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小王的身份变了，小李看到了新身份"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "小李接受新身份"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "小李信赖新身份"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "小王不算已核实"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:acceptIdentity"
+                ]
+              },
+              {
+                "title": "接受没有变更的身份",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小李核实过小王的身份"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "主服务器给出的仍是同一个身份"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "小李试图接受这个身份"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "操作被拒绝"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "小王仍算已核实"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:acceptIdentity"
+                ]
+              },
+              {
+                "title": "核实联系人",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "主服务器给出的是小王的真实身份"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "小李已与小王当面比对过"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "小李确认核实"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "小王以这个身份成为已核实的联系人"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:confirmContact"
+                ]
+              },
+              {
+                "title": "接受时身份又变了",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小李正在查看小王的新身份"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "主服务器此时又给出了另一个身份"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "小李接受刚才查看的身份"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "什么也没有接受"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:acceptIdentity"
+                ]
+              },
+              {
+                "title": "比对时身份变了",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小李正在与小王比对身份"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "主服务器此时给出了另一个身份"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "小李确认刚才比对的身份"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "核实不生效"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:confirmContact"
+                ]
+              },
+              {
+                "title": "联系人未知",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小李的应用从未见过小王的任何身份"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "小李试图接受或核实小王的身份"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "操作被拒绝"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:acceptIdentity",
+                  "op:confirmContact"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "消息可能到达错误的设备时，提醒用户",
+            "description": "REQ-1",
+            "scenarios": [
+              {
+                "title": "一切正常",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小王的身份没有变"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "小王为名下列出的所有设备都做了担保"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "小李给小王发消息"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "小王名下列出的所有设备都收到消息密钥"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "小李不会收到提醒"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:chooseReaders"
+                ]
+              },
+              {
+                "title": "身份变了",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "主服务器给出的小王身份与小李信赖的不同"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "小李给小王发消息"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "小李收到提醒"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "哪些设备能收到消息密钥，由所选的设计方案决定"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:chooseReaders",
+                  "fn:contactStanding"
+                ]
+              },
+              {
+                "title": "收到密钥的设备未经担保",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小王的身份没有变"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "一台未经小王担保的笔记本电脑可以收到消息密钥"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "小李给小王发消息"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "小李收到提醒"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:chooseReaders",
+                  "fn:deviceStanding"
+                ]
+              },
+              {
+                "title": "设备列表已过时",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小李的应用收到过小王的设备列表"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "主服务器此后又给出了小王的另一个身份"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "应用试图按旧列表发送"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "旧列表不会使用"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:chooseReaders"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:4dd147c663107bf8",
+      "title": "用户信赖哪些身份",
+      "summary": "发现主服务器给出了联系人的另一个身份，并且未经用户决定绝不采信。",
+      "description": "应用会记住每位联系人出现过的身份，以及用户接受或核实过什么。主服务器关于联系人的一切说法都只算未经证实的说法。因此，身份变更会被发现并提醒用户，绝不会悄悄取代用户信赖的身份。但有一个局限：第一次见到某位联系人时，只能先采用当时给出的身份。之后哪些设备能收到消息密钥，由所选的设计方案决定。"
+    },
+    "op:acceptIdentity": {
+      "version": "sha256:30dcc824ade31812",
+      "title": "接受身份但不核实",
+      "description": "联系人的身份变更后，用户决定信赖眼前显示的新身份。只能接受这一个身份，如果主服务器在此期间又给出了别的身份，则什么也不会接受。如果用户核实过原来的身份，这位联系人不再算作已核实。没有变更的身份不能再次接受，因此只有身份真的变了，联系人才可能失去已核实的状态。REQ-1"
+    },
+    "op:chooseReaders": {
+      "version": "sha256:4d26b616fe084d4e",
+      "title": "决定哪些设备能读到消息",
+      "description": "按照所选的设计方案，决定联系人的哪些设备收到消息密钥。如果联系人的身份变了，或者收到密钥的设备中有未经担保的，用户会收到提醒。仅仅有设备被排除，不会触发提醒。附带过时身份的设备列表不会使用。REQ-1"
+    },
+    "op:confirmContact": {
+      "version": "sha256:bd737dbd8b4f0fa9",
+      "title": "核实联系人",
+      "description": "用户与联系人比对过身份（例如当面比对），并予以确认。只能确认比对过的那个身份，如果主服务器在此期间又给出了别的身份，则核实不生效。REQ-1"
+    },
+    "op:observeIdentity": {
+      "version": "sha256:201c8c328b58cc5d",
+      "title": "留意联系人的身份",
+      "description": "应用记下主服务器给出的联系人身份。对于新联系人，用户从此信赖这个身份，但它尚未核实。对于已知联系人，不同的身份只会记录下来，绝不取代用户接受或核实过的身份。REQ-1"
+    },
+    "state:Contacts": {
+      "version": "sha256:1b31c6927cabcc39",
+      "title": "记住的联系人",
+      "description": "应用记住的所有联系人信息。最初为空。"
+    },
+    "type:Pin": {
+      "version": "sha256:c18bd94a466a4055",
+      "title": "应用记住的联系人信息",
+      "description": "最近一次给出的身份、用户信赖的身份，以及用户是否已与联系人核实过这个身份。"
+    },
+    "type:Selection": {
+      "version": "sha256:96c203021904ecbe",
+      "title": "发送结果",
+      "description": "哪些设备收到消息密钥，以及用户是否收到提醒。",
+      "quotes": {
+        "Quiet": "没有提醒",
+        "Warned": "已提醒用户"
+      }
+    }
+  }
+}

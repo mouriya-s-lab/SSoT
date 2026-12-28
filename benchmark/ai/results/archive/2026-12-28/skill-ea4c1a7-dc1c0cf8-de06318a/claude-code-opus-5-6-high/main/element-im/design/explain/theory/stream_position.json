@@ -1,0 +1,321 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "stream_position",
+  "items": {
+    "fn:combine": {
+      "version": "sha256:c08d7abb04a8dec9",
+      "title": "合并两个读取位置",
+      "description": "得出能覆盖两个位置全部内容的最小读取位置。对每个写入进程，都取两者中更靠前的进度。"
+    },
+    "fn:larger": {
+      "version": "sha256:7668ca95b9962c11",
+      "title": "取较大的编号",
+      "description": "返回两个事件编号中较大的一个。"
+    },
+    "fn:law_combineIsLeast": {
+      "version": "sha256:78ccf9619bf42fc6",
+      "title": "合并不会超出必要范围",
+      "description": "任何能同时覆盖原来两个位置的读取位置，也一定覆盖合并后的位置。"
+    },
+    "fn:law_combineReachesBoth": {
+      "version": "sha256:e24fbf4d1573741e",
+      "title": "合并不会丢失进度",
+      "description": "合并后的位置同时覆盖原来的两个位置。"
+    },
+    "fn:law_combineReachesExactlyBoth": {
+      "version": "sha256:9f570b07c75d37dc",
+      "title": "合并不会多算未读事件",
+      "description": "只有原来至少一个位置覆盖了某个事件编号，合并后的位置才会覆盖它。双方都没读到的事件，绝不会被算作已读（REQ-16）。"
+    },
+    "fn:law_reachFollowsWithin": {
+      "version": "sha256:e1c898ee325b61ea",
+      "title": "覆盖位置就覆盖其中每个事件",
+      "description": "如果一个读取位置被另一个覆盖，那么前者覆盖的每个事件编号，后者也都覆盖。"
+    },
+    "fn:law_withinIsAntisymmetric": {
+      "version": "sha256:91a10fa4fa8ac131",
+      "title": "互相覆盖即为同一位置",
+      "description": "如果两个读取位置互相覆盖，它们就是同一个位置。"
+    },
+    "fn:limit": {
+      "version": "sha256:074530feb1b24472",
+      "title": "某个写入进程读到的最大编号",
+      "description": "该位置对某个写入进程覆盖到的最大事件编号：有单独编号时取单独编号，否则取公共编号。"
+    },
+    "fn:reaches": {
+      "version": "sha256:69036fb450f78f42",
+      "title": "位置是否覆盖某个事件编号",
+      "description": "判断某个写入进程的某个事件编号是否在该读取位置之内。"
+    },
+    "fn:within": {
+      "version": "sha256:c475ec11aa9ef394",
+      "title": "一个位置是否被另一个覆盖",
+      "description": "判断对每个写入进程来说，后一个位置是否都覆盖了前一个位置已覆盖的内容。"
+    },
+    "gherkin": {
+      "version": "sha256:7d4119d1d915b331",
+      "title": "读取位置的比较",
+      "gherkin": {
+        "feature": "读取位置的比较",
+        "background": [
+          {
+            "keyword": "Given",
+            "text": "主服务器上的写入进程甲和写入进程乙同时保存事件"
+          }
+        ],
+        "rules": [
+          {
+            "title": "每个写入进程按各自的进度计算",
+            "description": "有单独编号时以单独编号为准，否则以公共编号为准。",
+            "sourceKeys": [
+              "type:Position",
+              "fn:limit",
+              "fn:reaches"
+            ],
+            "scenarios": [
+              {
+                "title": "某个写入进程的进度超过公共编号",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "某个读取位置的公共编号是 5，写入进程甲的单独编号是 8"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "读取方查看该位置覆盖了哪些事件"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "写入进程甲的事件覆盖到编号 8"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "写入进程乙的事件覆盖到编号 5"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:limit",
+                  "fn:reaches"
+                ]
+              },
+              {
+                "title": "单独编号总是大于公共编号",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "某个读取位置的公共编号是 5"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "写入进程甲在该位置中有单独编号"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "写入进程甲的编号一定大于 5"
+                  }
+                ],
+                "sourceKeys": [
+                  "type:Position"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "覆盖一个位置就是覆盖它的全部事件",
+            "description": "只有在每个写入进程上都不落后，才算覆盖另一个位置。",
+            "sourceKeys": [
+              "fn:within",
+              "fn:law_reachFollowsWithin",
+              "fn:law_withinIsAntisymmetric"
+            ],
+            "scenarios": [
+              {
+                "title": "前一个位置覆盖的事件仍被覆盖",
+                "kind": "law",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "第一个读取位置被第二个读取位置覆盖"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "某个事件在第一个位置的覆盖范围内"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "这个事件也在第二个位置的覆盖范围内"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:law_reachFollowsWithin"
+                ]
+              },
+              {
+                "title": "两个位置各有领先",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "第一个位置在写入进程甲上领先，第二个位置在写入进程乙上领先"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "比较这两个位置"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "两个位置都不能覆盖对方"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:within"
+                ]
+              },
+              {
+                "title": "互相覆盖的两个位置相同",
+                "kind": "law",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "两个读取位置互相覆盖"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "比较这两个位置"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "它们是同一个位置"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:law_withinIsAntisymmetric"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "合并时保留每个写入进程更靠前的进度",
+            "description": "合并后的位置覆盖的内容，正好是原来两个位置合起来的内容（REQ-16）。",
+            "sourceKeys": [
+              "fn:combine",
+              "fn:larger",
+              "fn:law_combineReachesExactlyBoth",
+              "fn:law_combineReachesBoth",
+              "fn:law_combineIsLeast"
+            ],
+            "scenarios": [
+              {
+                "title": "两个位置分别在不同写入进程上领先",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "两个位置的公共编号都是 5"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "第一个位置在写入进程甲上读到 8，第二个位置在写入进程乙上读到 7"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "合并这两个位置"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "合并后的位置在写入进程甲上读到 8，在写入进程乙上读到 7"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:combine",
+                  "fn:larger"
+                ]
+              },
+              {
+                "title": "双方都没读到的事件不算已读",
+                "kind": "law",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "某个事件不在两个读取位置中任何一个的覆盖范围内"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "合并这两个位置"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "合并后的位置也不覆盖这个事件"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:law_combineReachesExactlyBoth"
+                ]
+              },
+              {
+                "title": "合并不会丢失进度",
+                "kind": "law",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "任意两个读取位置"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "合并这两个位置"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "合并后的位置同时覆盖它们"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:law_combineReachesBoth"
+                ]
+              },
+              {
+                "title": "合并不会超出必要范围",
+                "kind": "law",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "第三个读取位置同时覆盖另外两个位置"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "合并另外两个位置"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "第三个位置也覆盖合并后的位置"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:law_combineIsLeast"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:57632405b4d2ef24",
+      "title": "读取位置的比较",
+      "summary": "主服务器可以由多个写入进程同时保存事件，每个事件都有编号。读取位置表示读取方在每个写入进程上读到了哪里。这里规定一个位置何时覆盖另一个位置，以及如何合并两个位置，同时不把双方都没读到的事件算作已读（REQ-16）。"
+    },
+    "type:Position": {
+      "version": "sha256:7a3036e73fb03d37",
+      "title": "读取位置",
+      "description": "表示读取方读到了哪里。它包含一个适用于所有写入进程的公共编号；进度更快的写入进程另有自己的编号，而且一定比公共编号大。没有单独编号的写入进程，以公共编号为准。两个位置不一定能分出先后：可能一个在某个写入进程上更靠前，在另一个上却落后。"
+    },
+    "type:WriterId": {
+      "version": "sha256:2aca83a3042efcbe",
+      "title": "写入进程",
+      "description": "主服务器中负责保存新事件的某一个进程。"
+    }
+  }
+}

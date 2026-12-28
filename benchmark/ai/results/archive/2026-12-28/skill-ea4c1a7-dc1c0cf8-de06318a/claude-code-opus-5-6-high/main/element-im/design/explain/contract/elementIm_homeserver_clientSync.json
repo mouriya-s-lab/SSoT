@@ -1,0 +1,178 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "elementIm_homeserver_clientSync",
+  "items": {
+    "field:heard": {
+      "version": "sha256:ed1bc732209b718d",
+      "title": "已得知的读取位置",
+      "description": "该进程综合收到的所有通知后，得知的最靠前的读取位置。"
+    },
+    "gherkin": {
+      "version": "sha256:629969ae38308867",
+      "title": "客户端同步",
+      "gherkin": {
+        "feature": "客户端同步",
+        "background": [
+          {
+            "keyword": "Given",
+            "text": "主服务器的一个进程负责应答客户端，并通过通知得知事件可以读到哪里"
+          }
+        ],
+        "rules": [
+          {
+            "title": "通知只会推进进度",
+            "description": "通知迟到、重复或乱序都没有影响。",
+            "sourceKeys": [
+              "op:hear"
+            ],
+            "scenarios": [
+              {
+                "title": "收到新通知",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "应答进程知道事件可以读到编号 5"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "收到通知说事件可以读到编号 8"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "应答进程知道事件可以读到编号 8"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:hear"
+                ]
+              },
+              {
+                "title": "旧通知迟到",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "应答进程知道事件可以读到编号 8"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "一条关于编号 5 的旧通知才送到"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "应答进程仍然知道事件可以读到编号 8"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:hear"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "不向客户端承诺未知的进度",
+            "description": "下一个读取位置不早于客户端现有位置，也不超出客户端和应答进程合起来已知的范围（REQ-17）。",
+            "sourceKeys": [
+              "op:nextPosition"
+            ],
+            "scenarios": [
+              {
+                "title": "应答进程领先于客户端",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "客户端已读到编号 5"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "应答进程知道事件可以读到编号 8"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "客户端请求新事件"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "客户端的下一个读取位置不低于 5，也不高于 8"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:nextPosition"
+                ]
+              },
+              {
+                "title": "应答进程落后于客户端",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "客户端已读到编号 8"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "应答进程只知道编号 5 及之前的事件"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "客户端请求新事件"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "客户端的读取位置仍为 8"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:nextPosition"
+                ]
+              },
+              {
+                "title": "不把没听说过的事件算作已读",
+                "kind": "forbidden",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "客户端和应答进程都不知道编号 8 之后的事件"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "客户端请求新事件"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "客户端的下一个读取位置不会超过编号 8"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:nextPosition"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:daebb3b62f5ec50c",
+      "title": "客户端同步",
+      "summary": "主服务器有多个进程为客户端应答，每个进程的进度都可能落后。这里规定一个进程最多可以应答到哪个读取位置，避免客户端误以为已经收齐了该进程自己还不知道的事件（REQ-17）。应答的内容和客户端的等待时间不在范围内。"
+    },
+    "op:hear": {
+      "version": "sha256:1f1a07ae47e9a145",
+      "title": "接收位置通知",
+      "description": "进程把新公布的读取位置并入已知进度。迟到、重复或乱序的通知都没有影响，因为它们不会让已有进度倒退。"
+    },
+    "op:nextPosition": {
+      "version": "sha256:f9c36fbeef527201",
+      "title": "为客户端选择下一个读取位置",
+      "description": "选出随下一次应答交给客户端的读取位置。它不会退到客户端现有位置之前，也不会超出客户端和该进程合起来已知的范围（REQ-17）。两者之间的任何位置都可以，包括客户端现有的位置。"
+    },
+    "state:Follower": {
+      "version": "sha256:1c2a18bd3ffa31a8",
+      "title": "应答进程掌握的进度",
+      "description": "某个应答进程目前知道事件可以读到哪里。最初什么都不知道。"
+    }
+  }
+}

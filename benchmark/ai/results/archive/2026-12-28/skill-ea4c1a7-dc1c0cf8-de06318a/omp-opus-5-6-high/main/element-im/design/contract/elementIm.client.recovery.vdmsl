@@ -1,0 +1,124 @@
+-- @title: Recovery & Key Storage
+-- Secrets this device holds, whether it may use an offered backup, and the repair it proposes.
+-- Precision stops at which secrets match the account; prompts, timing, and the steps of an identity reset stay outside.
+module elementIm_client_recovery
+imports
+  from device_trust
+    types Identity,
+  from elementIm_homeserver_deviceDirectory
+    types DeviceId,
+  from elementIm_homeserver_backupVault
+    types BackupLock; RecoveryKey; Shown
+    functions openers; sealedIdentities; sealedLocks
+exports
+  types
+    struct BackupChoice; struct Holding; struct Account; struct Health; struct Opening
+  functions
+    uploadable : Holding * elementIm_homeserver_backupVault`Shown -> bool;
+    assess : Holding * Account -> Health;
+    restored : Holding * Account -> Holding
+  operations
+    holdIdentity : device_trust`Identity ==> ();
+    holdLock : elementIm_homeserver_backupVault`BackupLock ==> ();
+    openSealed : elementIm_homeserver_backupVault`RecoveryKey * Account ==> Opening;
+    chooseBackup : BackupChoice ==> ();
+    checkHealth : Account ==> Health;
+    mayUpload : elementIm_homeserver_backupVault`Shown ==> bool
+definitions
+types
+  BackupChoice = <Wanted> | <Declined>;
+  -- A device keeps one identity of the user and the secret of at most one backup.
+  Holding :: identities : set of device_trust`Identity
+             locks : set of elementIm_homeserver_backupVault`BackupLock
+             choice : BackupChoice
+  inv h == card h.identities <= 1 and card h.locks <= 1;
+  -- What the homeserver shows of the account, and in confirmedElsewhere the other confirmed devices the user says are still within reach.
+  Account :: identity : device_trust`Identity
+             confirmedElsewhere : set of elementIm_homeserver_deviceDirectory`DeviceId
+             vault : elementIm_homeserver_backupVault`Shown;
+  -- Every value but <Healthy> names the repair to propose.
+  Health = <Healthy> | <ConfirmDevice> | <ResetIdentity> | <TurnOnBackup> | <EnterRecoveryKey> | <ReplaceBackup> | <SetUpRecovery> | <SealAgain>;
+  -- <IdentityNotSealed>: the recovery key fits but could not supply the present identity; the backup secret may still have been restored.
+  Opening = <Restored> | <IdentityNotSealed> | <WrongKey>;
+
+state Safekeeping of
+  own : Holding
+init s == s = mk_Safekeeping(mk_Holding({}, {}, <Wanted>))
+end
+
+functions
+  -- The backup in use, if any: this device holds its secret, the recovery key opens it, or an identity held here signed it.
+  activeLocks : Holding * elementIm_homeserver_backupVault`Shown -> set of elementIm_homeserver_backupVault`BackupLock
+  activeLocks(h, v) ==
+    { o.lock | o in set v.offered &
+        o.lock in set h.locks union elementIm_homeserver_backupVault`sealedLocks(v.recoveryBox) or
+        o.signers inter h.identities <> {} };
+
+  -- Keys are uploaded only where this device can open them again; a signature alone may be an old one presented anew.
+  uploadable : Holding * elementIm_homeserver_backupVault`Shown -> bool
+  uploadable(h, v) ==
+    h.choice = <Wanted> and exists o in set v.offered & o.lock in set h.locks;
+
+  -- REQ-37: a reset is proposed only when neither the recovery key nor another confirmed device can supply the identity; after losing a recovery key that would fit, the user starts the reset, not this check.
+  -- REQ-35: a wanted backup in use whose secret is missing here needs repair.
+  -- REQ-36: a backup declined on this device is no fault, whatever other devices do with theirs.
+  -- REQ-42: healthy requires that the recovery key opens the present identity and, when wanted, the backup in use.
+  assess : Holding * Account -> Health
+  assess(h, a) ==
+    let locks = (if h.choice = <Wanted> then activeLocks(h, a.vault) else {}),
+        box = a.vault.recoveryBox in
+    if a.identity not in set h.identities then
+      (if a.identity in set elementIm_homeserver_backupVault`sealedIdentities(box) or a.confirmedElsewhere <> {}
+       then <ConfirmDevice> else <ResetIdentity>)
+    elseif h.choice = <Wanted> and locks = {} then <TurnOnBackup>
+    elseif not locks subset h.locks then
+      (if locks subset elementIm_homeserver_backupVault`sealedLocks(box) then <EnterRecoveryKey> else <ReplaceBackup>)
+    elseif box = <NotSetUp> then <SetUpRecovery>
+    elseif a.identity in set elementIm_homeserver_backupVault`sealedIdentities(box) and
+           locks subset elementIm_homeserver_backupVault`sealedLocks(box) then <Healthy>
+    else <SealAgain>;
+
+  -- Outdated sealed secrets never displace working ones: the identity must be the present one, the backup secret must open the backup on offer or fill an empty place.
+  restored : Holding * Account -> Holding
+  restored(h, a) ==
+    let ids = elementIm_homeserver_backupVault`sealedIdentities(a.vault.recoveryBox),
+        locks = elementIm_homeserver_backupVault`sealedLocks(a.vault.recoveryBox) in
+      mk_Holding(
+        if a.identity in set ids then ids else h.identities,
+        if h.locks = {} or exists o in set a.vault.offered & o.lock in set locks then locks else h.locks,
+        h.choice);
+
+operations
+  -- The device was confirmed with the identity of the user.
+  holdIdentity(i : device_trust`Identity)
+  ext wr own
+  post own = mu(own~, identities |-> {i});
+
+  holdLock(k : elementIm_homeserver_backupVault`BackupLock)
+  ext wr own
+  post own = mu(own~, locks |-> {k});
+
+  -- REQ-42: the recovery key brings back the sealed secrets that still fit the account, and only the present identity confirms the device; any other key changes nothing.
+  openSealed(k : elementIm_homeserver_backupVault`RecoveryKey, a : Account) r : Opening
+  ext wr own
+  post if k in set elementIm_homeserver_backupVault`openers(a.vault.recoveryBox)
+       then own = restored(own~, a) and
+            r = (if a.identity in set elementIm_homeserver_backupVault`sealedIdentities(a.vault.recoveryBox)
+                 then <Restored> else <IdentityNotSealed>)
+       else r = <WrongKey> and own = own~;
+
+  -- REQ-36: the choice of the user is remembered.
+  chooseBackup(c : BackupChoice)
+  ext wr own
+  post own = mu(own~, choice |-> c);
+
+  -- REQ-35, REQ-36, REQ-37, REQ-42: the repair to propose for what this device holds now.
+  checkHealth(a : Account) r : Health
+  ext rd own
+  post r = assess(own, a);
+
+  mayUpload(v : elementIm_homeserver_backupVault`Shown) r : bool
+  ext rd own
+  post r = uploadable(own, v);
+
+end elementIm_client_recovery

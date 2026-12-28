@@ -1,0 +1,413 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "duckdb_engine_catalog",
+  "items": {
+    "field:objects": {
+      "version": "sha256:216298ffd1fa7576",
+      "title": "Schema Objects",
+      "description": "Every object that currently exists, together with the objects it relies on."
+    },
+    "fn:reliesOn": {
+      "version": "sha256:98b93f40263f9cea",
+      "title": "All Objects Relied On",
+      "description": "Everything an object needs: its owners together with the objects its current definition mentions."
+    },
+    "gherkin": {
+      "version": "sha256:338deda0d5d87754",
+      "gherkin": {
+        "feature": "Schema Catalog",
+        "narrative": "Which schema objects may be created, changed, and dropped, given what relies on them (REQ-24, REQ-25).",
+        "rules": [
+          {
+            "title": "No missing dependencies",
+            "description": "Everything an existing object relies on exists as well (REQ-24).",
+            "sourceKeys": [
+              "inv:state"
+            ],
+            "scenarios": [
+              {
+                "title": "A table never relies on a sequence that is gone",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a table uses a sequence for a default value"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the sequence would no longer exist while the table still does"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "this situation is ruled out, because every object that another one relies on must exist"
+                  }
+                ],
+                "sourceKeys": [
+                  "inv:state"
+                ]
+              },
+              {
+                "title": "An object never relies on itself",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a view exists"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "its own definition would mention the view itself"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "this situation is ruled out, because no object may rely on itself"
+                  }
+                ],
+                "sourceKeys": [
+                  "inv:state"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Create an object",
+            "description": "Everything the new object relies on must exist (REQ-24).",
+            "sourceKeys": [
+              "op:create"
+            ],
+            "scenarios": [
+              {
+                "title": "Create a table whose needed objects exist",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the schema main and the sequence order_ids exist"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "SQL creates the table orders in main with a default value from order_ids"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the definition is saved"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the table relies on main and on order_ids"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:create"
+                ]
+              },
+              {
+                "title": "Refuse a table that needs a missing sequence",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the schema main exists and the sequence order_ids does not"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "SQL creates the table orders in main with a default value from order_ids"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the request is refused because a needed object does not exist"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the schema does not change"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:create"
+                ]
+              },
+              {
+                "title": "An existing object cannot be created again",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the table orders exists"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "SQL creates that same object again"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the request is not valid, because the object already exists"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:create"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Change a definition",
+            "description": "The definition is replaced, and the owning schema is kept (REQ-25).",
+            "sourceKeys": [
+              "op:alter"
+            ],
+            "scenarios": [
+              {
+                "title": "Remove a default value from a table",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the table orders belongs to the schema main and uses the sequence order_ids"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "SQL removes the default value that uses order_ids"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the definition is saved and orders no longer relies on order_ids"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the table still relies on main"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:alter"
+                ]
+              },
+              {
+                "title": "Refuse a definition that mentions a missing object",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the table orders exists and the sequence invoice_ids does not"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "SQL sets a default value for orders that uses invoice_ids"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the request is refused because a needed object does not exist"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the table keeps its old definition"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:alter"
+                ]
+              },
+              {
+                "title": "An object that does not exist cannot be changed",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the table orders does not exist"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "SQL changes its definition"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the request is not valid, because there is nothing to change"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:alter"
+                ]
+              },
+              {
+                "title": "A definition cannot mention its own object",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the view monthly_sales exists"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "SQL changes the view so that it mentions itself"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the request is not valid, because no object may rely on itself"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:alter"
+                ]
+              },
+              {
+                "title": "A changed table must not lose its schema",
+                "kind": "forbidden",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the table orders belongs to the schema main"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "SQL changes the table and it would no longer rely on main"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "this result is not allowed, because main could then be dropped while it still contains the table"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:alter"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Drop an object",
+            "description": "An object that others rely on stays (REQ-24).",
+            "sourceKeys": [
+              "op:drop"
+            ],
+            "scenarios": [
+              {
+                "title": "Drop an object that nothing relies on",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the table orders exists and no other object relies on it"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "SQL drops orders"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the table is removed from the schema"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:drop"
+                ]
+              },
+              {
+                "title": "Refuse to drop a sequence that a table uses",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the table orders uses the sequence order_ids"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "SQL drops order_ids"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the request is refused because another object depends on it"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the schema does not change"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:drop"
+                ]
+              },
+              {
+                "title": "An object that does not exist cannot be dropped",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the table orders does not exist"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "SQL drops orders"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the request is not valid, because there is nothing to drop"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:drop"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "inv:state": {
+      "version": "sha256:214463eb7a27792b",
+      "title": "No Missing Dependencies",
+      "description": "Every object that another object relies on exists, and no object relies on itself. No definition is ever left pointing at something that has been dropped (REQ-24)."
+    },
+    "module": {
+      "version": "sha256:69868af670c166d3",
+      "title": "Schema Catalog",
+      "summary": "Keeps the committed objects of the schema, such as tables, views, and sequences, and what each of them relies on. An object can be dropped only when nothing relies on it (REQ-24), and changing a definition never loses the link to the owning schema (REQ-25). These rules cover only which object relies on which. Names, columns, and uncommitted changes are not covered."
+    },
+    "op:alter": {
+      "version": "sha256:9def163f68291231",
+      "title": "Change a Definition",
+      "description": "Replaces the list of objects that an existing object's definition mentions. Its owners, such as the containing schema, stay as they were (REQ-25). If the new definition mentions an object that does not exist, the request is refused and the old definition stays. A definition cannot mention the object itself."
+    },
+    "op:create": {
+      "version": "sha256:6a1f95bbe50a5d8c",
+      "title": "Create an Object",
+      "description": "Adds a new object to the schema. It succeeds only if everything the object relies on exists. Otherwise the request is refused and the schema does not change (REQ-24)."
+    },
+    "op:drop": {
+      "version": "sha256:3df79b8429c46ae8",
+      "title": "Drop an Object",
+      "description": "Removes an existing object from the schema. The request is refused while any other object relies on it, and nothing changes (REQ-24)."
+    },
+    "state:Catalog": {
+      "version": "sha256:71814846d804e9e9",
+      "title": "Schema Contents",
+      "description": "The committed schema objects and what each of them relies on. A new catalog is empty."
+    },
+    "type:DefineResult": {
+      "version": "sha256:c9806a51da7b515d",
+      "title": "Definition Result",
+      "description": "Whether an object was created or changed.",
+      "quotes": {
+        "Defined": "Definition saved",
+        "MissingObject": "Refused because a needed object does not exist"
+      }
+    },
+    "type:DropResult": {
+      "version": "sha256:814bff16639d633f",
+      "title": "Drop Result",
+      "description": "Whether an object was removed from the schema.",
+      "quotes": {
+        "Dropped": "Object dropped",
+        "StillNeeded": "Refused because another object depends on it"
+      }
+    },
+    "type:ObjectId": {
+      "version": "sha256:567a5b7d057bcc13",
+      "title": "Schema Object",
+      "description": "Identifies one object in the schema, such as a schema, table, view, or sequence."
+    },
+    "type:Reliance": {
+      "version": "sha256:f34b40a1761d10c3",
+      "title": "What an Object Relies On",
+      "description": "The other objects an object needs, in two groups. Its owners, such as the containing schema, stay the same however the definition changes. The objects mentioned in its current definition, such as a sequence used for a default value, are replaced when the definition changes (REQ-25)."
+    }
+  }
+}

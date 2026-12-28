@@ -1,0 +1,1019 @@
+{
+  "generatedBy": "ssot gen",
+  "elements": [
+    {
+      "fqn": "administrator",
+      "kind": "actor",
+      "parent": null,
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "appServices",
+      "kind": "system",
+      "parent": null,
+      "children": [],
+      "tags": [
+        "external"
+      ],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "authService",
+      "kind": "system",
+      "parent": null,
+      "children": [],
+      "tags": [
+        "external"
+      ],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "callServices",
+      "kind": "system",
+      "parent": null,
+      "children": [],
+      "tags": [
+        "external"
+      ],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIm",
+      "kind": "system",
+      "parent": null,
+      "children": [
+        "elementIm.changeBus",
+        "elementIm.client",
+        "elementIm.clientKeyStore",
+        "elementIm.desktopShell",
+        "elementIm.homeserver",
+        "elementIm.mediaStore",
+        "elementIm.mediaWorker",
+        "elementIm.roomCache",
+        "elementIm.serverDatabase",
+        "elementIm.sessionStore"
+      ],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIm.changeBus",
+      "kind": "container",
+      "parent": "elementIm",
+      "children": [],
+      "tags": [],
+      "group": "Server side",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIm.client",
+      "kind": "container",
+      "parent": "elementIm",
+      "children": [
+        "elementIm.client.encryption",
+        "elementIm.client.extras",
+        "elementIm.client.recovery",
+        "elementIm.client.session",
+        "elementIm.client.timeline",
+        "elementIm.client.verification"
+      ],
+      "tags": [
+        "business"
+      ],
+      "group": "User side",
+      "business": true,
+      "contract": null
+    },
+    {
+      "fqn": "elementIm.client.encryption",
+      "kind": "component",
+      "parent": "elementIm.client",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": "Trust and secrecy",
+      "business": true,
+      "contract": {
+        "module": "elementIm_client_encryption"
+      }
+    },
+    {
+      "fqn": "elementIm.client.extras",
+      "kind": "component",
+      "parent": "elementIm.client",
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": true,
+      "contract": null
+    },
+    {
+      "fqn": "elementIm.client.recovery",
+      "kind": "component",
+      "parent": "elementIm.client",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": "Trust and secrecy",
+      "business": true,
+      "contract": {
+        "module": "elementIm_client_recovery"
+      }
+    },
+    {
+      "fqn": "elementIm.client.session",
+      "kind": "component",
+      "parent": "elementIm.client",
+      "children": [],
+      "tags": [],
+      "group": "Account and rooms",
+      "business": true,
+      "contract": null
+    },
+    {
+      "fqn": "elementIm.client.timeline",
+      "kind": "component",
+      "parent": "elementIm.client",
+      "children": [],
+      "tags": [],
+      "group": "Account and rooms",
+      "business": true,
+      "contract": null
+    },
+    {
+      "fqn": "elementIm.client.verification",
+      "kind": "component",
+      "parent": "elementIm.client",
+      "children": [],
+      "tags": [],
+      "group": "Trust and secrecy",
+      "business": true,
+      "contract": null
+    },
+    {
+      "fqn": "elementIm.clientKeyStore",
+      "kind": "store",
+      "parent": "elementIm",
+      "children": [],
+      "tags": [],
+      "group": "User side",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIm.desktopShell",
+      "kind": "container",
+      "parent": "elementIm",
+      "children": [],
+      "tags": [],
+      "group": "User side",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIm.homeserver",
+      "kind": "container",
+      "parent": "elementIm",
+      "children": [
+        "elementIm.homeserver.backupVault",
+        "elementIm.homeserver.clientApi",
+        "elementIm.homeserver.deviceDirectory",
+        "elementIm.homeserver.deviceMailbox",
+        "elementIm.homeserver.federation",
+        "elementIm.homeserver.membership",
+        "elementIm.homeserver.roomGraph",
+        "elementIm.homeserver.services"
+      ],
+      "tags": [
+        "business"
+      ],
+      "group": "Server side",
+      "business": true,
+      "contract": null
+    },
+    {
+      "fqn": "elementIm.homeserver.backupVault",
+      "kind": "component",
+      "parent": "elementIm.homeserver",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": "Encryption relay",
+      "business": true,
+      "contract": {
+        "module": "elementIm_homeserver_backupVault"
+      }
+    },
+    {
+      "fqn": "elementIm.homeserver.clientApi",
+      "kind": "component",
+      "parent": "elementIm.homeserver",
+      "children": [],
+      "tags": [],
+      "group": "Entry points",
+      "business": true,
+      "contract": null
+    },
+    {
+      "fqn": "elementIm.homeserver.deviceDirectory",
+      "kind": "component",
+      "parent": "elementIm.homeserver",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": "Encryption relay",
+      "business": true,
+      "contract": {
+        "module": "elementIm_homeserver_deviceDirectory"
+      }
+    },
+    {
+      "fqn": "elementIm.homeserver.deviceMailbox",
+      "kind": "component",
+      "parent": "elementIm.homeserver",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": "Encryption relay",
+      "business": true,
+      "contract": {
+        "module": "elementIm_homeserver_deviceMailbox"
+      }
+    },
+    {
+      "fqn": "elementIm.homeserver.federation",
+      "kind": "component",
+      "parent": "elementIm.homeserver",
+      "children": [],
+      "tags": [],
+      "group": "Entry points",
+      "business": true,
+      "contract": null
+    },
+    {
+      "fqn": "elementIm.homeserver.membership",
+      "kind": "component",
+      "parent": "elementIm.homeserver",
+      "children": [],
+      "tags": [],
+      "group": "Rooms",
+      "business": true,
+      "contract": null
+    },
+    {
+      "fqn": "elementIm.homeserver.roomGraph",
+      "kind": "component",
+      "parent": "elementIm.homeserver",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": "Rooms",
+      "business": true,
+      "contract": {
+        "module": "elementIm_homeserver_roomGraph"
+      }
+    },
+    {
+      "fqn": "elementIm.homeserver.services",
+      "kind": "component",
+      "parent": "elementIm.homeserver",
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": true,
+      "contract": null
+    },
+    {
+      "fqn": "elementIm.mediaStore",
+      "kind": "store",
+      "parent": "elementIm",
+      "children": [],
+      "tags": [],
+      "group": "Server side",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIm.mediaWorker",
+      "kind": "container",
+      "parent": "elementIm",
+      "children": [],
+      "tags": [],
+      "group": "User side",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIm.roomCache",
+      "kind": "store",
+      "parent": "elementIm",
+      "children": [],
+      "tags": [],
+      "group": "User side",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIm.serverDatabase",
+      "kind": "store",
+      "parent": "elementIm",
+      "children": [],
+      "tags": [],
+      "group": "Server side",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "elementIm.sessionStore",
+      "kind": "store",
+      "parent": "elementIm",
+      "children": [],
+      "tags": [],
+      "group": "User side",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "identityServer",
+      "kind": "system",
+      "parent": null,
+      "children": [],
+      "tags": [
+        "external"
+      ],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "notifiers",
+      "kind": "system",
+      "parent": null,
+      "children": [],
+      "tags": [
+        "external"
+      ],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "remoteServers",
+      "kind": "system",
+      "parent": null,
+      "children": [],
+      "tags": [
+        "external"
+      ],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "user",
+      "kind": "actor",
+      "parent": null,
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    }
+  ],
+  "relations": [
+    {
+      "source": "administrator",
+      "target": "elementIm",
+      "title": "Operates and moderates the service"
+    },
+    {
+      "source": "administrator",
+      "target": "elementIm.homeserver",
+      "title": "Operates and moderates"
+    },
+    {
+      "source": "administrator",
+      "target": "elementIm.homeserver.services",
+      "title": "Operates and moderates"
+    },
+    {
+      "source": "appServices",
+      "target": "elementIm",
+      "title": "Acts for bot and bridge users"
+    },
+    {
+      "source": "appServices",
+      "target": "elementIm.homeserver",
+      "title": "Acts for bot and bridge users"
+    },
+    {
+      "source": "appServices",
+      "target": "elementIm.homeserver.clientApi",
+      "title": "Acts for bot and bridge users"
+    },
+    {
+      "source": "elementIm",
+      "target": "appServices",
+      "title": "Forwards events of interest"
+    },
+    {
+      "source": "elementIm",
+      "target": "authService",
+      "title": "Delegates sign-in"
+    },
+    {
+      "source": "elementIm",
+      "target": "callServices",
+      "title": "Sets up calls"
+    },
+    {
+      "source": "elementIm",
+      "target": "identityServer",
+      "title": "Looks up contacts"
+    },
+    {
+      "source": "elementIm",
+      "target": "notifiers",
+      "title": "Sends notifications"
+    },
+    {
+      "source": "elementIm",
+      "target": "remoteServers",
+      "title": "Sends room events and device traffic"
+    },
+    {
+      "source": "elementIm.changeBus",
+      "target": "elementIm.homeserver",
+      "title": "Relays change notices"
+    },
+    {
+      "source": "elementIm.changeBus",
+      "target": "elementIm.homeserver.clientApi",
+      "title": "Relays change notices"
+    },
+    {
+      "source": "elementIm.client",
+      "target": "authService",
+      "title": "Signs the user in"
+    },
+    {
+      "source": "elementIm.client",
+      "target": "callServices",
+      "title": "Joins calls"
+    },
+    {
+      "source": "elementIm.client",
+      "target": "elementIm.clientKeyStore",
+      "title": "Keeps keys and trust decisions"
+    },
+    {
+      "source": "elementIm.client",
+      "target": "elementIm.desktopShell",
+      "title": "Uses desktop features"
+    },
+    {
+      "source": "elementIm.client",
+      "target": "elementIm.homeserver",
+      "title": "Opens sessions and synchronizes rooms, keys, and files"
+    },
+    {
+      "source": "elementIm.client",
+      "target": "elementIm.homeserver.clientApi",
+      "title": "Opens sessions and synchronizes rooms, keys, and files"
+    },
+    {
+      "source": "elementIm.client",
+      "target": "elementIm.mediaWorker",
+      "title": "Loads media"
+    },
+    {
+      "source": "elementIm.client",
+      "target": "elementIm.roomCache",
+      "title": "Caches rooms"
+    },
+    {
+      "source": "elementIm.client",
+      "target": "elementIm.sessionStore",
+      "title": "Keeps login credentials"
+    },
+    {
+      "source": "elementIm.client",
+      "target": "identityServer",
+      "title": "Looks up contacts"
+    },
+    {
+      "source": "elementIm.client.encryption",
+      "target": "elementIm.clientKeyStore",
+      "title": "Keeps keys and trust decisions"
+    },
+    {
+      "source": "elementIm.client.encryption",
+      "target": "elementIm.homeserver",
+      "title": "Publishes, looks up, and exchanges keys"
+    },
+    {
+      "source": "elementIm.client.extras",
+      "target": "callServices",
+      "title": "Joins calls"
+    },
+    {
+      "source": "elementIm.client.extras",
+      "target": "elementIm.client.encryption",
+      "title": "Sets who may receive messages"
+    },
+    {
+      "source": "elementIm.client.extras",
+      "target": "elementIm.desktopShell",
+      "title": "Uses desktop features"
+    },
+    {
+      "source": "elementIm.client.extras",
+      "target": "elementIm.homeserver",
+      "title": "Uploads files and manages the account"
+    },
+    {
+      "source": "elementIm.client.extras",
+      "target": "elementIm.mediaWorker",
+      "title": "Loads media"
+    },
+    {
+      "source": "elementIm.client.extras",
+      "target": "identityServer",
+      "title": "Looks up contacts"
+    },
+    {
+      "source": "elementIm.client.recovery",
+      "target": "elementIm.client.encryption",
+      "title": "Collects, restores, and resets keys"
+    },
+    {
+      "source": "elementIm.client.recovery",
+      "target": "elementIm.homeserver",
+      "title": "Stores and restores encrypted backups"
+    },
+    {
+      "source": "elementIm.client.session",
+      "target": "authService",
+      "title": "Signs the user in"
+    },
+    {
+      "source": "elementIm.client.session",
+      "target": "elementIm.client.verification",
+      "title": "Requests confirmation of a new login"
+    },
+    {
+      "source": "elementIm.client.session",
+      "target": "elementIm.clientKeyStore",
+      "title": "Opens and erases local keys"
+    },
+    {
+      "source": "elementIm.client.session",
+      "target": "elementIm.homeserver",
+      "title": "Opens and ends the session"
+    },
+    {
+      "source": "elementIm.client.session",
+      "target": "elementIm.sessionStore",
+      "title": "Keeps login credentials"
+    },
+    {
+      "source": "elementIm.client.timeline",
+      "target": "elementIm.client.encryption",
+      "title": "Encrypts and decrypts messages"
+    },
+    {
+      "source": "elementIm.client.timeline",
+      "target": "elementIm.homeserver",
+      "title": "Synchronizes rooms and sends events"
+    },
+    {
+      "source": "elementIm.client.timeline",
+      "target": "elementIm.roomCache",
+      "title": "Caches rooms"
+    },
+    {
+      "source": "elementIm.client.verification",
+      "target": "elementIm.client.encryption",
+      "title": "Records confirmed identities"
+    },
+    {
+      "source": "elementIm.client.verification",
+      "target": "elementIm.client.recovery",
+      "title": "Confirms a login with the recovery key"
+    },
+    {
+      "source": "elementIm.desktopShell",
+      "target": "elementIm.sessionStore",
+      "title": "Protects login credentials"
+    },
+    {
+      "source": "elementIm.homeserver",
+      "target": "appServices",
+      "title": "Forwards events of interest"
+    },
+    {
+      "source": "elementIm.homeserver",
+      "target": "authService",
+      "title": "Checks delegated logins"
+    },
+    {
+      "source": "elementIm.homeserver",
+      "target": "elementIm.changeBus",
+      "title": "Publishes change notices"
+    },
+    {
+      "source": "elementIm.homeserver",
+      "target": "elementIm.mediaStore",
+      "title": "Stores and reads files"
+    },
+    {
+      "source": "elementIm.homeserver",
+      "target": "elementIm.serverDatabase",
+      "title": "Records and reads server facts"
+    },
+    {
+      "source": "elementIm.homeserver",
+      "target": "identityServer",
+      "title": "Confirms contact invitations"
+    },
+    {
+      "source": "elementIm.homeserver",
+      "target": "notifiers",
+      "title": "Sends notifications"
+    },
+    {
+      "source": "elementIm.homeserver",
+      "target": "remoteServers",
+      "title": "Sends room events and device traffic"
+    },
+    {
+      "source": "elementIm.homeserver.backupVault",
+      "target": "elementIm.serverDatabase",
+      "title": "Records encrypted backups"
+    },
+    {
+      "source": "elementIm.homeserver.clientApi",
+      "target": "elementIm.homeserver.backupVault",
+      "title": "Stores and fetches backups"
+    },
+    {
+      "source": "elementIm.homeserver.clientApi",
+      "target": "elementIm.homeserver.deviceDirectory",
+      "title": "Publishes and requests keys and removes devices"
+    },
+    {
+      "source": "elementIm.homeserver.clientApi",
+      "target": "elementIm.homeserver.deviceMailbox",
+      "title": "Sends and collects device messages"
+    },
+    {
+      "source": "elementIm.homeserver.clientApi",
+      "target": "elementIm.homeserver.membership",
+      "title": "Requests joins and departures"
+    },
+    {
+      "source": "elementIm.homeserver.clientApi",
+      "target": "elementIm.homeserver.roomGraph",
+      "title": "Submits and reads events"
+    },
+    {
+      "source": "elementIm.homeserver.clientApi",
+      "target": "elementIm.homeserver.services",
+      "title": "Requests sign-in, account, and file services"
+    },
+    {
+      "source": "elementIm.homeserver.deviceDirectory",
+      "target": "elementIm.changeBus",
+      "title": "Publishes change notices"
+    },
+    {
+      "source": "elementIm.homeserver.deviceDirectory",
+      "target": "elementIm.homeserver.deviceMailbox",
+      "title": "Clears mail of removed devices"
+    },
+    {
+      "source": "elementIm.homeserver.deviceDirectory",
+      "target": "elementIm.homeserver.federation",
+      "title": "Requests remote keys and queues device changes"
+    },
+    {
+      "source": "elementIm.homeserver.deviceDirectory",
+      "target": "elementIm.serverDatabase",
+      "title": "Records devices and public keys"
+    },
+    {
+      "source": "elementIm.homeserver.deviceMailbox",
+      "target": "elementIm.changeBus",
+      "title": "Publishes change notices"
+    },
+    {
+      "source": "elementIm.homeserver.deviceMailbox",
+      "target": "elementIm.homeserver.federation",
+      "title": "Queues messages for remote devices"
+    },
+    {
+      "source": "elementIm.homeserver.deviceMailbox",
+      "target": "elementIm.serverDatabase",
+      "title": "Records pending device messages"
+    },
+    {
+      "source": "elementIm.homeserver.federation",
+      "target": "elementIm.homeserver.deviceDirectory",
+      "title": "Hands over remote device changes"
+    },
+    {
+      "source": "elementIm.homeserver.federation",
+      "target": "elementIm.homeserver.deviceMailbox",
+      "title": "Hands over remote device messages"
+    },
+    {
+      "source": "elementIm.homeserver.federation",
+      "target": "elementIm.homeserver.roomGraph",
+      "title": "Hands over remote events"
+    },
+    {
+      "source": "elementIm.homeserver.federation",
+      "target": "elementIm.serverDatabase",
+      "title": "Records received traffic"
+    },
+    {
+      "source": "elementIm.homeserver.federation",
+      "target": "remoteServers",
+      "title": "Sends room events and device traffic"
+    },
+    {
+      "source": "elementIm.homeserver.membership",
+      "target": "elementIm.homeserver.federation",
+      "title": "Joins rooms on remote servers"
+    },
+    {
+      "source": "elementIm.homeserver.membership",
+      "target": "elementIm.homeserver.roomGraph",
+      "title": "Completes room state"
+    },
+    {
+      "source": "elementIm.homeserver.roomGraph",
+      "target": "elementIm.changeBus",
+      "title": "Publishes change notices"
+    },
+    {
+      "source": "elementIm.homeserver.roomGraph",
+      "target": "elementIm.homeserver.deviceDirectory",
+      "title": "Reports unknown devices and people no longer sharing a room"
+    },
+    {
+      "source": "elementIm.homeserver.roomGraph",
+      "target": "elementIm.homeserver.federation",
+      "title": "Requests missing history and queues local events"
+    },
+    {
+      "source": "elementIm.homeserver.roomGraph",
+      "target": "elementIm.homeserver.services",
+      "title": "Announces new events"
+    },
+    {
+      "source": "elementIm.homeserver.roomGraph",
+      "target": "elementIm.serverDatabase",
+      "title": "Records events and room state"
+    },
+    {
+      "source": "elementIm.homeserver.services",
+      "target": "appServices",
+      "title": "Forwards events of interest"
+    },
+    {
+      "source": "elementIm.homeserver.services",
+      "target": "authService",
+      "title": "Checks delegated logins"
+    },
+    {
+      "source": "elementIm.homeserver.services",
+      "target": "elementIm.homeserver.federation",
+      "title": "Fetches remote files"
+    },
+    {
+      "source": "elementIm.homeserver.services",
+      "target": "elementIm.mediaStore",
+      "title": "Stores and reads files"
+    },
+    {
+      "source": "elementIm.homeserver.services",
+      "target": "elementIm.serverDatabase",
+      "title": "Records accounts and settings"
+    },
+    {
+      "source": "elementIm.homeserver.services",
+      "target": "identityServer",
+      "title": "Confirms contact invitations"
+    },
+    {
+      "source": "elementIm.homeserver.services",
+      "target": "notifiers",
+      "title": "Sends notifications"
+    },
+    {
+      "source": "elementIm.mediaWorker",
+      "target": "elementIm.homeserver",
+      "title": "Downloads media"
+    },
+    {
+      "source": "elementIm.mediaWorker",
+      "target": "elementIm.homeserver.services",
+      "title": "Downloads media"
+    },
+    {
+      "source": "elementIm.mediaWorker",
+      "target": "elementIm.sessionStore",
+      "title": "Reads login credentials"
+    },
+    {
+      "source": "remoteServers",
+      "target": "elementIm",
+      "title": "Delivers room events and device traffic"
+    },
+    {
+      "source": "remoteServers",
+      "target": "elementIm.homeserver",
+      "title": "Delivers room events and device traffic"
+    },
+    {
+      "source": "remoteServers",
+      "target": "elementIm.homeserver.federation",
+      "title": "Delivers room events and device traffic"
+    },
+    {
+      "source": "user",
+      "target": "elementIm",
+      "title": "Reads and sends messages, verifies people"
+    },
+    {
+      "source": "user",
+      "target": "elementIm.client",
+      "title": "Reads and sends messages, verifies people"
+    },
+    {
+      "source": "user",
+      "target": "elementIm.client.extras",
+      "title": "Places calls and adjusts settings"
+    },
+    {
+      "source": "user",
+      "target": "elementIm.client.recovery",
+      "title": "Provides the recovery key"
+    },
+    {
+      "source": "user",
+      "target": "elementIm.client.session",
+      "title": "Signs in and out"
+    },
+    {
+      "source": "user",
+      "target": "elementIm.client.timeline",
+      "title": "Reads and sends messages"
+    },
+    {
+      "source": "user",
+      "target": "elementIm.client.verification",
+      "title": "Confirms people and devices"
+    }
+  ],
+  "views": [
+    {
+      "id": "clientView",
+      "of": "elementIm.client",
+      "nodes": [
+        "authService",
+        "callServices",
+        "elementIm.client",
+        "elementIm.client.encryption",
+        "elementIm.client.extras",
+        "elementIm.client.recovery",
+        "elementIm.client.session",
+        "elementIm.client.timeline",
+        "elementIm.client.verification",
+        "elementIm.clientKeyStore",
+        "elementIm.desktopShell",
+        "elementIm.homeserver",
+        "elementIm.mediaWorker",
+        "elementIm.roomCache",
+        "elementIm.sessionStore",
+        "identityServer",
+        "user"
+      ]
+    },
+    {
+      "id": "elementImView",
+      "of": "elementIm",
+      "nodes": [
+        "administrator",
+        "appServices",
+        "authService",
+        "callServices",
+        "elementIm",
+        "elementIm.changeBus",
+        "elementIm.client",
+        "elementIm.clientKeyStore",
+        "elementIm.desktopShell",
+        "elementIm.homeserver",
+        "elementIm.mediaStore",
+        "elementIm.mediaWorker",
+        "elementIm.roomCache",
+        "elementIm.serverDatabase",
+        "elementIm.sessionStore",
+        "identityServer",
+        "notifiers",
+        "remoteServers",
+        "user"
+      ]
+    },
+    {
+      "id": "index",
+      "of": null,
+      "nodes": [
+        "administrator",
+        "appServices",
+        "authService",
+        "callServices",
+        "elementIm",
+        "identityServer",
+        "notifiers",
+        "remoteServers",
+        "user"
+      ]
+    },
+    {
+      "id": "keyRelayView",
+      "of": "elementIm.homeserver",
+      "nodes": [
+        "appServices",
+        "elementIm.changeBus",
+        "elementIm.client",
+        "elementIm.homeserver",
+        "elementIm.homeserver.backupVault",
+        "elementIm.homeserver.clientApi",
+        "elementIm.homeserver.deviceDirectory",
+        "elementIm.homeserver.deviceMailbox",
+        "elementIm.homeserver.federation",
+        "elementIm.homeserver.roomGraph",
+        "elementIm.serverDatabase",
+        "remoteServers"
+      ]
+    },
+    {
+      "id": "roomServingView",
+      "of": "elementIm.homeserver",
+      "nodes": [
+        "appServices",
+        "elementIm.changeBus",
+        "elementIm.client",
+        "elementIm.homeserver",
+        "elementIm.homeserver.clientApi",
+        "elementIm.homeserver.federation",
+        "elementIm.homeserver.membership",
+        "elementIm.homeserver.roomGraph",
+        "elementIm.serverDatabase",
+        "remoteServers"
+      ]
+    },
+    {
+      "id": "servicesView",
+      "of": "elementIm.homeserver",
+      "nodes": [
+        "administrator",
+        "appServices",
+        "authService",
+        "elementIm.client",
+        "elementIm.homeserver",
+        "elementIm.homeserver.clientApi",
+        "elementIm.homeserver.federation",
+        "elementIm.homeserver.roomGraph",
+        "elementIm.homeserver.services",
+        "elementIm.mediaStore",
+        "elementIm.mediaWorker",
+        "elementIm.serverDatabase",
+        "identityServer",
+        "notifiers",
+        "remoteServers"
+      ]
+    }
+  ]
+}

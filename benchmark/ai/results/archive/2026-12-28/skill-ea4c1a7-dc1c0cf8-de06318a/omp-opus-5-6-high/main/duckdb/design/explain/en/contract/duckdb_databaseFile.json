@@ -1,0 +1,484 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "duckdb_databaseFile",
+  "items": {
+    "field:content": {
+      "version": "sha256:252be7237c8e1cf7",
+      "title": "Commits in the File",
+      "description": "The commits that the newest checkpoint holds. Commits that exist only in the write-ahead log are not included."
+    },
+    "field:generation": {
+      "version": "sha256:c755f0430ec1d175",
+      "title": "Current Checkpoint Number",
+      "description": "Number of the newest durable checkpoint in the file."
+    },
+    "field:space": {
+      "version": "sha256:34bb28678f9965da",
+      "title": "Use of Each Block",
+      "description": "Records for every block in use whether it is in the current checkpoint, reserved, or retired. Blocks that are not listed are free."
+    },
+    "gherkin": {
+      "version": "sha256:3241a4aa1fdb6398",
+      "gherkin": {
+        "feature": "Database File",
+        "narrative": "The database file always holds one complete checkpoint (REQ-9). No block is reused while a checkpoint, a writer, or an older reader still depends on it (REQ-13).",
+        "background": [
+          {
+            "keyword": "Given",
+            "text": "an attached database whose file holds one complete checkpoint"
+          }
+        ],
+        "rules": [
+          {
+            "title": "Space is handed out only when nobody depends on it (REQ-13)",
+            "sourceKeys": [
+              "op:claim"
+            ],
+            "scenarios": [
+              {
+                "title": "Reserve a block for new rows",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "When",
+                    "text": "the engine asks for space"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it receives a block that was free"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "that block is now reserved"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the use of every other block stays the same"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:claim"
+                ]
+              },
+              {
+                "title": "Never hand out a block that is in use",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a block is in the current checkpoint, reserved, or retired"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the engine asks for space"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it receives a different block"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:claim"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Space of work that did not happen is free at once",
+            "sourceKeys": [
+              "op:abandon"
+            ],
+            "scenarios": [
+              {
+                "title": "Release the block of a commit that did not happen",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a block is reserved for a commit"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the commit does not happen and its block is released"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the block is free"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:abandon"
+                ]
+              },
+              {
+                "title": "Refuse to release a block of the current checkpoint",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a block is in the current checkpoint"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the engine tries to release it as an unused reservation"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the request is rejected"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:abandon"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "The file moves from one complete checkpoint to the next in a single step (REQ-9)",
+            "sourceKeys": [
+              "op:publish"
+            ],
+            "scenarios": [
+              {
+                "title": "Publish a new checkpoint",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the file is at checkpoint 1"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the new checkpoint includes every commit the file already holds"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the new checkpoint is published"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the file is at checkpoint 2"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the file holds exactly the commits of the new checkpoint"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "every block the new checkpoint refers to is in the current checkpoint"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "covered or previously current blocks that it does not refer to are retired by checkpoint 2"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:publish"
+                ]
+              },
+              {
+                "title": "Refuse a checkpoint that would lose a commit",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the file already holds a commit"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a checkpoint without that commit is to be published"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the request is rejected"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:publish"
+                ]
+              },
+              {
+                "title": "Refuse a checkpoint that covers a block nobody reserved",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a block is free"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a checkpoint that covers this block is to be published"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the request is rejected"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:publish"
+                ]
+              },
+              {
+                "title": "Refuse a checkpoint that refers to a block outside its reach",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a block is neither covered by the new checkpoint nor in the current one"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a checkpoint that refers to this block is to be published"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the request is rejected"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:publish"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Retired blocks wait for older readers (REQ-13)",
+            "sourceKeys": [
+              "op:reclaim"
+            ],
+            "scenarios": [
+              {
+                "title": "Free a block that no reader needs any more",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a block was retired by checkpoint 2"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the longest-running reader started from checkpoint 2"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "retired blocks are freed up to checkpoint 2"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the block is free"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:reclaim"
+                ]
+              },
+              {
+                "title": "Keep a block that an older reader may still need",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a block was retired by checkpoint 3"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the longest-running reader started from checkpoint 2"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "retired blocks are freed up to checkpoint 2"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the block stays retired"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:reclaim"
+                ]
+              },
+              {
+                "title": "Refuse to free blocks up to a checkpoint that does not exist yet",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the file is at checkpoint 2"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "retired blocks are to be freed up to checkpoint 3"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the request is rejected"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:reclaim"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "A restart keeps only the space that is still needed (REQ-9)",
+            "sourceKeys": [
+              "op:reopen"
+            ],
+            "scenarios": [
+              {
+                "title": "Restore block use after a restart",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "logged commits that are not yet consolidated have rows in some blocks"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the file is opened again"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the blocks of the current checkpoint stay in use"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the blocks of those logged commits are reserved"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "all other blocks are free"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:reopen"
+                ]
+              },
+              {
+                "title": "Refuse a block with two owners",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a block of a logged commit is also in the current checkpoint"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "block use is to be restored"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the request is rejected"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:reopen"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "The records of the file always fit together",
+            "sourceKeys": [
+              "inv:state"
+            ],
+            "scenarios": [
+              {
+                "title": "A retired block names a published checkpoint",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "some blocks are retired"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the engine changes the file in any allowed way"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "every retired block names a checkpoint that has already been published"
+                  }
+                ],
+                "sourceKeys": [
+                  "inv:state"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "inv:state": {
+      "version": "sha256:2f93d6234e69f84c",
+      "title": "Retired Blocks Name a Published Checkpoint",
+      "description": "A retired block always names a checkpoint that has already been published, never a future one."
+    },
+    "module": {
+      "version": "sha256:a2a8eebc30bb6273",
+      "title": "Database File",
+      "summary": "The file of one attached database: which commits its newest checkpoint holds, and which blocks of its space are in use and by whom. The file always holds one complete checkpoint (REQ-9), and space is reused only when nobody depends on it any more (REQ-13). Encodings, block contents, and file size are left open."
+    },
+    "op:abandon": {
+      "version": "sha256:1c0a382af387c97b",
+      "title": "Release an Unused Reservation",
+      "description": "Frees a reserved block at once when the commit or checkpoint it was written for did not happen. Only reserved blocks can be released this way."
+    },
+    "op:claim": {
+      "version": "sha256:5f4aba0864b7c7d4",
+      "title": "Reserve a Free Block",
+      "description": "Returns a block that was free and marks it as reserved. A block that a checkpoint, a writer, or an older reader still depends on is never handed out (REQ-13)."
+    },
+    "op:publish": {
+      "version": "sha256:e5510bbb7a46dfe0",
+      "title": "Publish a Checkpoint",
+      "description": "Moves the file from one complete checkpoint to the next in a single step (REQ-9). The new checkpoint must include every commit the file already holds, may cover only reserved blocks, and may refer only to blocks it covers or to blocks of the previous checkpoint. Covered or previously current blocks that it does not refer to are retired rather than freed, because older readers may still need them (REQ-13)."
+    },
+    "op:reclaim": {
+      "version": "sha256:b458489dc6b788c9",
+      "title": "Free Retired Blocks",
+      "description": "Frees the blocks that were retired by the checkpoint from which the longest-running reader started, or by an earlier one. Blocks retired later stay retired (REQ-13). The given checkpoint number cannot be higher than the current one."
+    },
+    "op:reopen": {
+      "version": "sha256:a8f46db2076ae63d",
+      "title": "Restore Block Use After a Restart",
+      "description": "After a restart, no reader or unfinished writer remains. Blocks of the current checkpoint stay in use, blocks holding rows of logged commits that are not yet consolidated are reserved, and all other blocks become free. No block of such a logged commit may belong to the current checkpoint (REQ-9)."
+    },
+    "state:DatabaseFile": {
+      "version": "sha256:be8edfc1ad514b57",
+      "title": "Database File Contents",
+      "description": "What is stored for the database file: the number of its newest checkpoint, the commits that checkpoint holds, and the use of every block. A new file has checkpoint number 0, no commits, and only free space."
+    },
+    "type:BlockId": {
+      "version": "sha256:028e4cbf2f6dcea0",
+      "title": "Block ID",
+      "description": "Identifies one block of space in the database file. Its format is left open."
+    },
+    "type:CommitId": {
+      "version": "sha256:9c582b195820cba0",
+      "title": "Commit ID",
+      "description": "Identifies one committed transaction. Its format is left open."
+    },
+    "type:Generation": {
+      "version": "sha256:ecffd07333d988a8",
+      "title": "Checkpoint Number",
+      "description": "Number of the newest durable checkpoint. It starts at 0 and rises by one with every published checkpoint."
+    },
+    "type:Retired": {
+      "version": "sha256:0c2fb555a5efc56d",
+      "title": "Retired Block",
+      "description": "A block that the newest checkpoint does not refer to but that an older reader may still need. It carries the number of the checkpoint that gave it up (REQ-13)."
+    },
+    "type:SpaceUse": {
+      "version": "sha256:367b0f135058dbff",
+      "title": "Block Use",
+      "description": "Who depends on a block: the current checkpoint, a commit or checkpoint that is not yet consolidated, or possibly an older reader (retired). A block without a recorded use is free.",
+      "quotes": {
+        "Current": "In the current checkpoint",
+        "Reserved": "Reserved"
+      }
+    }
+  }
+}

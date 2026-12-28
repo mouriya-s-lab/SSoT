@@ -1,0 +1,410 @@
+{
+  "schema": 1,
+  "carrier": "quint",
+  "module": "sync_completeness",
+  "items": {
+    "action:announcePosition": {
+      "version": "sha256:ae1bb44a2a422c1f",
+      "title": "公布读取位置",
+      "description": "主服务器公布事件可以读到哪里。每个写入进程按自己已结束的写入计算，因此写得慢的进程不会拖住另一个。",
+      "section": "保存事件"
+    },
+    "action:ask": {
+      "version": "sha256:d5546770c1590831",
+      "title": "请求新事件",
+      "description": "客户端请求自己读取位置之后的事件。如果应答丢失，就从同一位置重新请求。",
+      "section": "客户端"
+    },
+    "action:choosePosition": {
+      "version": "sha256:bada49ec30ebb091",
+      "title": "选择下一个读取位置",
+      "description": "对等待处理的请求，应答进程要么把客户端推进到自己已知的最靠前位置，要么让客户端留在原处。",
+      "section": "应答客户端"
+    },
+    "action:finishWrite": {
+      "version": "sha256:c0fdd3891dc4bd93",
+      "title": "保存事件",
+      "description": "写入进程完成正在写入的事件，事件保存下来。",
+      "section": "保存事件"
+    },
+    "action:giveUpWrite": {
+      "version": "sha256:1017c2cef59182ca",
+      "title": "放弃事件",
+      "description": "写入进程放弃正在写入的事件。该编号就此结束，但没有对应的事件。",
+      "section": "保存事件"
+    },
+    "action:hearNotice": {
+      "version": "sha256:faa65177b021928f",
+      "title": "收到位置通知",
+      "description": "应答进程接收公布的读取位置。旧通知或重复通知没有影响。",
+      "section": "应答客户端"
+    },
+    "action:readAnswer": {
+      "version": "sha256:0fb0f909e11628d3",
+      "title": "为应答读取事件",
+      "description": "应答进程收集客户端位置与选定位置之间的所有已保存事件，并发出应答。",
+      "section": "应答客户端"
+    },
+    "action:restartWriter": {
+      "version": "sha256:dd0cc089a0720502",
+      "title": "写入进程恢复",
+      "description": "已停止的写入进程重启，并放弃之前没有完成的所有写入。",
+      "section": "保存事件"
+    },
+    "action:startWrite": {
+      "version": "sha256:094195bf9361220f",
+      "title": "开始写入事件",
+      "description": "运行中的写入进程得到一个更大的新编号，并开始写入。编号之间可能有间隔。",
+      "section": "保存事件"
+    },
+    "action:stopWriter": {
+      "version": "sha256:2750336ce149e1df",
+      "title": "写入进程突然停止",
+      "description": "写入进程停止，并忘记正在写入的事件。在它恢复之前，这些编号一直处于未结束状态。",
+      "section": "故障"
+    },
+    "action:takeAnswer": {
+      "version": "sha256:68cbe3dc12b200f5",
+      "title": "接收应答",
+      "description": "如果应答的起始位置与客户端目前的读取位置相同，客户端就收下事件并移到新位置。过时的应答会被忽略。",
+      "section": "客户端"
+    },
+    "gherkin": {
+      "version": "sha256:7d2274da5ba36632",
+      "title": "多进程写入时不漏事件",
+      "gherkin": {
+        "feature": "多进程写入时不漏事件",
+        "background": [
+          {
+            "keyword": "Given",
+            "text": "主服务器上有两个写入进程同时保存事件"
+          },
+          {
+            "keyword": "And",
+            "text": "应答进程通过通知得知事件可以读到哪里"
+          },
+          {
+            "keyword": "And",
+            "text": "客户端从自己的读取位置开始请求新事件"
+          }
+        ],
+        "rules": [
+          {
+            "title": "客户端绝不漏掉事件",
+            "description": "无论通知或应答迟到、重复还是丢失，也无论写入进程是否停止，以下规则始终成立（REQ-16）。",
+            "sourceKeys": [
+              "property:safety",
+              "property:nothingMissed",
+              "property:nothingPromisedEarly"
+            ],
+            "scenarios": [
+              {
+                "title": "读取位置之内的事件都已收到",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "写入进程、应答进程和客户端以任意先后顺序工作"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "其中任何一方执行下一步，或某个写入进程停止"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "客户端读取位置覆盖的每个已保存事件都已到达客户端"
+                  }
+                ],
+                "sourceKeys": [
+                  "property:nothingMissed"
+                ]
+              },
+              {
+                "title": "读取位置不覆盖未完成的事件",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "有一个事件仍在写入"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "客户端移到新的读取位置"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "该位置不覆盖这个未完成的事件"
+                  }
+                ],
+                "sourceKeys": [
+                  "property:nothingPromisedEarly"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "写得慢或已停止的进程不拖住客户端",
+            "description": "客户端可以继续收到另一个写入进程的事件。",
+            "sourceKeys": [
+              "target:witnessReadPastSlowWriter",
+              "target:witnessReadPastStoppedWriter"
+            ],
+            "scenarios": [
+              {
+                "title": "较早的事件仍在写入",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "第一个写入进程仍在写入事件 1"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "第二个写入进程已保存事件 2"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "主服务器公布读取位置，应答进程得知了该位置"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "客户端请求新事件并接收应答"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "事件 1 仍在写入时，客户端已收到事件 2"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "客户端的读取位置不覆盖事件 1"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessReadPastSlowWriter"
+                ]
+              },
+              {
+                "title": "写入进程中途停止",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "第一个写入进程开始写入事件 1，但没有完成就停止了"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "第二个写入进程已保存事件 2"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "主服务器公布读取位置，应答进程得知了该位置"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "客户端请求新事件并接收应答"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "虽然第一个写入进程还没有恢复，客户端已收到事件 2"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "客户端的读取位置不覆盖事件 1"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessReadPastStoppedWriter"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "妥善处理迟来的事件和已放弃的事件",
+            "description": "迟来的事件仍会送达，已放弃的事件不会让读取停下来。",
+            "sourceKeys": [
+              "target:witnessLateEventDelivered",
+              "target:witnessProgressPastAbandoned"
+            ],
+            "scenarios": [
+              {
+                "title": "较早的事件很晚才完成",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "客户端已收到第二个写入进程的事件 2"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "当时第一个写入进程仍在写入事件 1"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "第一个写入进程保存了事件 1，主服务器公布新的读取位置"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "应答进程得知该位置，并应答客户端的下一次请求"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "发给客户端的应答中包含事件 1"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessLateEventDelivered"
+                ]
+              },
+              {
+                "title": "写入进程放弃了某个事件",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "某个写入进程放弃了事件 1，随后保存了事件 2"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "主服务器公布读取位置，应答进程得知了该位置"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "客户端请求新事件并接收应答"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "客户端收到事件 2"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "事件 1 并不存在，客户端无需等待它"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessProgressPastAbandoned"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:7ca835c95ae5205d",
+      "title": "多进程写入时不漏事件",
+      "concern": [
+        "客户端拿到的读取位置，可能覆盖了它从未收到的事件，原因是另一个写入进程很晚才完成该事件，或者中途停止。这样一来，客户端不会再请求该事件，用户也就永远看不到它（REQ-16）。"
+      ]
+    },
+    "participant:answering": {
+      "version": "sha256:4f3e5050e0269e18",
+      "title": "应答进程",
+      "description": "主服务器上负责应答客户端的进程。它通过通知得知事件可以读到哪里，进度可能落后。"
+    },
+    "participant:client": {
+      "version": "sha256:3e126e9c7cbc2621",
+      "title": "客户端",
+      "description": "用户的 Element 客户端。它从自己的读取位置开始请求新事件，并接收应答。"
+    },
+    "participant:crashEnv": {
+      "version": "sha256:a1723b1827569aff",
+      "title": "写入进程故障",
+      "description": "让某个写入进程突然停止，当时它可能正在写入事件。"
+    },
+    "participant:writers": {
+      "version": "sha256:aa98034217aba34c",
+      "title": "写入进程",
+      "description": "主服务器上同时为事件编号并保存事件的两个进程。它们还会公布事件可以读到哪里。"
+    },
+    "property:nothingMissed": {
+      "version": "sha256:50f5ceb2dca49feb",
+      "title": "读取位置之内的事件都已收到",
+      "description": "客户端读取位置之内的每个已保存事件，都已到达客户端（REQ-16）。"
+    },
+    "property:nothingPromisedEarly": {
+      "version": "sha256:0e738f04359a1a47",
+      "title": "读取位置不覆盖未完成的事件",
+      "description": "客户端的读取位置绝不覆盖仍在写入的事件（REQ-16）。"
+    },
+    "property:safety": {
+      "version": "sha256:70818117fecb82d5",
+      "title": "不会漏掉任何事件",
+      "description": "客户端拥有其读取位置覆盖的每个已保存事件，而且该位置绝不覆盖仍在写入的事件（REQ-16）。"
+    },
+    "target:witnessLateEventDelivered": {
+      "version": "sha256:4635c5478c0aa231",
+      "title": "很晚才完成的事件仍会送达",
+      "description": "客户端即将接收的应答中，有一个事件的编号比它已有的某个事件更小。"
+    },
+    "target:witnessProgressPastAbandoned": {
+      "version": "sha256:93e6ea43041ec68b",
+      "title": "放弃某个事件后仍可继续读取",
+      "description": "某个写入进程放弃了较早的事件，客户端仍收到了该进程较晚的事件。"
+    },
+    "target:witnessReadPastSlowWriter": {
+      "version": "sha256:6ecb416bd96bd9d0",
+      "title": "写得慢的进程不拖住客户端",
+      "description": "一个写入进程较早的事件仍在写入时，客户端已收到另一个写入进程较晚的事件。"
+    },
+    "target:witnessReadPastStoppedWriter": {
+      "version": "sha256:30ea69a08f87a0c2",
+      "title": "已停止的进程不拖住客户端",
+      "description": "某个写入进程停止时留下了未完成的较早事件，至今没有恢复，但客户端已收到较晚的事件。"
+    },
+    "var:asks": {
+      "version": "sha256:8d3facf26d67f937",
+      "title": "等待处理的客户端请求",
+      "description": "应答进程尚未处理的新事件请求，每个请求都带有客户端当时的读取位置。"
+    },
+    "var:chosen": {
+      "version": "sha256:ef0e09e51df34bac",
+      "title": "正在准备的应答",
+      "description": "已选好下一个读取位置、但还没有读取事件的请求。"
+    },
+    "var:crashes": {
+      "version": "sha256:b2b3e8a42570ed6d",
+      "title": "故障次数",
+      "description": "写入进程到目前为止停止过几次。自动推演最多考虑两次故障。"
+    },
+    "var:follower": {
+      "version": "sha256:fedd5dc9818b7a57",
+      "title": "应答进程掌握的进度",
+      "description": "应答进程得知的最靠前的读取位置。"
+    },
+    "var:log": {
+      "version": "sha256:2eb8ba40fc17f514",
+      "title": "已编号的事件",
+      "description": "到目前为止发出的所有事件编号、所属的写入进程，以及事件是正在写入、已保存还是已放弃。"
+    },
+    "var:notices": {
+      "version": "sha256:3634a41f722c2331",
+      "title": "位置通知",
+      "description": "正在送往应答进程的读取位置。它们可能迟到、重复，或始终没有送到。"
+    },
+    "var:received": {
+      "version": "sha256:b94adc02ff591986",
+      "title": "客户端已有的事件",
+      "description": "客户端到目前为止收到的所有事件。"
+    },
+    "var:replies": {
+      "version": "sha256:bb372676a98b9a81",
+      "title": "在途的应答",
+      "description": "还没有到达客户端的应答。每份应答包含起始位置、新的读取位置，以及两者之间的事件。"
+    },
+    "var:stopped": {
+      "version": "sha256:e41f65cdcb8736e3",
+      "title": "已停止的写入进程",
+      "description": "已停止且尚未恢复的写入进程。它们未完成的写入还没有放弃。"
+    },
+    "var:token": {
+      "version": "sha256:e9db7e6b290f0860",
+      "title": "客户端的读取位置",
+      "description": "客户端认为自己已收齐事件的位置。下次请求时会带上它。"
+    },
+    "var:writing": {
+      "version": "sha256:793e7cb63b25d0c7",
+      "title": "正在进行的写入",
+      "description": "运行中的写入进程正在写入的事件。写入进程一旦停止，就会忘记自己正在写的事件。"
+    }
+  }
+}

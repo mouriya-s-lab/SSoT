@@ -1,0 +1,141 @@
+-- @title: Room Authority
+-- Judges events of one room and keeps the current room state free of refused events.
+-- Precision stops at how verdicts depend on cited events and on the room state; individual permission rules belong to the room version.
+module elementIm_homeserver_roomAuthority
+imports
+  from room_events
+    types EventRef; Slot; RoomState
+    functions post_resolve
+exports
+  types
+    struct RoomEvent; struct Verdict
+  operations
+    recordDirectInvite : RoomEvent ==> ();
+    judge : RoomEvent * room_events`RoomState ==> Verdict;
+    reconsider : room_events`EventRef * room_events`RoomState ==> ();
+    settle : set of room_events`RoomState ==> ()
+definitions
+types
+  -- cites names the events this event claims its authority from; slot is absent for ordinary messages.
+  RoomEvent ::
+    ref   : room_events`EventRef
+    slot  : [room_events`Slot]
+    cites : set of room_events`EventRef;
+
+  -- SoftFailed events may be cited later but are not shown to clients; Deferred leaves no record.
+  Verdict = <Accepted> | <SoftFailed> | <Rejected> | <Deferred>;
+
+  -- An Unplaced event was handed over directly and never checked against the room state.
+  Standing = <Usable> | <Rejected> | <Unplaced>;
+
+  Judged ::
+    event    : RoomEvent
+    standing : Standing;
+
+state Room of
+  judged  : map room_events`EventRef to Judged
+  current : room_events`RoomState
+-- REQ-4: a usable event never cites an unknown or rejected one.
+-- REQ-7: every entry of the current room state is a usable event of that entry.
+inv mk_Room(js, cur) ==
+  (forall r in set dom js & js(r).event.ref = r and
+     (js(r).standing = <Usable> =>
+        forall c in set js(r).event.cites & c in set dom js and js(c).standing <> <Rejected>)) and
+  forall s in set dom cur & holdsSlot(js, s, cur(s))
+init r == r = mk_Room({|->}, {|->})
+end
+
+functions
+  -- Whether the room version lets the event happen given only the listed events as authority.
+  permitted : RoomEvent * set of room_events`EventRef +> bool
+  permitted(e, basis) == is not yet specified;
+
+  holdsSlot : map room_events`EventRef to Judged * room_events`Slot * room_events`EventRef +> bool
+  holdsSlot(js, s, r) ==
+    r in set dom js and js(r).standing = <Usable> and js(r).event.slot = s;
+
+  isSettled : map room_events`EventRef to Judged * room_events`RoomState +> bool
+  isSettled(js, rs) == forall s in set dom rs & holdsSlot(js, s, rs(s));
+
+  usableIn : map room_events`EventRef to Judged +> set of room_events`EventRef
+  usableIn(js) == {r | r in set dom js & js(r).standing = <Usable>};
+
+  -- REQ-4: the event needs authority from what it cites and from the room state before it.
+  -- REQ-8: a directly handed over invite counts only if the room state before the event permits that invite.
+  allowed : RoomEvent * room_events`RoomState * map room_events`EventRef to Judged +> bool
+  allowed(e, before, js) ==
+    (forall c in set e.cites &
+       js(c).standing <> <Rejected> and
+       (js(c).standing = <Unplaced> => permitted(js(c).event, rng before))) and
+    permitted(e, e.cites) and
+    permitted(e, rng before)
+  pre e.cites subset dom js;
+
+  -- Every usable event that draws authority from hit, directly or through other events, together with hit.
+  dependants : map room_events`EventRef to Judged * set of room_events`EventRef +> set of room_events`EventRef
+  dependants(js, hit) ==
+    let grown = hit union {r | r in set dom js &
+          js(r).standing = <Usable> and js(r).event.cites inter hit <> {}} in
+      if grown = hit then hit else dependants(js, grown)
+  pre hit subset dom js
+  measure card dom js - card hit;
+
+  -- REQ-4: an event that loses its standing takes along every usable event that drew authority from it.
+  loseStanding : map room_events`EventRef to Judged * room_events`EventRef +> map room_events`EventRef to Judged
+  loseStanding(js, r) ==
+    js ++ {d |-> mk_Judged(js(d).event, <Rejected>) | d in set dependants(js, {r})}
+  pre r in set dom js;
+
+  -- REQ-7: a room state drops or replaces entries that lost their standing and keeps all others.
+  keepsUsable : map room_events`EventRef to Judged * room_events`RoomState * room_events`RoomState +> bool
+  keepsUsable(js, old, new) ==
+    dom new subset dom old and
+    forall s in set dom old & old(s) in set usableIn(js) => s in set dom new and new(s) = old(s);
+
+operations
+  -- REQ-8: the invite is remembered without being checked, so it is not yet usable as authority on its own.
+  recordDirectInvite(e : RoomEvent)
+  ext wr judged
+  pre e.ref not in set dom judged
+  post judged = judged~ munion {e.ref |-> mk_Judged(e, <Unplaced>)};
+
+  -- REQ-4: authority is required from the cited events and the state before the event; missing it in the current state only soft-fails.
+  -- REQ-5: an event citing an unknown event is put off without any record, unless a known cited event already condemns it.
+  -- REQ-7: the state before the event may hold only usable events.
+  -- REQ-8: refusing a remembered invite also takes the standing of every event that relied on it.
+  judge(e : RoomEvent, before : room_events`RoomState) v : Verdict
+  ext wr judged, current
+  pre (e.ref in set dom judged => judged(e.ref) = mk_Judged(e, <Unplaced>)) and
+      e.ref not in set e.cites and
+      isSettled(judged, before)
+  post keepsUsable(judged, current~, current) and
+       if e.cites subset dom judged~
+       then v = (if not allowed(e, before, judged~) then <Rejected>
+                 elseif permitted(e, rng current~) then <Accepted>
+                 else <SoftFailed>) and
+            judged = (if v = <Rejected>
+                      then loseStanding(judged~ ++ {e.ref |-> mk_Judged(e, <Rejected>)}, e.ref)
+                      else judged~ ++ {e.ref |-> mk_Judged(e, <Usable>)})
+       else (v = <Deferred> and judged = judged~) or
+            (v = <Rejected> and judged = loseStanding(judged~ ++ {e.ref |-> mk_Judged(e, <Rejected>)}, e.ref) and
+             exists c in set e.cites & c in set dom judged~ and judged~(c).standing = <Rejected>);
+
+  -- REQ-9: once the true state before an event is known, the event is judged again and may lose its standing.
+  reconsider(r : room_events`EventRef, before : room_events`RoomState)
+  ext wr judged, current
+  pre r in set dom judged and judged(r).standing <> <Unplaced> and
+      judged(r).event.cites subset dom judged and
+      r not in set rng before and isSettled(judged, before)
+  post judged = (if allowed(judged~(r).event, before, judged~)
+                 then judged~ ++ {r |-> mk_Judged(judged~(r).event, <Usable>)}
+                 else loseStanding(judged~, r)) and
+       keepsUsable(judged, current~, current);
+
+  -- REQ-6: the current state is the resolution of the states at the ends of the branches.
+  -- REQ-7: a state claimed for a branch counts only when all its entries are usable.
+  settle(branches : set of room_events`RoomState)
+  ext rd judged
+      wr current
+  pre branches <> {} and forall b in set branches & isSettled(judged, b)
+  post room_events`post_resolve(branches, usableIn(judged), current);
+end elementIm_homeserver_roomAuthority

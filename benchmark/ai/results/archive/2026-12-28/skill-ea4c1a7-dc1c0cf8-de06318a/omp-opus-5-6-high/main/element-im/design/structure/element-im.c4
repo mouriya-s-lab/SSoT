@@ -1,0 +1,370 @@
+specification {
+  element actor
+  element system
+  element container
+  element store
+  element component
+
+  tag external
+  tag contract
+  tag business
+  tag untrusted
+
+  deploymentNode host
+}
+
+model {
+  user = actor 'User' {
+    description 'Reads and sends messages, verifies people and devices, and keeps the recovery key'
+  }
+  administrator = actor 'Server Administrator' {
+    description 'Configures, moderates, and maintains one homeserver'
+  }
+
+  elementIm = system 'Element IM' {
+    description 'Federated instant messaging with end-to-end encryption, from the user application to the homeserver that hosts accounts and rooms'
+
+    client = container 'Element Client' {
+      #business
+      technology 'Web application'
+      description 'Lets a user read, write, and encrypt messages and decide whom to trust, without relying on the homeserver for secrecy'
+      metadata { group 'User side' }
+
+      session = component 'Session Lifecycle' {
+        description 'Signs the user in and out and restores one active session per device'
+        metadata { group 'Account and rooms' }
+      }
+      timeline = component 'Rooms & Timeline' {
+        description 'Receives room changes, shows conversations, and submits outgoing messages'
+        metadata { group 'Account and rooms' }
+      }
+      encryption = component 'Encryption Engine' {
+        #contract
+        description 'Encrypts and decrypts messages, tracks identities and devices, and decides who receives message keys'
+        metadata { group 'Trust and secrecy' }
+      }
+      recovery = component 'Recovery & Key Storage' {
+        #contract
+        description 'Keeps the digital identity and message history recoverable, and resets them when recovery is impossible'
+        metadata { group 'Trust and secrecy' }
+      }
+      verification = component 'Verification' {
+        description 'Confirms people and new logins with the user and warns about identity changes'
+        metadata { group 'Trust and secrecy' }
+      }
+      extras = component 'Supporting Features' {
+        description 'Covers calls, contact discovery, media display, search, and settings'
+      }
+    }
+
+    desktopShell = container 'Desktop Shell' {
+      technology 'Electron'
+      description 'Hosts the client on a desktop, protects local secrets, and searches encrypted history'
+      metadata { group 'User side' }
+    }
+    mediaWorker = container 'Media Access Worker' {
+      technology 'Browser service worker'
+      description 'Adds credentials to media downloads on behalf of open client windows'
+      metadata { group 'User side' }
+    }
+    clientKeyStore = store 'Client Key Store' {
+      technology 'IndexedDB'
+      description 'Authoritative store for device private keys, received message keys, and local trust decisions'
+      metadata { group 'User side' }
+    }
+    sessionStore = store 'Session Store' {
+      technology 'Browser storage'
+      description 'Authoritative store for login credentials of this device'
+      metadata { group 'User side' }
+    }
+    roomCache = store 'Local Room Cache' {
+      technology 'IndexedDB'
+      description 'Rebuildable local copy of rooms for a fast start'
+      metadata { group 'User side' }
+    }
+
+    homeserver = container 'Synapse Homeserver' {
+      #business
+      technology 'Python service'
+      description 'Hosts accounts, authorizes and orders room events, relays keys and device messages, and federates, as one or several processes'
+      metadata { group 'Server side' }
+
+      clientApi = component 'Client API & Sync' {
+        description 'Accepts client requests and assembles the changes each client has not yet seen'
+        metadata { group 'Entry points' }
+      }
+      federation = component 'Federation Exchange' {
+        description 'Authenticates remote homeservers, receives their traffic, and queues outgoing traffic per destination'
+        metadata { group 'Entry points' }
+      }
+      roomGraph = component 'Room Event Graph' {
+        #contract
+        description 'Admits events under the rules of the room, records them, and merges conflicting histories into one current state'
+        metadata { group 'Rooms' }
+      }
+      membership = component 'Room Membership' {
+        description 'Handles joins, invites, and departures, and obtains the complete state of joined rooms'
+        metadata { group 'Rooms' }
+      }
+      deviceDirectory = component 'Key & Device Directory' {
+        #contract
+        description 'Publishes device identities, hands out session setup keys, and tracks devices of remote users'
+        metadata { group 'Encryption relay' }
+      }
+      deviceMailbox = component 'Device Mailbox' {
+        #contract
+        description 'Holds messages addressed to one device until that device confirms receipt'
+        metadata { group 'Encryption relay' }
+      }
+      backupVault = component 'Encrypted Backup Vault' {
+        #contract
+        description 'Keeps message key backups and sealed recovery secrets that the homeserver cannot read'
+        metadata { group 'Encryption relay' }
+      }
+      services = component 'Supporting Services' {
+        description 'Covers accounts, sign-in, media, notifications, presence, bots, and administration'
+      }
+    }
+
+    changeBus = container 'Change Notice Bus' {
+      technology 'Redis'
+      description 'Relays change notices between homeserver processes without guaranteeing delivery'
+      metadata { group 'Server side' }
+    }
+    serverDatabase = store 'Homeserver Database' {
+      technology 'PostgreSQL'
+      description 'Authoritative store for events, room state, accounts, public keys, pending device messages, and encrypted backups'
+      metadata { group 'Server side' }
+    }
+    mediaStore = store 'Media Store' {
+      technology 'File storage'
+      description 'Authoritative store for uploaded files and cache of remote files'
+      metadata { group 'Server side' }
+    }
+  }
+
+  remoteServers = system 'Remote Homeservers' {
+    #external
+    description 'Independently operated homeservers that share rooms and may be faulty or hostile'
+  }
+  authService = system 'Authentication Service' {
+    #external
+    description 'Issues and checks delegated logins'
+  }
+  notifiers = system 'Notification Providers' {
+    #external
+    description 'Deliver push notifications and email to the user'
+  }
+  identityServer = system 'Identity Server' {
+    #external
+    description 'Resolves email addresses and phone numbers to accounts'
+  }
+  appServices = system 'Application Services' {
+    #external
+    description 'Bots and bridges acting for their own users'
+  }
+  callServices = system 'Call Services' {
+    #external
+    description 'Relay media for voice and video calls'
+  }
+
+  // System context
+  user -> elementIm 'Reads and sends messages, verifies people'
+  administrator -> elementIm 'Operates and moderates the service'
+  elementIm -> remoteServers 'Sends room events and device traffic'
+  remoteServers -> elementIm 'Delivers room events and device traffic'
+  elementIm -> authService 'Delegates sign-in'
+  elementIm -> notifiers 'Sends notifications'
+  elementIm -> identityServer 'Looks up contacts'
+  elementIm -> appServices 'Forwards events of interest'
+  appServices -> elementIm 'Acts for bot and bridge users'
+  elementIm -> callServices 'Sets up calls'
+
+  // Containers
+  user -> elementIm.client 'Reads and sends messages, verifies people'
+  administrator -> elementIm.homeserver 'Operates and moderates'
+  elementIm.client -> elementIm.homeserver 'Opens sessions and synchronizes rooms, keys, and files'
+  elementIm.client -> elementIm.clientKeyStore 'Keeps keys and trust decisions'
+  elementIm.client -> elementIm.sessionStore 'Keeps login credentials'
+  elementIm.client -> elementIm.roomCache 'Caches rooms'
+  elementIm.client -> elementIm.desktopShell 'Uses desktop features'
+  elementIm.client -> elementIm.mediaWorker 'Loads media'
+  elementIm.client -> authService 'Signs the user in'
+  elementIm.client -> identityServer 'Looks up contacts'
+  elementIm.client -> callServices 'Joins calls'
+  elementIm.desktopShell -> elementIm.sessionStore 'Protects login credentials'
+  elementIm.mediaWorker -> elementIm.homeserver 'Downloads media'
+  elementIm.mediaWorker -> elementIm.sessionStore 'Reads login credentials'
+  elementIm.homeserver -> elementIm.serverDatabase 'Records and reads server facts'
+  elementIm.homeserver -> elementIm.mediaStore 'Stores and reads files'
+  elementIm.homeserver -> elementIm.changeBus 'Publishes change notices'
+  elementIm.changeBus -> elementIm.homeserver 'Relays change notices'
+  elementIm.homeserver -> remoteServers 'Sends room events and device traffic'
+  remoteServers -> elementIm.homeserver 'Delivers room events and device traffic'
+  elementIm.homeserver -> authService 'Checks delegated logins'
+  elementIm.homeserver -> notifiers 'Sends notifications'
+  elementIm.homeserver -> identityServer 'Confirms contact invitations'
+  elementIm.homeserver -> appServices 'Forwards events of interest'
+  appServices -> elementIm.homeserver 'Acts for bot and bridge users'
+
+  // Client components
+  user -> elementIm.client.session 'Signs in and out'
+  user -> elementIm.client.timeline 'Reads and sends messages'
+  user -> elementIm.client.verification 'Confirms people and devices'
+  user -> elementIm.client.recovery 'Provides the recovery key'
+  user -> elementIm.client.extras 'Places calls and adjusts settings'
+  elementIm.client.session -> elementIm.sessionStore 'Keeps login credentials'
+  elementIm.client.session -> authService 'Signs the user in'
+  elementIm.client.session -> elementIm.homeserver 'Opens and ends the session'
+  elementIm.client.session -> elementIm.client.verification 'Requests confirmation of a new login'
+  elementIm.client.session -> elementIm.clientKeyStore 'Opens and erases local keys'
+  elementIm.client.timeline -> elementIm.homeserver 'Synchronizes rooms and sends events'
+  elementIm.client.timeline -> elementIm.client.encryption 'Encrypts and decrypts messages'
+  elementIm.client.timeline -> elementIm.roomCache 'Caches rooms'
+  elementIm.client.encryption -> elementIm.clientKeyStore 'Keeps keys and trust decisions'
+  elementIm.client.encryption -> elementIm.homeserver 'Publishes, looks up, and exchanges keys'
+  elementIm.client.verification -> elementIm.client.encryption 'Records confirmed identities'
+  elementIm.client.verification -> elementIm.client.recovery 'Confirms a login with the recovery key'
+  elementIm.client.recovery -> elementIm.client.encryption 'Collects, restores, and resets keys'
+  elementIm.client.recovery -> elementIm.homeserver 'Stores and restores encrypted backups'
+  elementIm.client.extras -> elementIm.client.encryption 'Sets who may receive messages'
+  elementIm.client.extras -> elementIm.homeserver 'Uploads files and manages the account'
+  elementIm.client.extras -> elementIm.mediaWorker 'Loads media'
+  elementIm.client.extras -> elementIm.desktopShell 'Uses desktop features'
+  elementIm.client.extras -> identityServer 'Looks up contacts'
+  elementIm.client.extras -> callServices 'Joins calls'
+
+  // Homeserver components
+  elementIm.client -> elementIm.homeserver.clientApi 'Opens sessions and synchronizes rooms, keys, and files'
+  elementIm.mediaWorker -> elementIm.homeserver.services 'Downloads media'
+  administrator -> elementIm.homeserver.services 'Operates and moderates'
+  remoteServers -> elementIm.homeserver.federation 'Delivers room events and device traffic'
+  elementIm.homeserver.federation -> remoteServers 'Sends room events and device traffic'
+  elementIm.homeserver.clientApi -> elementIm.homeserver.roomGraph 'Submits and reads events'
+  elementIm.homeserver.clientApi -> elementIm.homeserver.membership 'Requests joins and departures'
+  elementIm.homeserver.clientApi -> elementIm.homeserver.deviceDirectory 'Publishes and requests keys and removes devices'
+  elementIm.homeserver.clientApi -> elementIm.homeserver.deviceMailbox 'Sends and collects device messages'
+  elementIm.homeserver.clientApi -> elementIm.homeserver.backupVault 'Stores and fetches backups'
+  elementIm.homeserver.federation -> elementIm.homeserver.roomGraph 'Hands over remote events'
+  elementIm.homeserver.federation -> elementIm.homeserver.deviceDirectory 'Hands over remote device changes'
+  elementIm.homeserver.federation -> elementIm.homeserver.deviceMailbox 'Hands over remote device messages'
+  elementIm.homeserver.membership -> elementIm.homeserver.federation 'Joins rooms on remote servers'
+  elementIm.homeserver.membership -> elementIm.homeserver.roomGraph 'Completes room state'
+  elementIm.homeserver.roomGraph -> elementIm.homeserver.federation 'Requests missing history and queues local events'
+  elementIm.homeserver.roomGraph -> elementIm.homeserver.deviceDirectory 'Reports unknown devices and people no longer sharing a room'
+  elementIm.homeserver.deviceDirectory -> elementIm.homeserver.federation 'Requests remote keys and queues device changes'
+  elementIm.homeserver.deviceDirectory -> elementIm.homeserver.deviceMailbox 'Clears mail of removed devices'
+  elementIm.homeserver.deviceMailbox -> elementIm.homeserver.federation 'Queues messages for remote devices'
+  elementIm.homeserver.federation -> elementIm.serverDatabase 'Records received traffic'
+  elementIm.homeserver.roomGraph -> elementIm.serverDatabase 'Records events and room state'
+  elementIm.homeserver.deviceDirectory -> elementIm.serverDatabase 'Records devices and public keys'
+  elementIm.homeserver.deviceMailbox -> elementIm.serverDatabase 'Records pending device messages'
+  elementIm.homeserver.backupVault -> elementIm.serverDatabase 'Records encrypted backups'
+  elementIm.homeserver.roomGraph -> elementIm.changeBus 'Publishes change notices'
+  elementIm.homeserver.deviceDirectory -> elementIm.changeBus 'Publishes change notices'
+  elementIm.homeserver.deviceMailbox -> elementIm.changeBus 'Publishes change notices'
+  elementIm.changeBus -> elementIm.homeserver.clientApi 'Relays change notices'
+  elementIm.homeserver.clientApi -> elementIm.homeserver.services 'Requests sign-in, account, and file services'
+  elementIm.homeserver.roomGraph -> elementIm.homeserver.services 'Announces new events'
+  elementIm.homeserver.services -> elementIm.homeserver.federation 'Fetches remote files'
+  elementIm.homeserver.services -> elementIm.serverDatabase 'Records accounts and settings'
+  elementIm.homeserver.services -> elementIm.mediaStore 'Stores and reads files'
+  elementIm.homeserver.services -> authService 'Checks delegated logins'
+  elementIm.homeserver.services -> notifiers 'Sends notifications'
+  elementIm.homeserver.services -> identityServer 'Confirms contact invitations'
+  elementIm.homeserver.services -> appServices 'Forwards events of interest'
+  appServices -> elementIm.homeserver.clientApi 'Acts for bot and bridge users'
+}
+
+deployment {
+  host userDevice 'User Device' {
+    description 'Browser or desktop controlled by the user, where private keys stay'
+    instanceOf elementIm.client
+    instanceOf elementIm.desktopShell
+    instanceOf elementIm.mediaWorker
+    instanceOf elementIm.clientKeyStore
+    instanceOf elementIm.sessionStore
+    instanceOf elementIm.roomCache
+  }
+  host operatorSite 'Homeserver Operator Site' {
+    #untrusted
+    description 'Site relied on for accounts and availability, but not for message content or authorship'
+    instanceOf elementIm.homeserver
+    instanceOf elementIm.changeBus
+    instanceOf elementIm.serverDatabase
+    instanceOf elementIm.mediaStore
+  }
+  host remoteSites 'Remote Sites' {
+    #untrusted
+    description 'Run by other operators'
+    instanceOf remoteServers
+  }
+  host providerSites 'Third-Party Provider Sites' {
+    #untrusted
+    description 'Sites of independent providers outside the control of user and operator'
+    instanceOf authService
+    instanceOf notifiers
+    instanceOf identityServer
+    instanceOf appServices
+    instanceOf callServices
+  }
+}
+
+views {
+  view index {
+    title 'Element IM System Context'
+    description 'Who uses Element IM and which independent systems it exchanges traffic with'
+    include *
+  }
+
+  view elementImView of elementIm {
+    title 'Element IM Container Diagram'
+    description 'Which parts run on the user device and on the homeserver, and what each one keeps'
+    include *
+  }
+
+  view clientView of elementIm.client {
+    title 'Element Client Component Diagram'
+    description 'How the client divides messaging, encryption, trust, and recovery duties'
+    include *
+  }
+
+  view roomServingView of elementIm.homeserver {
+    title 'Synapse Homeserver Component Diagram: Rooms & Federation'
+    description 'How the homeserver admits events, manages membership, and exchanges rooms with others'
+    include *
+    exclude elementIm.homeserver.deviceDirectory
+    exclude elementIm.homeserver.deviceMailbox
+    exclude elementIm.homeserver.backupVault
+    exclude elementIm.homeserver.services
+  }
+
+  view keyRelayView of elementIm.homeserver {
+    title 'Synapse Homeserver Component Diagram: Encryption Relay'
+    description 'How the homeserver relays keys, device messages, and backups that it does not have to be trusted with'
+    include *
+    exclude elementIm.homeserver.membership
+    exclude elementIm.homeserver.services
+  }
+
+  view servicesView of elementIm.homeserver {
+    title 'Synapse Homeserver Component Diagram: Supporting Services'
+    description 'How accounts, files, notifications, and bots connect to messaging and to independent providers'
+    include *
+    exclude elementIm.homeserver.membership
+    exclude elementIm.homeserver.deviceDirectory
+    exclude elementIm.homeserver.deviceMailbox
+    exclude elementIm.homeserver.backupVault
+    exclude elementIm.changeBus
+  }
+
+  deployment view deployed {
+    title 'Element IM Deployment Diagram'
+    description 'Which sites run each part and where trust ends'
+    include userDevice.**
+    include operatorSite.**
+    include remoteSites.**
+    include providerSites.**
+    exclude * -> * where source.kind is component or target.kind is component
+  }
+}

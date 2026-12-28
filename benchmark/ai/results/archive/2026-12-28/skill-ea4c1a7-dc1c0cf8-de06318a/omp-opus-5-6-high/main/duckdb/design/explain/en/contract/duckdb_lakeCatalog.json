@@ -1,0 +1,662 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "duckdb_lakeCatalog",
+  "items": {
+    "field:files": {
+      "version": "sha256:348b020cfa47901e",
+      "title": "Tracked Files",
+      "description": "Every file that the catalog lists, with the versions that need it or the mark that it awaits removal."
+    },
+    "field:history": {
+      "version": "sha256:3a7cbb603d8e2b97",
+      "title": "Changes Made by Each Version",
+      "description": "The table changes of every published version, in publication order. They are kept after a version expires, so a transaction that started earlier still conflicts with them (REQ-35)."
+    },
+    "field:readable": {
+      "version": "sha256:652e31f84f0a4975",
+      "title": "Readable Versions",
+      "description": "The lake versions that users can still query. Expired versions are no longer included; the newest version always is (REQ-36)."
+    },
+    "fn:clashes": {
+      "version": "sha256:6201345e58b578c2",
+      "title": "Does the Commit Conflict With a Newer Version?",
+      "description": "Yes if a version published after the one the transaction read changed one of the same tables in a conflicting way (REQ-27). Versions that have expired since then still count (REQ-35)."
+    },
+    "fn:endedAt": {
+      "version": "sha256:0865966ef8dca1f1",
+      "title": "End the Use of a Replaced File",
+      "description": "Records the version from which a file is no longer used. Earlier versions still need it. This applies only to a file that is still in use and was added by an earlier version."
+    },
+    "fn:replaced": {
+      "version": "sha256:091006d7476a8b39",
+      "title": "Files Replaced by Compaction",
+      "description": "Lists the files that a commit compacts in any table. The new version no longer uses them."
+    },
+    "fn:touched": {
+      "version": "sha256:8d4b5f39daba7f2b",
+      "title": "Existing Files Changed by a Commit",
+      "description": "Lists the existing files that a commit deletes rows from or compacts, across all its tables."
+    },
+    "gherkin": {
+      "version": "sha256:ecf9a8a9ade4c189",
+      "gherkin": {
+        "feature": "DuckLake Catalog",
+        "narrative": "Publishes lake versions, detects conflicting commits, and decides when a file is no longer needed (REQ-27, REQ-34, REQ-35, REQ-36).",
+        "rules": [
+          {
+            "id": "rule:inv:state",
+            "title": "Catalog Consistency",
+            "description": "The newest version is always readable, and the catalog never keeps an unneeded file without marking it for removal.",
+            "sourceKeys": [
+              "inv:state"
+            ],
+            "scenarios": [
+              {
+                "id": "inv:state:1",
+                "title": "The newest version is always readable",
+                "kind": "invariant",
+                "tags": [
+                  "Data consistency"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a lake with any number of published versions"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "versions are published or expired"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the newest version is still readable"
+                  }
+                ],
+                "sourceKeys": [
+                  "inv:state"
+                ]
+              },
+              {
+                "id": "inv:state:2",
+                "title": "A tracked file is needed or marked for removal",
+                "kind": "invariant",
+                "tags": [
+                  "Data consistency"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a file that the catalog lists"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "no readable version needs the file any more"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the file is marked for removal"
+                  }
+                ],
+                "sourceKeys": [
+                  "inv:state"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:fn:clashes",
+            "title": "Conflict With a Newer Version",
+            "description": "A commit is compared with every version published after the one its transaction read.",
+            "sourceKeys": [
+              "fn:clashes"
+            ],
+            "scenarios": [
+              {
+                "id": "fn:clashes:1",
+                "title": "A newer version deleted from the same data file",
+                "kind": "behavior",
+                "tags": [
+                  "Normal behavior"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a transaction read version 1 and deleted rows from a data file"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "version 2 deleted other rows from the same data file"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the catalog compares the transaction with version 2"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the commit conflicts"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:clashes"
+                ]
+              },
+              {
+                "id": "fn:clashes:2",
+                "title": "The conflicting version has expired",
+                "kind": "behavior",
+                "tags": [
+                  "Normal behavior"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a transaction read version 1"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "version 2 made a conflicting change and has expired since"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the catalog compares the transaction with the versions after version 1"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the commit still conflicts (REQ-35)"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:clashes"
+                ]
+              },
+              {
+                "id": "fn:clashes:3",
+                "title": "The newer version changed other tables only",
+                "kind": "behavior",
+                "tags": [
+                  "Normal behavior"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a transaction read version 1 and changed one table"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the only newer version changed a different table"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the catalog compares the transaction with the newer version"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the commit does not conflict"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:clashes"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:fn:replaced",
+            "title": "Files Replaced by Compaction",
+            "description": "The files that a commit compacts are not used by the version it publishes.",
+            "sourceKeys": [
+              "fn:replaced"
+            ],
+            "scenarios": [
+              {
+                "id": "fn:replaced:1",
+                "title": "Two small files are compacted into one",
+                "kind": "behavior",
+                "tags": [
+                  "Normal behavior"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a transaction compacts two data files into one new file"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the catalog determines which files the commit replaces"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it lists the two compacted files and not the new one"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:replaced"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:op:publish",
+            "title": "Publish a Commit",
+            "description": "All changes become one new version, or none of them do (REQ-27).",
+            "sourceKeys": [
+              "op:publish"
+            ],
+            "scenarios": [
+              {
+                "id": "op:publish:1",
+                "title": "A commit without a conflict becomes the next version",
+                "kind": "behavior",
+                "tags": [
+                  "Normal behavior"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "version 4 is the newest version"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "no version published after the one the transaction read conflicts with it"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the transaction commits"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "all its changes are published together as version 5"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "version 5 is readable and uses the added files"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:publish"
+                ]
+              },
+              {
+                "id": "op:publish:2",
+                "title": "Compaction keeps the replaced files for older versions",
+                "kind": "behavior",
+                "tags": [
+                  "Normal behavior"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "version 4 is the newest version and uses a data file"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a commit compacts that file and is published as version 5"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "version 5 does not use the replaced file"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "version 4 still needs it"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:publish"
+                ]
+              },
+              {
+                "id": "op:publish:3",
+                "title": "A conflicting commit publishes nothing",
+                "kind": "behavior",
+                "tags": [
+                  "Normal behavior"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a version published after the one the transaction read conflicts with it"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the transaction commits"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the commit is refused because of a conflict"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the catalog is unchanged"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:publish"
+                ]
+              },
+              {
+                "id": "op:publish:4",
+                "title": "A commit cannot be based on a version that does not exist",
+                "kind": "refusal",
+                "tags": [
+                  "Not allowed"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "version 4 is the newest version"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a commit claims to have read version 5"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the commit request is not allowed"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:publish"
+                ]
+              },
+              {
+                "id": "op:publish:5",
+                "title": "A file cannot be added twice",
+                "kind": "refusal",
+                "tags": [
+                  "Not allowed"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the catalog already lists a file"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a commit adds the same file"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the commit request is not allowed"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:publish"
+                ]
+              },
+              {
+                "id": "op:publish:6",
+                "title": "A commit cannot change a file that its version did not use",
+                "kind": "refusal",
+                "tags": [
+                  "Not allowed"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a file was not in use in the version that the transaction read"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "no newer version conflicts with the transaction"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the commit deletes rows from that file or compacts it"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the commit request is not allowed"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:publish"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:op:expire",
+            "title": "Expire Old Versions",
+            "description": "Expiry makes old versions unreadable and marks files for removal, but removes nothing from storage (REQ-34).",
+            "sourceKeys": [
+              "op:expire"
+            ],
+            "scenarios": [
+              {
+                "id": "op:expire:1",
+                "title": "Files used only by the expired version are marked for removal",
+                "kind": "behavior",
+                "tags": [
+                  "Normal behavior"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "version 4 is readable and is the only readable version that needs a file"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "version 5 is the newest version"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "version 4 expires"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "version 4 is no longer readable"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the file is marked for removal"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:expire"
+                ]
+              },
+              {
+                "id": "op:expire:2",
+                "title": "A file that another readable version needs stays in use",
+                "kind": "behavior",
+                "tags": [
+                  "Normal behavior"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "versions 4 and 5 are readable and both need a file"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "version 4 expires"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the file stays in use"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:expire"
+                ]
+              },
+              {
+                "id": "op:expire:3",
+                "title": "The newest version cannot expire",
+                "kind": "refusal",
+                "tags": [
+                  "Not allowed"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "version 5 is the newest version"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "someone tries to expire version 5"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the expiry is not allowed (REQ-36)"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:expire"
+                ]
+              },
+              {
+                "id": "op:expire:4",
+                "title": "An expired version cannot expire again",
+                "kind": "refusal",
+                "tags": [
+                  "Not allowed"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "version 3 is no longer readable"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "someone tries to expire version 3"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the expiry is not allowed"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:expire"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:op:forget",
+            "title": "Stop Tracking Removed Files",
+            "description": "Only files that are marked for removal leave the catalog's list.",
+            "sourceKeys": [
+              "op:forget"
+            ],
+            "scenarios": [
+              {
+                "id": "op:forget:1",
+                "title": "A removed file leaves the list",
+                "kind": "behavior",
+                "tags": [
+                  "Normal behavior"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a file is marked for removal and is gone from storage"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the catalog stops tracking the file"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the catalog no longer lists it"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:forget"
+                ]
+              },
+              {
+                "id": "op:forget:2",
+                "title": "A file that a readable version needs stays on the list",
+                "kind": "refusal",
+                "tags": [
+                  "Not allowed"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a readable version needs a file"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "someone tries to take the file off the list"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "this is not allowed"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:forget"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "inv:state": {
+      "version": "sha256:d596861c3807d5da",
+      "title": "Catalog Consistency",
+      "description": "The newest version is always readable (REQ-36), and no readable version is newer than it. Every tracked file is either needed by at least one readable version or marked for removal. A file's use can only have been ended by a version that has been published."
+    },
+    "module": {
+      "version": "sha256:45d8928829bcb9c6",
+      "title": "DuckLake Catalog",
+      "summary": "Keeps the published lake versions, the files that each version needs, and the table changes that decide whether a new commit conflicts (REQ-27, REQ-35). Expiring a version only marks the files that no readable version needs; they are removed after the expiry has committed (REQ-34). Schema changes, tags, and statistics are not covered."
+    },
+    "op:expire": {
+      "version": "sha256:9487bc48f49627c1",
+      "title": "Expire Old Versions",
+      "description": "Makes the chosen versions unreadable. Only readable versions can be expired, and never the newest one (REQ-36). Files that no remaining version needs are marked for removal; no file is removed from storage in this step (REQ-34). The change history is kept (REQ-35)."
+    },
+    "op:forget": {
+      "version": "sha256:7b71f3fdae17da16",
+      "title": "Stop Tracking Removed Files",
+      "description": "Takes files that are gone from storage off the catalog's list. Only files already marked for removal can be taken off."
+    },
+    "op:publish": {
+      "version": "sha256:371c6dff38b2b30b",
+      "title": "Publish a Commit",
+      "description": "Publishes all changes of a transaction as one new version, or publishes none of them because a newer version conflicts (REQ-27). On success the new version is readable, its added files are in use, and the files it compacted are no longer used from this version on. A refused commit leaves the catalog unchanged. The version that the transaction read must have been published, and the added files must not be listed yet. Unless the commit is refused, every file it deletes from or compacts must have been in use in the version it read and must still be in use. Expired versions still count for conflicts (REQ-35)."
+    },
+    "state:Lake": {
+      "version": "sha256:15b10b90edf1ce8f",
+      "title": "Catalog Records",
+      "description": "The readable versions, the files that the catalog tracks, and the changes made by every published version. A new lake has one readable version, version 0, with no files."
+    },
+    "type:Conflict": {
+      "version": "sha256:0e230bddb367fae2",
+      "title": "Commit Refusal",
+      "description": "The answer when a commit conflicts with a version published after the one its transaction read (REQ-27).",
+      "quotes": {
+        "Conflict": "Refused because of a conflict"
+      }
+    },
+    "type:FileUse": {
+      "version": "sha256:72b0ced09786a7d7",
+      "title": "Use of a File by Lake Versions",
+      "description": "States which lake versions need a file: from the version that added it up to, but not including, the version that replaced it. If no readable version needs the file any more, it is marked for removal instead.",
+      "quotes": {
+        "Retired": "No longer needed, awaiting removal"
+      }
+    },
+    "type:TableId": {
+      "version": "sha256:c9e5de9d95c104dc",
+      "title": "Lake Table Identifier",
+      "description": "Identifies one table in the lake."
+    },
+    "type:Version": {
+      "version": "sha256:45e324e716c08885",
+      "title": "Lake Version Number",
+      "description": "Numbers the lake versions in publication order. Version 0 is the empty lake, and every published commit receives the next number."
+    },
+    "type:Write": {
+      "version": "sha256:f21ebe113b781753",
+      "title": "Changes to Publish",
+      "description": "What one transaction wants to publish: the files that the new version adds, and the changes made to each table. Added files hold rows or record deletions. Compacted files are replaced by the new version. Two open transactions that add the same file are not covered."
+    }
+  }
+}

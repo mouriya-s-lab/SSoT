@@ -1,0 +1,134 @@
+-- @title: Write-Ahead Log
+-- Commits of one attached database that its file does not hold yet, and which of them survive a crash.
+-- Precision stops at whole commits; record framing, checksums, and which caller triggers a sync stay unspecified.
+module duckdb_writeAheadLog
+imports
+  from duckdb_databaseFile
+    types CommitId; BlockId; Generation
+exports
+  types
+    struct Entry; struct SyncResult
+  functions
+    commitsIn : seq of Entry +> set of duckdb_databaseFile`CommitId;
+    belongsTo : Log * duckdb_databaseFile`Generation +> bool;
+    replay : Log * duckdb_databaseFile`Generation +> seq of Entry
+  operations
+    record : Entry ==> ();
+    sync : () ==> SyncResult;
+    announce : () ==> ();
+    rotate : () ==> ();
+    mergeFollowUp : () ==> ();
+    dropFollowUp : () ==> ();
+    reopen : () ==> ()
+definitions
+types
+  -- space: blocks of the database file that already hold rows of this commit.
+  Entry ::
+    commit : duckdb_databaseFile`CommitId
+    space : set of duckdb_databaseFile`BlockId;
+  SyncResult = <Durable> | <Failed>;
+
+-- base: the checkpoint generation that main builds on.
+-- announced: a checkpoint covering main was declared, so later commits go to followUp.
+-- Without an announcement, followUp is a leftover whose commits main already holds.
+-- unsynced: recorded commits that a crash can still lose.
+state Log of
+  base : duckdb_databaseFile`Generation
+  main : seq of Entry
+  followUp : seq of Entry
+  announced : bool
+  unsynced : set of duckdb_databaseFile`CommitId
+  syncFailed : bool
+inv mk_Log(-, m, f, a, us, -) ==
+  distinctCommits(m) and distinctCommits(f) and
+  us subset commitsIn(if a then f else m) and
+  (if a then commitsIn(m) inter commitsIn(f) = {} else commitsIn(f) subset commitsIn(m) \ us)
+init s == s = mk_Log(0, [], [], false, {}, false)
+end
+
+functions
+  commitsIn : seq of Entry +> set of duckdb_databaseFile`CommitId
+  commitsIn(es) == {e.commit | e in set elems es};
+
+  distinctCommits : seq of Entry +> bool
+  distinctCommits(es) == card commitsIn(es) = len es;
+
+  -- after is before cut at some point, and everything cut off is in losable.
+  isCut : seq of Entry * seq of Entry * set of duckdb_databaseFile`CommitId +> bool
+  isCut(after, before, losable) ==
+    len after <= len before and
+    after = before(1, ..., len after) and
+    commitsIn(before) \ commitsIn(after) subset losable;
+
+  -- REQ-12: a file and a log that do not belong together are not opened: the file is either at the generation main
+  -- builds on, or exactly one ahead because the announced checkpoint completed.
+  belongsTo : Log * duckdb_databaseFile`Generation +> bool
+  belongsTo(log, generation) ==
+    generation = log.base or (log.announced and generation = log.base + 1);
+
+  -- REQ-10, REQ-11: commits to apply on top of a file at the given generation: a completed checkpoint makes main obsolete,
+  -- an unfinished one needs main and then followUp.
+  replay : Log * duckdb_databaseFile`Generation +> seq of Entry
+  replay(log, generation) ==
+    (if generation = log.base then log.main else []) ^
+    (if log.announced then log.followUp else [])
+  pre belongsTo(log, generation);
+
+operations
+  -- REQ-2: a commit is recorded whole; until the next sync a crash may still lose it.
+  -- REQ-11: commits recorded after an announcement are kept apart from those the checkpoint covers.
+  record(e : Entry)
+  ext rd announced, syncFailed
+      wr main, followUp, unsynced
+  pre not syncFailed and e.commit not in set commitsIn(main) union commitsIn(followUp)
+  post unsynced = unsynced~ union {e.commit} and
+       if announced
+       then main = main~ and followUp = followUp~ ^ [e]
+       else main = main~ ^ [e] and followUp = followUp~;
+
+  -- REQ-3: after <Durable>, no recorded commit can be lost.
+  -- REQ-6: after <Failed>, the log accepts no commit, sync, or announcement until it is reopened.
+  sync() r : SyncResult
+  ext wr unsynced, syncFailed
+  pre not syncFailed
+  post (r = <Durable> and unsynced = {} and not syncFailed) or
+       (r = <Failed> and unsynced = unsynced~ and syncFailed);
+
+  -- REQ-11: a checkpoint is declared only over durable commits and only once no leftover followUp remains.
+  announce()
+  ext rd followUp, unsynced, syncFailed
+      wr announced
+  pre not syncFailed and not announced and followUp = [] and unsynced = {}
+  post announced;
+
+  -- REQ-10: the published checkpoint holds every commit in main, so followUp takes its place.
+  rotate()
+  ext wr base, main, followUp, announced
+  pre announced
+  post base = base~ + 1 and main = followUp~ and followUp = [] and not announced;
+
+  -- REQ-11: the declared checkpoint never completed, so main takes back the commits recorded meanwhile.
+  mergeFollowUp()
+  ext rd followUp, unsynced
+      wr main, announced
+  pre announced and unsynced = {}
+  post main = main~ ^ followUp and not announced;
+
+  -- Removes a leftover whose commits main already holds.
+  dropFollowUp()
+  ext rd announced
+      wr followUp
+  pre not announced and followUp <> []
+  post followUp = [];
+
+  -- REQ-7, REQ-8: opening after a crash may cut commits off the end of the log, but never one that was durable
+  -- and never one that a remaining commit follows. If a durable commit cannot be read back, opening does not succeed.
+  reopen()
+  ext rd announced
+      wr main, followUp, unsynced, syncFailed
+  post unsynced = {} and not syncFailed and
+       if announced
+       then main = main~ and isCut(followUp, followUp~, unsynced~)
+       else isCut(main, main~, unsynced~) and followUp = followUp~;
+
+end duckdb_writeAheadLog

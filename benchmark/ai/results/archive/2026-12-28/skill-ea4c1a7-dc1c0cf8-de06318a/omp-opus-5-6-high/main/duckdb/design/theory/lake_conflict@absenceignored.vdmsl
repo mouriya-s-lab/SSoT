@@ -1,0 +1,86 @@
+-- @title: Lake Change Conflicts
+-- Decides whether a lake transaction may still commit after another one changed the same table.
+-- Files are compared by identity, however a deletion in them is stored; rows that never reached a file are out of scope.
+module lake_conflict
+exports
+  types
+    struct Activity; struct TableChange
+  functions
+    conflicts : TableChange * TableChange +> bool;
+    law_sameFileConflicts : TableChange * TableChange +> bool;
+    law_deletesInOtherFilesCommute : TableChange * TableChange +> bool;
+    law_deleteSeesConcurrentAppend : TableChange * TableChange +> bool;
+    law_appendSeesConcurrentDeletion : TableChange * TableChange +> bool;
+    law_plainAppendsCommute : TableChange * TableChange +> bool;
+    law_absenceCheckIsPlainAppend : TableChange * TableChange +> bool
+definitions
+types
+  -- <Delete>: looked for rows to delete, even if none matched. <AbsenceCheck>: appended rows only because a query found them absent.
+  Activity = <Append> | <Delete> | <AbsenceCheck>;
+
+  TableChange ::
+    activities : set of Activity
+    deletedFrom : set of token
+    compacted : set of token
+  inv mk_TableChange(as, ds, -) ==
+    (ds <> {} => <Delete> in set as) and (<AbsenceCheck> in set as => <Append> in set as);
+
+functions
+  -- REQ-28, REQ-31: deleting from a file and compacting it are changes to the same thing.
+  touched : TableChange +> set of token
+  touched(c) == c.deletedFrom union c.compacted;
+
+  -- REQ-27: an insert that relied on a key being absent is judged as a plain append,
+  -- so two such inserts of one key can both commit.
+  -- REQ-30: an append conflicts with rows deleted from the table meanwhile; a delete that matched nothing deleted none.
+  conflicts : TableChange * TableChange +> bool
+  conflicts(later, earlier) ==
+    touched(later) inter touched(earlier) <> {} or
+    (<Delete> in set later.activities and <Append> in set earlier.activities) or
+    (<Append> in set later.activities and earlier.deletedFrom <> {});
+
+  -- REQ-28, REQ-31: two changes to the same data file never both commit.
+  law_sameFileConflicts : TableChange * TableChange +> bool
+  law_sameFileConflicts(later, earlier) ==
+    conflicts(later, earlier)
+  pre touched(later) inter touched(earlier) <> {}
+  post RESULT;
+
+  -- REQ-28: transactions that only delete from different data files never block each other.
+  law_deletesInOtherFilesCommute : TableChange * TableChange +> bool
+  law_deletesInOtherFilesCommute(later, earlier) ==
+    not conflicts(later, earlier)
+  pre later.activities = {<Delete>} and earlier.activities = {<Delete>} and
+      touched(later) inter touched(earlier) = {}
+  post RESULT;
+
+  -- REQ-29: a delete, even one that matched nothing, conflicts with rows appended before it commits.
+  law_deleteSeesConcurrentAppend : TableChange * TableChange +> bool
+  law_deleteSeesConcurrentAppend(later, earlier) ==
+    conflicts(later, earlier)
+  pre <Delete> in set later.activities and <Append> in set earlier.activities
+  post RESULT;
+
+  -- REQ-30: appended rows conflict with rows deleted from the table meanwhile, whichever file held them.
+  law_appendSeesConcurrentDeletion : TableChange * TableChange +> bool
+  law_appendSeesConcurrentDeletion(later, earlier) ==
+    conflicts(later, earlier)
+  pre <Append> in set later.activities and earlier.deletedFrom <> {}
+  post RESULT;
+
+  -- REQ-27: transactions that only append rows never block each other.
+  law_plainAppendsCommute : TableChange * TableChange +> bool
+  law_plainAppendsCommute(later, earlier) ==
+    not conflicts(later, earlier)
+  pre later.activities subset {<Append>} and touched(later) = {} and
+      earlier.activities subset {<Append>} and touched(earlier) = {}
+  post RESULT;
+
+  -- REQ-27: relying on absence changes no decision.
+  law_absenceCheckIsPlainAppend : TableChange * TableChange +> bool
+  law_absenceCheckIsPlainAppend(later, earlier) ==
+    conflicts(later, earlier) =
+    conflicts(mu(later, activities |-> later.activities \ {<AbsenceCheck>}), earlier)
+  post RESULT;
+
+end lake_conflict

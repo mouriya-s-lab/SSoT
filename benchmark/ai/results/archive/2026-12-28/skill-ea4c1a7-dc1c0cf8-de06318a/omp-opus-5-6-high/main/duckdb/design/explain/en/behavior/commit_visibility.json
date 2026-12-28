@@ -1,0 +1,517 @@
+{
+  "schema": 1,
+  "carrier": "quint",
+  "module": "commit_visibility",
+  "items": {
+    "action:acknowledge": {
+      "version": "sha256:7e902f616a362360",
+      "title": "Acknowledge a Commit",
+      "description": "The engine tells the client that the commit is done, but only for a confirmed commit (REQ-3). This answer is still allowed after a later sync has failed.",
+      "section": "Durability"
+    },
+    "action:beginTxn": {
+      "version": "sha256:3b1508228713c0a1",
+      "title": "Start a Transaction",
+      "description": "A client starts a transaction. It sees every confirmed commit and nothing beyond (REQ-4).",
+      "section": "Transactions"
+    },
+    "action:confirmDurable": {
+      "version": "sha256:add383505103dc70",
+      "title": "Confirm Durable Commits",
+      "description": "The engine makes a commit visible to new transactions only when it and all commits before it are safely on disk (REQ-4).",
+      "section": "Durability"
+    },
+    "action:crash": {
+      "version": "sha256:2ea0d0465a9a0a4b",
+      "title": "Process Crash and Restart",
+      "description": "The engine stops and a new run begins. Clients that were waiting for an answer receive none. The log and what clients know remain.",
+      "section": "Crash and Restart"
+    },
+    "action:enterOrder": {
+      "version": "sha256:6f67e432ab903dc9",
+      "title": "Place the Commit in the Order",
+      "description": "The logged commit is placed at the end of the commit order and its transaction closes. New transactions do not see the commit yet.",
+      "section": "Transactions"
+    },
+    "action:openLog": {
+      "version": "sha256:50007f135dba5930",
+      "title": "Open the Log",
+      "description": "The restarted engine opens the log. Commits at its end may be missing, but only those that no sync had covered (REQ-7).",
+      "section": "Crash and Restart"
+    },
+    "action:readRows": {
+      "version": "sha256:8c372498e841984c",
+      "title": "Read Data",
+      "description": "A client reads the commits that its transaction sees and may act on them from then on (REQ-4).",
+      "section": "Transactions"
+    },
+    "action:recordCommit": {
+      "version": "sha256:27063bf6c8af94a0",
+      "title": "Log a Commit",
+      "description": "The engine records the commit of an open transaction in the log. Commits are logged one at a time, so the log keeps the order in which they take effect (REQ-2).",
+      "section": "Transactions"
+    },
+    "action:refuseCommit": {
+      "version": "sha256:9ca9ea993acb83d8",
+      "title": "Refuse a Commit",
+      "description": "A transaction fails before its commit is logged, for example because of a conflict. The client is told that the commit did not happen.",
+      "section": "Transactions"
+    },
+    "action:reportDoubt": {
+      "version": "sha256:e9e2f3b02091e1e0",
+      "title": "Report a Commit as in Doubt",
+      "description": "After a failed sync, the client of an unconfirmed commit is told that the outcome is unknown. The engine never claims that the commit did not happen (REQ-7).",
+      "section": "Durability"
+    },
+    "action:restoreOrder": {
+      "version": "sha256:2a5cba01d80bbb2a",
+      "title": "Restore the Commit Order",
+      "description": "All commits found in the log become the commit order and are visible to new transactions. The engine then accepts work again.",
+      "section": "Crash and Restart"
+    },
+    "action:syncDurable": {
+      "version": "sha256:7db9e269d3d02402",
+      "title": "Sync Succeeds",
+      "description": "One successful sync puts every commit logged so far safely on disk (REQ-3).",
+      "section": "Durability"
+    },
+    "action:syncFails": {
+      "version": "sha256:d4a7e9009c6ef982",
+      "title": "Sync Fails",
+      "description": "After a failed sync, the engine accepts no more work until it is restarted (REQ-6). Commits that were not confirmed before the failure are in doubt (REQ-7).",
+      "section": "Durability"
+    },
+    "gherkin": {
+      "version": "sha256:10d5f9baf5a97bc1",
+      "gherkin": {
+        "feature": "Commit Visibility and Durability",
+        "narrative": "What clients read and are told about a commit never contradicts what the engine recovers after a restart.",
+        "rules": [
+          {
+            "title": "Clients read only commits that survive a crash (REQ-4)",
+            "sourceKeys": [
+              "property:observedSurvives"
+            ],
+            "scenarios": [
+              {
+                "title": "A new transaction does not see an unsynced commit",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "an earlier commit is confirmed"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "a later commit is still waiting for its sync"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a client starts a transaction"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the transaction sees the earlier commit"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "it does not see the later commit"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessSnapshotExcludesPending"
+                ],
+                "traceTarget": "witnessSnapshotExcludesPending"
+              },
+              {
+                "title": "A commit becomes visible after its sync",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a commit and all commits before it are safely on disk"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the engine confirms the commit"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "transactions that start from now on see it"
+                  }
+                ],
+                "sourceKeys": [
+                  "action:confirmDurable",
+                  "action:beginTxn"
+                ]
+              },
+              {
+                "title": "A commit that was read survives a crash",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a client has read a commit"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the process crashes and the engine restarts"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "new transactions see that commit"
+                  }
+                ],
+                "sourceKeys": [
+                  "property:observedSurvives"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Acknowledged commits survive (REQ-3, REQ-7)",
+            "sourceKeys": [
+              "property:acknowledgedSurvives"
+            ],
+            "scenarios": [
+              {
+                "title": "Acknowledge a commit",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a commit is confirmed"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the engine tells the client that the commit is done"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the commit survives any later crash"
+                  }
+                ],
+                "sourceKeys": [
+                  "property:acknowledgedSurvives"
+                ]
+              },
+              {
+                "title": "A later sync fails",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a commit was confirmed before a later sync failed"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the engine restarts"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the confirmed commit is still there"
+                  }
+                ],
+                "sourceKeys": [
+                  "property:acknowledgedSurvives"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "A failed sync acknowledges no commit that depended on it (REQ-6, REQ-7)",
+            "sourceKeys": [
+              "action:syncFails",
+              "action:reportDoubt"
+            ],
+            "scenarios": [
+              {
+                "title": "One failed sync affects several commits",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "two logged commits are waiting for the same sync"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the sync fails"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "neither commit is acknowledged"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the engine accepts no more work until it is restarted"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the commits can only be reported as in doubt"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessSharedSyncFails"
+                ],
+                "traceTarget": "witnessSharedSyncFails"
+              },
+              {
+                "title": "A commit in doubt is back after a restart",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a commit was reported as in doubt"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "a client has read another commit"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the engine restarts and finds the commit in doubt in the log"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "new transactions see the commit in doubt"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "they still see the other commit"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessDoubtfulReturns"
+                ],
+                "traceTarget": "witnessDoubtfulReturns"
+              },
+              {
+                "title": "A commit in doubt is gone after a restart",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a commit was reported as in doubt"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "another commit was acknowledged"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the engine restarts and the commit in doubt is missing from the log"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the acknowledged commit is still there"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessDoubtfulLost"
+                ],
+                "traceTarget": "witnessDoubtfulLost"
+              }
+            ]
+          },
+          {
+            "title": "Refused commits never return (REQ-7)",
+            "sourceKeys": [
+              "property:refusedNeverReturns"
+            ],
+            "scenarios": [
+              {
+                "title": "A refused commit stays away after a restart",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a transaction failed before its commit was logged"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the client was told that the commit did not happen"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the process crashes and the engine restarts with other commits recovered"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the refused commit is not among the recovered commits"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessRefusedStaysAway"
+                ],
+                "traceTarget": "witnessRefusedStaysAway"
+              }
+            ]
+          },
+          {
+            "title": "Known commits stay visible (REQ-3, REQ-4)",
+            "sourceKeys": [
+              "property:knownStaysVisible"
+            ],
+            "scenarios": [
+              {
+                "title": "Start a transaction after a restart",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "clients have read some commits and were told that others are done"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the engine has restarted and a client starts a transaction"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the transaction sees all of these commits"
+                  }
+                ],
+                "sourceKeys": [
+                  "property:knownStaysVisible"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:9376d22a983704be",
+      "title": "Commit Visibility and Durability",
+      "summary": "What clients read and are told about commits, compared with what the engine recovers after a failed sync or a crash. Automated exploration covers up to 3 transactions, 4 commits, and 3 crashes, with up to 2 commits lost at a time.",
+      "concern": [
+        "A commit that a client has read, or was told is done, could be missing after a restart (REQ-3, REQ-4).",
+        "A commit that a client was told did not happen could reappear after a restart (REQ-7)."
+      ]
+    },
+    "participant:client": {
+      "version": "sha256:f101188304f4accb",
+      "title": "Client",
+      "description": "Starts transactions, reads data, and acts on what it has read and on the answers it receives."
+    },
+    "participant:crashEnv": {
+      "version": "sha256:9ef8a328bbe89323",
+      "title": "Process Crash",
+      "description": "Ends the engine at any moment. The log and what clients know remain."
+    },
+    "participant:engine": {
+      "version": "sha256:55ccacbb8bea3c70",
+      "title": "Database Engine",
+      "description": "Runs inside the application. It logs, orders, and confirms commits, answers clients, and restores the commit order after a restart."
+    },
+    "property:acknowledgedSurvives": {
+      "version": "sha256:30379cc1b78b5423",
+      "title": "Acknowledged Commits Survive",
+      "description": "Every commit that a client was told is done is safely on disk, even after a later sync has failed (REQ-3, REQ-7)."
+    },
+    "property:knownStaysVisible": {
+      "version": "sha256:2bb128ee1a4386de",
+      "title": "Known Commits Stay Visible",
+      "description": "While the engine accepts work, also after a restart, new transactions see every commit that a client has read or was told is done (REQ-3, REQ-4)."
+    },
+    "property:observedSurvives": {
+      "version": "sha256:21cef3173edc1d5d",
+      "title": "Commits Clients Have Read Survive",
+      "description": "Every commit that a client has read is safely on disk, so a crash at this moment cannot remove it (REQ-4)."
+    },
+    "property:refusedNeverReturns": {
+      "version": "sha256:4419736aceb2b9c1",
+      "title": "Refused Commits Never Return",
+      "description": "A commit that a client was told did not happen is never in the log, so a restart cannot bring it back (REQ-7)."
+    },
+    "property:safety": {
+      "version": "sha256:834d6802442273f3",
+      "title": "Clients Are Never Contradicted",
+      "description": "At every moment, all of the following hold: commits that clients have read or were told are done survive a crash, refused commits never return, and new transactions see every commit that clients know about (REQ-3, REQ-4, REQ-7)."
+    },
+    "target:witnessDoubtfulLost": {
+      "version": "sha256:c11c3f5e6446eec4",
+      "title": "Commit in Doubt Is Gone After a Restart",
+      "description": "Right after a restart, a commit that was reported as in doubt is missing, while an acknowledged commit is still there (REQ-3, REQ-7)."
+    },
+    "target:witnessDoubtfulReturns": {
+      "version": "sha256:96d5e5eb2477a872",
+      "title": "Commit in Doubt Is Back After a Restart",
+      "description": "Right after a restart, a commit that was reported as in doubt has been recovered. Another commit that a client had read before the restart is also still there (REQ-7)."
+    },
+    "target:witnessRefusedStaysAway": {
+      "version": "sha256:4626a26c6770ef05",
+      "title": "Refused Commit Stays Away After a Restart",
+      "description": "Right after a restart that recovered other commits, a refused commit has not come back (REQ-7)."
+    },
+    "target:witnessSharedSyncFails": {
+      "version": "sha256:f060cab0f1367212",
+      "title": "One Failed Sync Affects Several Commits",
+      "description": "A sync fails while at least two commits are waiting for it. None of these commits may be acknowledged (REQ-6)."
+    },
+    "target:witnessSnapshotExcludesPending": {
+      "version": "sha256:f4e0e35ad748f245",
+      "title": "New Transaction Does Not See an Unsynced Commit",
+      "description": "A transaction has just started. It sees an earlier commit but not one that is still waiting for its sync (REQ-4)."
+    },
+    "var:acknowledged": {
+      "version": "sha256:63d6d7c1829f323e",
+      "title": "Acknowledged Commits",
+      "description": "Commits that clients were told are done. Clients remember them after an engine crash."
+    },
+    "var:doubtful": {
+      "version": "sha256:7f40977510bce7c0",
+      "title": "Commits in Doubt",
+      "description": "Commits that clients were told may or may not have happened because a sync failed (REQ-7)."
+    },
+    "var:epoch": {
+      "version": "sha256:e874c475d8b837e0",
+      "title": "Engine Run Number",
+      "description": "Counts engine runs. It starts at 0 and rises by one with every crash and restart."
+    },
+    "var:log": {
+      "version": "sha256:fb3d1fffd3d37db1",
+      "title": "Write-Ahead Log",
+      "description": "Recorded commits, and which of them a crash can still lose."
+    },
+    "var:observed": {
+      "version": "sha256:cfe740cd06471ac8",
+      "title": "Commits Clients Have Read",
+      "description": "Commits whose changes at least one client has seen. Clients remember them after an engine crash."
+    },
+    "var:refused": {
+      "version": "sha256:2aa6cc560d71adb6",
+      "title": "Refused Commits",
+      "description": "Commits that clients were told did not happen. Clients remember them after an engine crash."
+    },
+    "var:serving": {
+      "version": "sha256:461d664062104075",
+      "title": "Engine Open for Work",
+      "description": "The engine run that currently accepts work. Empty after a crash or a failed sync, until the restart is complete."
+    },
+    "var:toAnswer": {
+      "version": "sha256:507afbfa5c4e144a",
+      "title": "Commits Waiting for an Answer",
+      "description": "Commits whose clients have not yet been told the result. After a crash, these clients receive no answer."
+    },
+    "var:toEnter": {
+      "version": "sha256:f0661cf25cfdcadf",
+      "title": "Logged Commit Waiting for Its Place",
+      "description": "The transaction and commit that are already in the log but not yet in the commit order. At most one commit waits here at a time."
+    },
+    "var:toOpen": {
+      "version": "sha256:20c60eb58060dba9",
+      "title": "Restart Waiting to Open the Log",
+      "description": "The engine run that has restarted after a crash and has not opened the log yet."
+    },
+    "var:toRestore": {
+      "version": "sha256:8f59ad3f9f77f0a0",
+      "title": "Restart Waiting to Restore the Commit Order",
+      "description": "The engine run that has opened the log but has not yet restored the commit order from it."
+    },
+    "var:txns": {
+      "version": "sha256:d5a7c3eb56e0ad4f",
+      "title": "Commit Order and Open Transactions",
+      "description": "The order of commits, how many of them are confirmed to survive a crash, and what each open transaction sees."
+    }
+  }
+}

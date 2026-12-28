@@ -1,0 +1,436 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "elementIm_homeserver_eventLog",
+  "items": {
+    "field:entries": {
+      "version": "sha256:d66335dae5bf2b3d",
+      "title": "已发出的编号",
+      "description": "每个事件编号发给了哪个写入进程，以及该事件是正在写入、已保存还是已放弃。"
+    },
+    "fn:isFinished": {
+      "version": "sha256:b77304d5bb6f1f9d",
+      "title": "写入是否已结束",
+      "description": "事件已保存或写入已放弃，都算写入结束（REQ-15）。"
+    },
+    "gherkin": {
+      "version": "sha256:70cf11eba571bb4d",
+      "title": "事件编号与安全读取",
+      "gherkin": {
+        "feature": "事件编号与安全读取",
+        "background": [
+          {
+            "keyword": "Given",
+            "text": "主服务器上有多个写入进程同时保存事件"
+          }
+        ],
+        "rules": [
+          {
+            "title": "每个事件都得到更大的新编号",
+            "description": "编号从不重复发出，已放弃的编号也不例外（REQ-15）。",
+            "sourceKeys": [
+              "op:reserve"
+            ],
+            "scenarios": [
+              {
+                "title": "写入进程开始写入新事件",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "已发出的最大事件编号是 7"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "某个写入进程开始写入新事件"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "新事件得到一个大于 7 的编号"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "这次写入标为正在进行"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:reserve"
+                ]
+              },
+              {
+                "title": "已放弃的编号不会再用",
+                "kind": "forbidden",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "编号 7 的写入已经放弃"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "某个写入进程开始写入新事件"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "新事件不会得到编号 7"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:reserve"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "写入要么保存，要么放弃",
+            "description": "两种方式都会让编号永久结束（REQ-15）。",
+            "sourceKeys": [
+              "op:record",
+              "op:abandon",
+              "fn:isFinished"
+            ],
+            "scenarios": [
+              {
+                "title": "事件保存成功",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "有一次写入仍在进行"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "写入进程保存该事件"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "事件以它的编号保存下来"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:record"
+                ]
+              },
+              {
+                "title": "写入失败",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "有一次写入仍在进行"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "写入进程因出错而放弃它"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "该编号算作已结束"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "该编号下没有事件"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:abandon",
+                  "fn:isFinished"
+                ]
+              },
+              {
+                "title": "已结束的写入不能再保存",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "有一次写入已经保存或放弃"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "写入进程试图保存它"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "该操作不被允许"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:record"
+                ]
+              },
+              {
+                "title": "已结束的写入不能再放弃",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "有一次写入已经保存或放弃"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "写入进程试图放弃它"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "该操作不被允许"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:abandon"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "写入进程重启后清理未完成的写入",
+            "description": "写入进程恢复后，之前留下的写入不会一直悬着（REQ-15）。",
+            "sourceKeys": [
+              "op:recoverWriter"
+            ],
+            "scenarios": [
+              {
+                "title": "写入进程中途停止后恢复",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "某个写入进程在写入事件的中途停止了"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "该写入进程重启"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "那次未完成的写入被放弃"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "它已保存的事件和其他写入进程的写入保持不变"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:recoverWriter"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "公布的位置可以放心读取",
+            "description": "该位置之内的内容不会再变化，读取方可以放心依赖（REQ-14、REQ-15）。",
+            "sourceKeys": [
+              "op:publish"
+            ],
+            "scenarios": [
+              {
+                "title": "写得慢的进程不拖住写得快的进程",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "写入进程甲仍在写入事件 1"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "写入进程乙已保存事件 2，且没有未结束的写入"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "主服务器公布安全读取位置"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "该位置覆盖写入进程乙的事件 2"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "该位置不覆盖写入进程甲的事件 1"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:publish"
+                ]
+              },
+              {
+                "title": "已放弃的写入不妨碍读取",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "某个写入进程放弃了事件 1，随后保存了事件 2"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "主服务器公布安全读取位置"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "该位置覆盖事件 2"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:publish"
+                ]
+              },
+              {
+                "title": "公布的位置不会超过已发出的编号",
+                "kind": "forbidden",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "到目前为止发出的最大编号是 7"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "主服务器公布安全读取位置"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "该位置不会超过编号 7"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:publish"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "读取会返回两个位置之间的全部已保存事件",
+            "description": "可能还有写入未结束的地方不能读（REQ-16）。",
+            "sourceKeys": [
+              "op:readBetween"
+            ],
+            "scenarios": [
+              {
+                "title": "读取方补齐新事件",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "读取方已读到某个位置"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "后面有一个可以安全读到的位置"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "读取方请求这两个位置之间的事件"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "读取方收到前一位置之后、直到后一位置的所有已保存事件"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "已放弃的写入不会出现在结果中"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:readBetween"
+                ]
+              },
+              {
+                "title": "请求的位置覆盖了仍在写入的事件",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "有一个事件仍在写入"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "读取方请求读到覆盖该事件的位置"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "不允许读到该位置"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:readBetween"
+                ]
+              },
+              {
+                "title": "请求的位置超过所有编号",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "到目前为止发出的最大编号是 7"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "读取方请求读到编号 9"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "不允许读到该位置"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:readBetween"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:543505becea7d38a",
+      "title": "事件编号与安全读取",
+      "summary": "即使多个写入进程同时保存事件，主服务器也会为每个新事件编号，并公布目前可以安全读到哪里。读取方不会越过仍在写入的事件（REQ-14、REQ-15、REQ-16）。事件内容和存储方式不在范围内。"
+    },
+    "op:abandon": {
+      "version": "sha256:204126c6fb9eda1c",
+      "title": "放弃写入",
+      "description": "例如出错时，结束该编号但不留下事件（REQ-15）。只有仍在进行的写入才能放弃。"
+    },
+    "op:publish": {
+      "version": "sha256:6b4aabbb62909dca",
+      "title": "公布安全读取位置",
+      "description": "公布目前可以安全读到哪里。该位置之内没有未结束的写入，以后也不会再出现（REQ-14）。某个编号及同一写入进程更早的编号都结束后，该编号立即计入，因此写得慢的进程不会拖住其他进程（REQ-14）。已放弃的写入也算结束（REQ-15）。"
+    },
+    "op:readBetween": {
+      "version": "sha256:3bf488f16a77804f",
+      "title": "读取两个位置之间的事件",
+      "description": "返回前一个读取位置之后、后一个读取位置及之前的所有已保存事件的编号。只能读到这样的位置：其中没有未结束的写入，也不会再有新事件出现（REQ-16）。已放弃的写入不会返回。"
+    },
+    "op:record": {
+      "version": "sha256:f7e3f47c1ab9c75f",
+      "title": "保存事件",
+      "description": "把一次写入标为已保存，之后读取方就能收到该事件。只有仍在进行的写入才能保存。"
+    },
+    "op:recoverWriter": {
+      "version": "sha256:a91d0cb253a5937e",
+      "title": "写入进程重启后的清理",
+      "description": "写入进程重启后，会放弃停止前没有完成的所有写入（REQ-15）。它已结束的写入和其他写入进程的写入都不受影响。"
+    },
+    "op:reserve": {
+      "version": "sha256:205f2061fa549efa",
+      "title": "发出事件编号",
+      "description": "写入进程开始写入事件时，得到一个新编号。新编号比之前发出的所有编号都大，因此任何编号都不会重复使用，已放弃的编号也不例外（REQ-15）。编号之间可以有间隔。"
+    },
+    "state:Log": {
+      "version": "sha256:6c0b14a0729114d1",
+      "title": "主服务器的事件编号记录",
+      "description": "到目前为止发出的所有事件编号，以及所属的写入进程和进展。最初为空。"
+    },
+    "type:Entry": {
+      "version": "sha256:97034a1c6bb15cdd",
+      "title": "已编号的写入",
+      "description": "一个已发出的编号、它所属的写入进程，以及这次写入的进展：正在写入、已保存或已放弃。",
+      "quotes": {
+        "Open": "正在写入",
+        "Recorded": "已保存",
+        "Abandoned": "已放弃"
+      }
+    },
+    "type:StreamNo": {
+      "version": "sha256:2846bade88c02427",
+      "title": "事件编号",
+      "description": "事件开始写入时得到的编号，从 1 开始。越晚开始写入的事件，编号越大。"
+    }
+  }
+}

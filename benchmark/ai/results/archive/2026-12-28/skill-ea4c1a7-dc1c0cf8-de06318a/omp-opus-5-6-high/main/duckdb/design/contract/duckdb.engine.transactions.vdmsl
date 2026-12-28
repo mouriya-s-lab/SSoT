@@ -1,0 +1,67 @@
+-- @title: Transaction Coordination
+-- Order in which commits of one attached database take effect, and which of them each transaction sees.
+-- Precision stops at whole commits; a snapshot is the length of the commit order it includes.
+module duckdb_engine_transactions
+imports
+  from duckdb_databaseFile
+    types CommitId
+exports
+  types
+    TxnId
+  operations
+    begin : TxnId ==> nat;
+    enter : TxnId * duckdb_databaseFile`CommitId ==> ();
+    confirm : nat ==> ();
+    finish : TxnId ==> ();
+    reopen : seq of duckdb_databaseFile`CommitId ==> ()
+definitions
+types
+  TxnId = token;
+
+-- order: commits in the order they took effect. confirmed: how many of them are known to survive a crash.
+-- snapshots: for each open transaction, how many commits it sees.
+state Transactions of
+  order : seq of duckdb_databaseFile`CommitId
+  confirmed : nat
+  snapshots : map TxnId to nat
+inv mk_Transactions(os, n, ss) ==
+  card elems os = len os and n <= len os and
+  forall s in set rng ss & s <= n
+init s == s = mk_Transactions([], 0, {|->})
+end
+
+operations
+  -- REQ-4, REQ-5: a new transaction sees every confirmed commit and nothing beyond.
+  begin(t : TxnId) s : nat
+  ext rd confirmed
+      wr snapshots
+  pre t not in set dom snapshots
+  post s = confirmed and snapshots = snapshots~ munion {t |-> s};
+
+  -- The transaction commits as c; its place in the order is fixed before anyone else can see it.
+  enter(t : TxnId, c : duckdb_databaseFile`CommitId)
+  ext wr order, snapshots
+  pre t in set dom snapshots and c not in set elems order
+  post order = order~ ^ [c] and snapshots = {t} <-: snapshots~;
+
+  -- REQ-4: the first n commits are durable, so new transactions may see them.
+  confirm(n : nat)
+  ext rd order
+      wr confirmed
+  pre confirmed < n and n <= len order
+  post confirmed = n;
+
+  -- The transaction ends without committing anything.
+  finish(t : TxnId)
+  ext wr snapshots
+  pre t in set dom snapshots
+  post snapshots = {t} <-: snapshots~;
+
+  -- REQ-5: after a restart no transaction is open, every recovered commit is visible, and no confirmed one is missing.
+  reopen(recovered : seq of duckdb_databaseFile`CommitId)
+  ext wr order, confirmed, snapshots
+  pre card elems recovered = len recovered and
+      elems order(1, ..., confirmed) subset elems recovered
+  post order = recovered and confirmed = len recovered and snapshots = {|->};
+
+end duckdb_engine_transactions

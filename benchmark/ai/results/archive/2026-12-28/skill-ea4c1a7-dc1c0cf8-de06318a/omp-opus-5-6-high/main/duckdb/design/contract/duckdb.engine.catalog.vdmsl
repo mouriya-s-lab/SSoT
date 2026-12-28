@@ -1,0 +1,59 @@
+-- @title: Schema Catalog
+-- Committed schema objects and what each of them relies on.
+-- Precision stops at reliance between objects; names, columns, and uncommitted versions stay unspecified.
+module duckdb_engine_catalog
+exports
+  types
+    ObjectId; struct Reliance; struct DefineResult; struct DropResult
+  operations
+    create : ObjectId * Reliance ==> DefineResult;
+    alter : ObjectId * set of ObjectId ==> DefineResult;
+    drop : ObjectId ==> DropResult
+definitions
+types
+  ObjectId = token;
+  -- parents: objects it keeps relying on however its definition changes, such as its containing schema.
+  -- uses: objects that the current definition mentions, such as a sequence in a default.
+  Reliance ::
+    parents : set of ObjectId
+    uses : set of ObjectId;
+  DefineResult = <Defined> | <MissingObject>;
+  DropResult = <Dropped> | <StillNeeded>;
+
+state Catalog of
+  objects : map ObjectId to Reliance
+inv mk_Catalog(os) ==
+  forall o in set dom os & reliesOn(os(o)) subset dom os \ {o}
+init s == s = mk_Catalog({|->})
+end
+
+functions
+  reliesOn : Reliance +> set of ObjectId
+  reliesOn(r) == r.parents union r.uses;
+
+operations
+  -- REQ-24: an object is defined only if everything it relies on still exists.
+  create(o : ObjectId, r : Reliance) res : DefineResult
+  ext wr objects
+  pre o not in set dom objects
+  post if reliesOn(r) subset dom objects~
+       then res = <Defined> and objects = objects~ munion {o |-> r}
+       else res = <MissingObject> and objects = objects~;
+
+  -- REQ-25: changing a definition replaces what it mentions and keeps its parents.
+  alter(o : ObjectId, uses : set of ObjectId) res : DefineResult
+  ext wr objects
+  pre o in set dom objects and o not in set uses
+  post if uses subset dom objects~
+       then res = <Defined> and objects = objects~ ++ {o |-> mk_Reliance(objects~(o).parents, uses)}
+       else res = <MissingObject> and objects = objects~;
+
+  -- REQ-24: an object that another one relies on is not dropped.
+  drop(o : ObjectId) res : DropResult
+  ext wr objects
+  pre o in set dom objects
+  post if exists r in set rng objects~ & o in set reliesOn(r)
+       then res = <StillNeeded> and objects = objects~
+       else res = <Dropped> and objects = {o} <-: objects~;
+
+end duckdb_engine_catalog

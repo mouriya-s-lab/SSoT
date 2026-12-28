@@ -1,0 +1,392 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "elementIm_homeserver_keyDirectory",
+  "items": {
+    "field:devices": {
+      "version": "sha256:6870dbe869c10a1b",
+      "title": "已公布的设备",
+      "description": "所有已公布的设备，以及各自的主人、签名和公布进度。"
+    },
+    "field:identities": {
+      "version": "sha256:e827fb709f7cd277",
+      "title": "每位用户的身份",
+      "description": "每位用户最近一次公布的身份。一位用户同一时间只有一个身份。"
+    },
+    "gherkin": {
+      "version": "sha256:4c4cb0b00ab18d2e",
+      "gherkin": {
+        "feature": "公布和查找身份与设备",
+        "narrative": "诚实的主服务器如实列出用户公布的内容，并且等新设备真正可用时才通知其他人。",
+        "rules": [
+          {
+            "title": "每位用户同一时间只有一个公开身份",
+            "scenarios": [
+              {
+                "title": "首次公布身份",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小王还没有公布过身份"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "小王公布自己的身份"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "主服务器将其列为小王的身份"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:publishIdentity"
+                ]
+              },
+              {
+                "title": "更换身份",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小王已经公布了身份和一部手机"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "小王公布一个新身份"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "主服务器只列出小王的新身份"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "小王的手机照旧列出"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:publishIdentity"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "新设备的密钥存好之后才能通知他人",
+            "description": "REQ-23",
+            "scenarios": [
+              {
+                "title": "公布新设备",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小王有一部尚未公布的新手机"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "小王公布这部手机"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "主服务器将手机列在小王名下"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "这部手机还没有存好的密钥"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:publishDevice"
+                ]
+              },
+              {
+                "title": "重复公布同一台设备",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小王的手机已经公布过"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "有人试图再次公布这部手机"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "主服务器拒绝"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:publishDevice"
+                ]
+              },
+              {
+                "title": "存储密钥",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小王的手机已经公布，但密钥尚未存好"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "主服务器存好这部手机的密钥"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "这部手机出现在尚待通知的设备中"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:storeKeys",
+                  "op:owedAnnouncements"
+                ]
+              },
+              {
+                "title": "为未知设备存储密钥",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "有一台从未公布过的平板电脑"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "有人试图为它存储密钥"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "主服务器拒绝"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:storeKeys"
+                ]
+              },
+              {
+                "title": "通知有新设备",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小王手机的密钥已经存好"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "主服务器通知其他用户有这部新手机"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "这部手机不再属于尚待通知的设备"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:announce",
+                  "op:owedAnnouncements"
+                ]
+              },
+              {
+                "title": "过早通知",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小王的手机已经公布，但密钥尚未存好"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "主服务器试图通知其他用户"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "通知被拒绝"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:announce"
+                ]
+              },
+              {
+                "title": "通知之前主服务器重启",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小王手机的密钥已经存好"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "主服务器还没来得及通知就重启了"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "主服务器检查还有哪些设备需要通知"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "小王的手机就在其中"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:owedAnnouncements"
+                ]
+              },
+              {
+                "title": "为已通知的设备再次存储密钥",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "其他用户已经收到小王手机的通知"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "主服务器为这部手机存储新的密钥"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "不需要再次通知"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:storeKeys"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "查询用户时能看到该用户公布的内容",
+            "scenarios": [
+              {
+                "title": "用户有两台设备",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小王公布了身份、一部手机和一台笔记本电脑"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "小王只为手机做了担保"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "小李查询小王"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "小李得到小王的身份和这两台设备"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "结果显示手机上有小王的签名，笔记本电脑上没有"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:lookUp"
+                ]
+              },
+              {
+                "title": "用户没有公布身份",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小王还没有公布过身份"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "小李试图查询小王"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "小李得不到查询结果"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:lookUp"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:4be448d1c60e8121",
+      "title": "主服务器上公开的身份与设备",
+      "summary": "列出每位用户的身份和设备，并且只在新设备的密钥存好之后才通知其他人。",
+      "description": "用户在主服务器上公布自己的身份和设备，方便别人查找并发送加密消息。这里描述的是诚实的主服务器应有的做法。应用不能仅凭这些信息判断设备属于谁，因为不诚实的主服务器可能给出不同的回答。这里明确两点：每台设备列在哪个用户名下，以及新设备的密钥存好之后才能对外通知。"
+    },
+    "op:announce": {
+      "version": "sha256:25e430acc2b5cba5",
+      "title": "通知有新设备",
+      "description": "告诉其他用户有一台新设备。必须先存好设备的密钥才能通知，否则别人过早查询，就会错过它的密钥。REQ-23"
+    },
+    "op:lookUp": {
+      "version": "sha256:f6cc368ffd4892f4",
+      "title": "查询用户",
+      "description": "返回该用户的身份和已公布的所有设备，以及每台设备上的签名。密钥尚未存好的设备也会列出。没有公布过身份的用户无法查询。"
+    },
+    "op:owedAnnouncements": {
+      "version": "sha256:df2704fb102f55c7",
+      "title": "尚待通知的设备",
+      "description": "列出密钥已经存好、但还没有通知其他用户的设备。主服务器重启后，这份清单依然准确，因此中断的通知可以事后补发。REQ-23"
+    },
+    "op:publishDevice": {
+      "version": "sha256:5f20f5347cfa4aa6",
+      "title": "公布设备",
+      "description": "用户添加一台新设备，并附上已有的签名。此时设备还没有存好的密钥。已经公布过的设备不能重复公布。"
+    },
+    "op:publishIdentity": {
+      "version": "sha256:ffe56ca035ab3dc5",
+      "title": "公布身份",
+      "description": "用户公布自己的身份。如果之前公布过，新身份会取代旧身份，名下设备保持不变。"
+    },
+    "op:storeKeys": {
+      "version": "sha256:bc0776c8e83ef0f7",
+      "title": "存储设备的密钥",
+      "description": "主服务器为已公布的设备存储密钥，其他人要靠这些密钥向它发送加密消息。为已经通知过的设备再次存储密钥，不会让它重新变成新设备。"
+    },
+    "state:Directory": {
+      "version": "sha256:bf8fb156a4ad3b4a",
+      "title": "已公布的身份和设备",
+      "description": "主服务器公布的所有用户信息。最初为空。"
+    },
+    "type:DeviceKey": {
+      "version": "sha256:361cc43cf910f215",
+      "title": "设备",
+      "description": "代表用户某部手机、某台电脑或某个浏览器会话的公开密钥。"
+    },
+    "type:IdentityKey": {
+      "version": "sha256:f4566a0cf23108b7",
+      "title": "身份",
+      "description": "代表一个人的公开密钥，在这个人的所有设备上都相同。"
+    },
+    "type:Listed": {
+      "version": "sha256:b7a6f855f7b09cad",
+      "title": "列出的设备",
+      "description": "查询结果中的一台设备，以及哪些身份在它上面留下了经核对有效的签名。如果其中有用户本人的身份，这台设备就算已由本人担保。"
+    },
+    "type:Listing": {
+      "version": "sha256:1ffdf65a3179d911",
+      "title": "用户查询结果",
+      "description": "查询某位用户时得到的内容：该用户的身份，以及列在其名下的设备。"
+    },
+    "type:Published": {
+      "version": "sha256:1d4ce9d21e0539a6",
+      "title": "已公布的设备",
+      "description": "主服务器为每台设备保存的信息：属于哪位用户、有哪些身份签过名，以及公布进行到哪一步。",
+      "quotes": {
+        "NoKeys": "密钥尚未存好",
+        "KeysStored": "密钥已存好，尚未通知他人",
+        "Announced": "已通知其他用户"
+      }
+    },
+    "type:UserId": {
+      "version": "sha256:f23acfd0db94ae57",
+      "title": "用户",
+      "description": "一个人在主服务器上使用的账号。"
+    }
+  }
+}

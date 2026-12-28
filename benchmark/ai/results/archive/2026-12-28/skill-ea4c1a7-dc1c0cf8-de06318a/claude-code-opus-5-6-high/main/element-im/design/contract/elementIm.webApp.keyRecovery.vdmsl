@@ -1,0 +1,60 @@
+-- @title: Key Storage and Recovery
+-- Tracks what each own device can vouch for and reports whether the recovery key would restore history.
+-- Precision stops at agreement between device, sealed secret, and active backup; wording and reminders stay out.
+module elementIm_webApp_keyRecovery
+imports
+  from key_custody
+    types BackupLabel; Envelope
+    functions opens,
+  from elementIm_homeserver_keyVault
+    types Holdings
+exports
+  types
+    OwnDevice; struct Health
+  operations
+    keepKey : OwnDevice * key_custody`BackupLabel ==> ();
+    recognise : OwnDevice * key_custody`Envelope * key_custody`BackupLabel ==> ();
+    assess : OwnDevice * elementIm_homeserver_keyVault`Holdings ==> Health
+definitions
+types
+  OwnDevice = token;
+  Health = <Healthy> | <OutOfSync> | <NoBackup>;
+  -- recognised is the sealed secret this device made or opened itself.
+  Custody ::
+    held       : set of key_custody`BackupLabel
+    recognised : [key_custody`Envelope]
+  inv c == c.recognised <> nil => exists l in set c.held & key_custody`opens(c.recognised, l);
+
+state Devices of
+  custody : map OwnDevice to Custody
+init d == d = mk_Devices({|->})
+end
+
+functions
+  custodyOf : map OwnDevice to Custody * OwnDevice +> Custody
+  custodyOf(cs, d) == if d in set dom cs then cs(d) else mk_Custody({}, nil);
+
+operations
+  keepKey(d : OwnDevice, label : key_custody`BackupLabel)
+  ext wr custody
+  post custody = custody~ ++ {d |-> mk_Custody(custodyOf(custody~, d).held union {label},
+                                                custodyOf(custody~, d).recognised)};
+
+  -- A device recognises only a sealed secret whose content it has compared with a key it holds.
+  recognise(d : OwnDevice, e : key_custody`Envelope, label : key_custody`BackupLabel)
+  ext wr custody
+  pre label in set custodyOf(custody, d).held and key_custody`opens(e, label)
+  post custody = custody~ ++ {d |-> mk_Custody(custodyOf(custody~, d).held, e)};
+
+  -- REQ-25: healthy means the recovery key would open the active backup, and the device knows it first-hand.
+  -- The presence of some sealed secret is not enough.
+  assess(d : OwnDevice, h : elementIm_homeserver_keyVault`Holdings) r : Health
+  ext rd custody
+  post r = (if h.backup = nil then <NoBackup>
+            elseif h.envelope <> nil and
+                   h.backup in set custodyOf(custody, d).held and
+                   custodyOf(custody, d).recognised = h.envelope and
+                   key_custody`opens(h.envelope, h.backup)
+            then <Healthy>
+            else <OutOfSync>);
+end elementIm_webApp_keyRecovery

@@ -1,0 +1,77 @@
+-- @title: Device Mailbox
+-- Authoritative store of letters accepted for one device until that device confirms them.
+-- Precision stops at acceptance, position, and removal; letter content, size limits, and mail of removed devices stay outside.
+module elementIm_homeserver_deviceMailbox
+imports
+  from elementIm_homeserver_deviceDirectory
+    types DeviceId
+exports
+  types
+    LetterRef; struct Box; struct Mail; struct Batch
+  functions
+    mailOf : elementIm_homeserver_deviceDirectory`DeviceId * map elementIm_homeserver_deviceDirectory`DeviceId to Mail -> Mail;
+    unconfirmed : Box * nat -> Box;
+    lettersUpTo : Box * nat -> set of LetterRef
+  operations
+    accept : elementIm_homeserver_deviceDirectory`DeviceId * LetterRef ==> ();
+    collect : elementIm_homeserver_deviceDirectory`DeviceId * nat ==> Batch
+definitions
+types
+  -- Names a letter by its origin and the identifier the origin gave it.
+  LetterRef = token;
+  Box = map nat1 to LetterRef;
+  -- Letters still waiting for one device, and every letter ever recognised for it.
+  Mail :: waiting : Box
+          recognised : set of LetterRef
+  inv m == rng m.waiting subset m.recognised and
+           forall p, q in set dom m.waiting & m.waiting(p) = m.waiting(q) => p = q;
+  Batch :: letters : set of LetterRef
+           position : nat;
+
+state Mailboxes of
+  mail : map elementIm_homeserver_deviceDirectory`DeviceId to Mail
+  -- One growing sequence shared by all devices, so that a removed position is never used again; gaps carry no meaning.
+  newest : nat
+inv mk_Mailboxes(ms, n) ==
+  forall m in set rng ms & forall p in set dom m.waiting & p <= n
+init s == s = mk_Mailboxes({|->}, 0)
+end
+
+functions
+  mailOf : elementIm_homeserver_deviceDirectory`DeviceId * map elementIm_homeserver_deviceDirectory`DeviceId to Mail -> Mail
+  mailOf(d, ms) ==
+    if d in set dom ms then ms(d) else mk_Mail({|->}, {});
+
+  -- REQ-23: what is left once everything up to the presented position is confirmed.
+  unconfirmed : Box * nat -> Box
+  unconfirmed(b, since) ==
+    {p |-> b(p) | p in set dom b & p > since};
+
+  lettersUpTo : Box * nat -> set of LetterRef
+  lettersUpTo(b, upTo) ==
+    {b(p) | p in set dom b & p <= upTo};
+
+operations
+  -- REQ-22: returning means that the letter is kept; otherwise the call does not complete and nothing is acknowledged.
+  -- REQ-24: called once per addressed device; a letter already accepted for this device is acknowledged again but not stored twice.
+  accept(d : elementIm_homeserver_deviceDirectory`DeviceId, ref : LetterRef)
+  ext wr mail, newest
+  post let was = mailOf(d, mail~) in
+    if ref in set was.recognised
+    then mail = mail~ and newest = newest~
+    else newest > newest~ and
+         mail = mail~ ++ {d |-> mk_Mail(was.waiting munion {newest |-> ref}, was.recognised union {ref})};
+
+  -- REQ-23: presenting a position confirms and removes everything up to it. That a device presents only positions it received in earlier answers is assumed, not checked here.
+  -- REQ-22: the new position covers exactly the returned letters, and at least one is returned when any waits.
+  collect(d : elementIm_homeserver_deviceDirectory`DeviceId, since : nat) r : Batch
+  ext rd newest
+      wr mail
+  pre since <= newest
+  post let left = unconfirmed(mailOf(d, mail~).waiting, since) in
+    mail = (if d in set dom mail~ then mail~ ++ {d |-> mu(mail~(d), waiting |-> left)} else mail~) and
+    since <= r.position and r.position <= newest and
+    r.letters = lettersUpTo(left, r.position) and
+    (left <> {|->} => r.letters <> {});
+
+end elementIm_homeserver_deviceMailbox

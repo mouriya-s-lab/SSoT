@@ -1,0 +1,381 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "duckdb_lakeFiles",
+  "items": {
+    "field:stored": {
+      "version": "sha256:315ec39a7fa26b2d",
+      "title": "现有文件及其来源",
+      "description": "对存储中的每个文件，记录它是由 DuckLake 写入还是由用户提供（REQ-39）。"
+    },
+    "gherkin": {
+      "version": "sha256:e76e05ffc407b111",
+      "gherkin": {
+        "feature": "DuckLake 数据文件",
+        "narrative": "记录湖存储中有哪些文件、由谁带入，确保用户的文件只有在归 DuckLake 所有之后才可能被删除（REQ-39）。",
+        "rules": [
+          {
+            "id": "rule:op:addFile",
+            "title": "写入或登记文件",
+            "description": "DuckLake 只写新文件。登记用户的文件不写入任何数据，并且可以重复登记。",
+            "sourceKeys": [
+              "op:addFile"
+            ],
+            "scenarios": [
+              {
+                "id": "op:addFile:1",
+                "title": "DuckLake 写入新文件",
+                "kind": "behavior",
+                "tags": [
+                  "正常行为"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "湖存储中没有该文件"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "DuckLake 写入该文件"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "湖存储中有该文件，来源记录为由 DuckLake 写入"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:addFile"
+                ]
+              },
+              {
+                "id": "op:addFile:2",
+                "title": "用户把已有文件登记到湖中",
+                "kind": "behavior",
+                "tags": [
+                  "正常行为"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "湖中没有该用户文件的记录"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "用户登记该文件"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "该文件的来源记录为由用户提供"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:addFile"
+                ]
+              },
+              {
+                "id": "op:addFile:3",
+                "title": "用户再次登记同一个文件",
+                "kind": "behavior",
+                "tags": [
+                  "正常行为"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "该文件的来源已记录为由用户提供"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "用户再次登记该文件"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "没有任何变化"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:addFile"
+                ]
+              },
+              {
+                "id": "op:addFile:4",
+                "title": "DuckLake 不覆盖已有文件",
+                "kind": "refusal",
+                "tags": [
+                  "不允许"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "湖存储中已有该文件"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "DuckLake 试图再次写入该文件"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "不允许写入"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:addFile"
+                ]
+              },
+              {
+                "id": "op:addFile:5",
+                "title": "DuckLake 写入的文件不能登记为用户的文件",
+                "kind": "refusal",
+                "tags": [
+                  "不允许"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "湖存储中有一个由 DuckLake 写入的文件"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "用户试图把它登记为自己的文件"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "不允许登记"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:addFile"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:op:discard",
+            "title": "删除未发布的文件",
+            "description": "没有发布任何内容的事务，只删除 DuckLake 为它写入的文件（REQ-39）。",
+            "sourceKeys": [
+              "op:discard"
+            ],
+            "scenarios": [
+              {
+                "id": "op:discard:1",
+                "title": "事务没有发布内容，删除 DuckLake 为它写入的文件",
+                "kind": "behavior",
+                "tags": [
+                  "正常行为"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "湖存储中有 DuckLake 为某个事务写入的文件"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "该事务没有发布任何内容"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "删除这个未发布的文件"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "湖存储中不再有该文件"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:discard"
+                ]
+              },
+              {
+                "id": "op:discard:2",
+                "title": "未发布的文件已不存在",
+                "kind": "behavior",
+                "tags": [
+                  "正常行为"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "湖存储中没有该文件"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "删除这个未发布的文件"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "没有任何变化"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:discard"
+                ]
+              },
+              {
+                "id": "op:discard:3",
+                "title": "事务没有发布内容，用户的文件仍然保留",
+                "kind": "refusal",
+                "tags": [
+                  "不允许"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "用户在某个事务中登记了一个文件"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "该事务没有发布任何内容"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "试图把该文件当作未发布的文件删除"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "不允许删除，用户的文件仍然保留"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:discard"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:op:remove",
+            "title": "维护时删除文件",
+            "description": "已发布的文件都归 DuckLake 所有，因此无论由谁带入，维护时都可以删除（REQ-39）。",
+            "sourceKeys": [
+              "op:remove"
+            ],
+            "scenarios": [
+              {
+                "id": "op:remove:1",
+                "title": "维护时删除 DuckLake 写入的文件",
+                "kind": "behavior",
+                "tags": [
+                  "正常行为"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "湖存储中有一个由 DuckLake 写入的文件"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "没有可读的湖版本需要该文件"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "维护操作删除该文件"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "湖存储中不再有该文件"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:remove"
+                ]
+              },
+              {
+                "id": "op:remove:2",
+                "title": "维护时删除用户提供的文件",
+                "kind": "behavior",
+                "tags": [
+                  "正常行为"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "用户的文件已在湖中发布"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "已没有可读的湖版本需要该文件"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "维护操作删除该文件"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "湖存储中不再有该文件"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:remove"
+                ]
+              },
+              {
+                "id": "op:remove:3",
+                "title": "文件已不存在",
+                "kind": "behavior",
+                "tags": [
+                  "正常行为"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "湖存储中没有该文件"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "维护操作删除该文件"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "没有任何变化"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:remove"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:cdda2a10a747ce52",
+      "title": "DuckLake 数据文件",
+      "summary": "记录湖存储中现有哪些文件，以及每个文件是由 DuckLake 写入还是由用户提供。这决定了谁可以删除文件：没有发布任何内容的事务绝不删除用户的文件，而湖维护可以删除任何不再需要的文件（REQ-39）。文件路径、格式和内容不在说明范围内。"
+    },
+    "op:addFile": {
+      "version": "sha256:1108389c8868a5ad",
+      "title": "写入或登记文件",
+      "description": "把文件及其来源加入湖存储。DuckLake 只写新文件，绝不覆盖已有文件。登记用户的文件不写入任何数据，重复登记也不会产生变化。DuckLake 写入的文件不能再登记为用户的文件。"
+    },
+    "op:discard": {
+      "version": "sha256:8f16da66a6f68473",
+      "title": "删除未发布的文件",
+      "description": "事务没有发布任何内容时，删除 DuckLake 为它写入的文件。用户提供的文件绝不会这样被删除，因为文件发布后所有权才归 DuckLake（REQ-39）。如果文件已不存在，则不产生变化。"
+    },
+    "op:remove": {
+      "version": "sha256:b0d88e5581996fc4",
+      "title": "维护时删除文件",
+      "description": "删除不再需要的文件，无论它由 DuckLake 写入还是由用户提供，因为已发布的文件都归 DuckLake 所有（REQ-39）。调用方必须事先确认没有可读的湖版本需要该文件。如果文件已不存在，则不产生变化。"
+    },
+    "state:Files": {
+      "version": "sha256:b1697e861c3dfa71",
+      "title": "湖存储内容",
+      "description": "湖存储中现有的全部文件及其来源。初始时没有文件。"
+    },
+    "type:FileId": {
+      "version": "sha256:cf37f467097ded76",
+      "title": "存储文件",
+      "description": "标识湖存储中的一个文件。同一路径的不同写法指同一个文件。"
+    },
+    "type:Origin": {
+      "version": "sha256:b7a905c6507451d6",
+      "title": "文件来源",
+      "description": "说明文件由谁带入湖存储。用户提供的文件在登记到 DuckLake 之前就已存在（REQ-39）。",
+      "quotes": {
+        "LakeWritten": "由 DuckLake 写入",
+        "UserRegistered": "由用户提供"
+      }
+    }
+  }
+}

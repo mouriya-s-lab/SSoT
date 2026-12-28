@@ -1,0 +1,84 @@
+-- @title: Identity & Device Trust
+-- Shared rules for how far a person and a device are trusted, given only what the homeserver supplied and what the user confirmed.
+-- Precision stops at identity comparison; signatures and code comparison are trusted primitives.
+module device_trust
+exports
+  types
+    Identity; struct Compared; struct LetPass; struct Basis; struct Regard; struct Knowledge; struct PersonTrust; struct Audience
+  functions
+    trustOf : Knowledge -> PersonTrust;
+    ownerSigned : Knowledge * set of Identity -> bool;
+    mayReceive : Audience * Knowledge * set of Identity -> bool;
+    law_changeShows : Regard * Identity +> bool;
+    law_onlyConfirmedSurviveRestriction : Knowledge * set of Identity +> bool;
+    law_unsignedNeverReceives : Audience * Knowledge * set of Identity +> bool
+definitions
+types
+  Identity = token;
+
+  -- The identity the user last compared in person, or one merely let pass, such as the first one seen.
+  Compared :: identity : Identity;
+  LetPass :: identity : Identity;
+  Basis = Compared | LetPass;
+
+  -- current is what the homeserver presents now.
+  Regard :: current : Identity
+            basis : Basis;
+
+  -- Somebody may never have published an identity.
+  Knowledge = Regard | <NoIdentity>;
+
+  PersonTrust = <Unconfirmed> | <ChangedUnnoticed> | <Confirmed> | <ChangedAfterConfirmation>;
+
+  Audience = <Everyone> | <ConfirmedOnly>;
+
+functions
+  -- REQ-27, REQ-28: a change is reported while the presented identity differs from the one last compared or let pass.
+  trustOf : Knowledge -> PersonTrust
+  trustOf(k) ==
+    cases k:
+      mk_Regard(now, basis) ->
+        cases basis:
+          mk_Compared(i) -> if i = now then <Confirmed> else <ChangedAfterConfirmation>,
+          mk_LetPass(i) -> if i = now then <Unconfirmed> else <ChangedUnnoticed>
+        end,
+      <NoIdentity> -> <Unconfirmed>
+    end;
+
+  -- signers are the identities whose valid signature the device carries; without an identity nobody can have signed.
+  ownerSigned : Knowledge * set of Identity -> bool
+  ownerSigned(k, signers) ==
+    cases k:
+      mk_Regard(now, -) -> now in set signers,
+      <NoIdentity> -> false
+    end;
+
+  -- REQ-26: the restricted audience holds only owner-signed devices of confirmed people.
+  -- REQ-29: this answer makes the exclusion standing, so an open audience also holds owner-signed devices only.
+  mayReceive : Audience * Knowledge * set of Identity -> bool
+  mayReceive(audience, k, signers) ==
+    ownerSigned(k, signers) and
+    (audience = <Everyone> or trustOf(k) = <Confirmed>);
+
+  -- REQ-27, REQ-28: whatever other identity the homeserver presents next, the change shows, and it shows whether the person was confirmed before.
+  law_changeShows : Regard * Identity +> bool
+  law_changeShows(r, presented) ==
+    trustOf(mu(r, current |-> presented)) =
+      if is_Compared(r.basis) then <ChangedAfterConfirmation> else <ChangedUnnoticed>
+  pre presented <> r.basis.identity
+  post RESULT;
+
+  -- REQ-26: under restriction a device needs the signature of the very identity the user confirmed.
+  law_onlyConfirmedSurviveRestriction : Knowledge * set of Identity +> bool
+  law_onlyConfirmedSurviveRestriction(k, signers) ==
+    mayReceive(<ConfirmedOnly>, k, signers) => exists i in set signers & k = mk_Regard(i, mk_Compared(i))
+  post RESULT;
+
+  -- REQ-29: no audience setting lets a device without the signature of its owner receive message keys, whoever else signed it.
+  law_unsignedNeverReceives : Audience * Knowledge * set of Identity +> bool
+  law_unsignedNeverReceives(audience, k, signers) ==
+    not mayReceive(audience, k, signers)
+  pre k = <NoIdentity> or k.current not in set signers
+  post RESULT;
+
+end device_trust

@@ -1,0 +1,317 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "elementIm_webApp_keyRecovery",
+  "items": {
+    "field:custody": {
+      "version": "sha256:f2185379926e61e8",
+      "title": "每台自己的设备保存的内容",
+      "description": "每台自己的设备上保存的备份密钥，以及它认得的密封密钥。"
+    },
+    "fn:custodyOf": {
+      "version": "sha256:544e494a849aa9ee",
+      "title": "这台设备掌握什么？",
+      "description": "查看设备保存的内容。还没有保存过任何内容的设备，既没有备份密钥，也不认得任何密封的密钥。"
+    },
+    "gherkin": {
+      "version": "sha256:660395631543b57f",
+      "gherkin": {
+        "feature": "在自己的设备上检查恢复功能",
+        "narrative": "设备只有亲自核对过恢复密钥能打开当前的密钥备份，才会报告恢复功能可用。",
+        "rules": [
+          {
+            "title": "设备只认得亲自比对过的密封密钥",
+            "scenarios": [
+              {
+                "title": "保存新的备份密钥",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小李的手机已保存早先密钥备份的密钥"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "手机保存新密钥备份的密钥"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "两个密钥都保留在手机上"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:keepKey"
+                ]
+              },
+              {
+                "title": "认出相符的密封密钥",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小李的手机保存着密钥备份的密钥"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "密封在里面的是同一个密钥"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "手机比对两者"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "手机认出这个密封的密钥"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:recognise"
+                ]
+              },
+              {
+                "title": "设备没有保存备份密钥",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小李的笔记本电脑没有保存密钥备份的密钥"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "笔记本电脑试图认出这份备份的密封密钥"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "操作被拒绝，因为笔记本电脑没有可以比对的内容"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:recognise"
+                ]
+              },
+              {
+                "title": "密封的是别的内容",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小李的手机保存着新密钥备份的密钥"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "密封在里面的仍是早先备份的密钥"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "手机试图把它认作新备份的密封密钥"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "操作被拒绝，因为两者不相符"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:recognise"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "恢复密钥能打开当前的密钥备份，恢复功能才算可用",
+            "description": "REQ-25",
+            "scenarios": [
+              {
+                "title": "一切相符",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小李的手机保存着当前密钥备份的密钥"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "手机认得已存放的密封密钥"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "密封的密钥能打开当前的密钥备份"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "手机检查恢复功能"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "手机报告恢复功能可用"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:assess"
+                ]
+              },
+              {
+                "title": "密钥备份已更换，密封的密钥没有更换",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "另一台设备新建了密钥备份"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "已存放的密封密钥仍属于早先的备份"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "小李的手机检查恢复功能"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "手机报告恢复功能不一致"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:assess"
+                ]
+              },
+              {
+                "title": "设备没有亲自核对过密封的密钥",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小李存放了正在使用的密钥备份和密封的密钥"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "小李的笔记本电脑从未用自己保存的备份密钥比对过它"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "笔记本电脑检查恢复功能"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "笔记本电脑报告恢复功能不一致"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:assess"
+                ]
+              },
+              {
+                "title": "缺少密封的密钥",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小李有正在使用的密钥备份，但没有密封的密钥"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "小李的手机检查恢复功能"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "手机报告恢复功能不一致"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:assess"
+                ]
+              },
+              {
+                "title": "没有正在使用的密钥备份",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小李没有正在使用的密钥备份"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "小李的手机检查恢复功能"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "手机报告没有正在使用的密钥备份"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:assess"
+                ]
+              },
+              {
+                "title": "只因密封的密钥存在就认为可用",
+                "kind": "forbidden",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "已经存放了密封的密钥，但它打不开当前的密钥备份"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "小李的手机检查恢复功能"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "手机绝不能报告恢复功能可用"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:assess"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:c8c1608ea9c0d318",
+      "title": "恢复密钥能否找回历史消息？",
+      "summary": "每台自己的设备都会亲自核对恢复密钥能否打开当前的密钥备份，并报告结果。",
+      "description": "用户设置恢复功能，是为了在新设备上，或者在丢失所有设备之后，仍能读到历史消息。应用会检查这是否真的可行。仅仅存放了密封的密钥还不够：它必须能打开当前的密钥备份，而且设备必须亲自核对过。应用如何措辞提醒不在这里说明。"
+    },
+    "op:assess": {
+      "version": "sha256:80a7aec900f25ddf",
+      "title": "检查恢复功能是否可用",
+      "description": "设备把主服务器上存放的内容与自己掌握的内容对照。只有同时满足以下条件，恢复功能才算可用：密封的密钥能打开当前的密钥备份，设备保存着这份备份的密钥，并且设备认得的正是这个密封的密钥。如果没有正在使用的密钥备份，设备会如实报告。其余情况都算不一致，用户不能指望靠它恢复。仅仅存放了密封的密钥说明不了什么。REQ-25"
+    },
+    "op:keepKey": {
+      "version": "sha256:f6228e4ee609cc49",
+      "title": "在设备上保存备份密钥",
+      "description": "设备保存某份密钥备份的密钥。原有的备份密钥全部保留，原来认得的密封密钥也不变。"
+    },
+    "op:recognise": {
+      "version": "sha256:cd5f255a84b1411a",
+      "title": "认出密封的密钥",
+      "description": "设备把密封的内容与自己保存的备份密钥比对后，记下自己知道里面是什么。没有比对过的密封密钥不能算认得。设备只记住最近认出的那一个。"
+    },
+    "state:Devices": {
+      "version": "sha256:02d2dfe0dc88a0d4",
+      "title": "各台自己的设备掌握的内容",
+      "description": "用户的每台设备各自保存并核对过的内容。最初每台设备都一无所知。"
+    },
+    "type:Custody": {
+      "version": "sha256:fae0a2b58388c8f8",
+      "title": "自己的设备掌握的内容",
+      "description": "设备上保存的备份密钥，以及由设备亲自制作或打开过的密封密钥（如果有）。只有同时保存着密封在其中的备份密钥，设备才能认出这个密封的密钥。"
+    },
+    "type:Health": {
+      "version": "sha256:1745fa640ba396a4",
+      "title": "恢复功能的状态",
+      "description": "设备对用户恢复功能的检查结果。",
+      "quotes": {
+        "Healthy": "可用",
+        "OutOfSync": "不一致",
+        "NoBackup": "没有正在使用的密钥备份"
+      }
+    },
+    "type:OwnDevice": {
+      "version": "sha256:41ad241b0524d96e",
+      "title": "自己的设备",
+      "description": "用户登录了自己账号的某台设备。"
+    }
+  }
+}

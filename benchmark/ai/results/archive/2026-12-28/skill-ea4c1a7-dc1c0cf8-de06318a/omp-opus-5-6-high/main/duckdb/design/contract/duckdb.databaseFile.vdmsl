@@ -1,0 +1,76 @@
+-- @title: Database File
+-- Consolidated state of one attached database: which commits it holds and who owns its space.
+-- Precision stops at block ownership; encodings, block contents, and file size stay unspecified.
+module duckdb_databaseFile
+exports
+  types
+    CommitId; BlockId; struct Generation; struct Retired; struct SpaceUse
+  operations
+    claim : () ==> BlockId;
+    abandon : BlockId ==> ();
+    publish : set of CommitId * set of BlockId * set of BlockId ==> ();
+    reclaim : Generation ==> ();
+    reopen : set of BlockId ==> ()
+definitions
+types
+  CommitId = token;
+  BlockId = token;
+  -- Number of the newest durable checkpoint.
+  Generation = nat;
+  -- Content of an earlier checkpoint that generation freedBy no longer refers to.
+  Retired ::
+    freedBy : Generation;
+  -- <Current>: the newest checkpoint refers to it. <Reserved>: written for a commit or checkpoint not yet consolidated.
+  -- A block without an entry is free.
+  SpaceUse = <Current> | <Reserved> | Retired;
+
+state DatabaseFile of
+  generation : Generation
+  content : set of CommitId
+  space : map BlockId to SpaceUse
+inv mk_DatabaseFile(g, -, sp) ==
+  forall u in set rng sp & is_Retired(u) => u.freedBy <= g
+init s == s = mk_DatabaseFile(0, {}, {|->})
+end
+
+operations
+  -- REQ-13: space is handed out only if no checkpoint, writer, or older reader still depends on it.
+  claim() b : BlockId
+  ext wr space
+  post b not in set dom space~ and space = space~ munion {b |-> <Reserved>};
+
+  -- Space written by a commit or checkpoint that did not happen is free at once.
+  abandon(b : BlockId)
+  ext wr space
+  pre b in set dom space and space(b) = <Reserved>
+  post space = {b} <-: space~;
+
+  -- REQ-9: the file moves from one complete checkpoint to the next in a single step.
+  -- covered: reserved blocks of the commits it consolidates and of its own image. kept: blocks it refers to.
+  -- REQ-13: older readers may still need whatever it covers or replaces without referring to it, so that is retired, not freed.
+  publish(commits : set of CommitId, covered : set of BlockId, kept : set of BlockId)
+  ext wr generation, content, space
+  pre content subset commits and
+      covered subset dom (space :> {<Reserved>}) and
+      kept subset covered union dom (space :> {<Current>})
+  post generation = generation~ + 1 and
+       content = commits and
+       space = space~ ++ {b |-> mk_Retired(generation) | b in set covered union dom (space~ :> {<Current>})}
+                      ++ {b |-> <Current> | b in set kept};
+
+  -- REQ-13: oldest is the generation that the longest-running reader started from;
+  -- only blocks retired by that generation or earlier become free.
+  reclaim(oldest : Generation)
+  ext rd generation
+      wr space
+  pre oldest <= generation
+  post space = {b |-> space~(b) | b in set dom space~ & not (is_Retired(space~(b)) and space~(b).freedBy <= oldest)};
+
+  -- REQ-9: after a restart no reader or unfinished writer remains; logged holds the blocks that recorded commits
+  -- not yet consolidated refer to, none of which may belong to the checkpoint.
+  reopen(logged : set of BlockId)
+  ext wr space
+  pre forall b in set logged inter dom space & space(b) <> <Current>
+  post space = (space~ :> {<Current>}) munion {b |-> <Reserved> | b in set logged};
+
+end duckdb_databaseFile

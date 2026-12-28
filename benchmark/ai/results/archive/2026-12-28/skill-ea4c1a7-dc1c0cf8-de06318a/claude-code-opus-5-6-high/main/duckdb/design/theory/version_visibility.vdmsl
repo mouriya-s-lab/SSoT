@@ -1,0 +1,68 @@
+-- @title: Version Visibility
+-- One rule for which changes an observer sees, shared by rows, schema objects, and lakehouse versions.
+-- Precision stops at commit order; how versions are stored and when old ones are reclaimed stay unspecified.
+module version_visibility
+exports
+  types
+    struct Committed; struct Standing; struct Lifetime
+  functions
+    sees : Standing * nat +> bool;
+    live : Lifetime * nat +> bool;
+    law_viewIsStable : nat1 * nat +> bool;
+    law_ownChangeSurvivesCommit : nat1 +> bool;
+    law_viewsOnlyGrow : Standing * nat * nat +> bool;
+    law_successionShowsExactlyOne : Lifetime * nat +> bool
+definitions
+types
+  -- A change that took effect as the at-th commit.
+  Committed :: at : nat1;
+  -- A change relative to one observer: its own, another's uncommitted one, or a committed one.
+  Standing = <Own> | <Foreign> | Committed;
+  -- The change that brought a version into being and the change, if any, that ended it.
+  Lifetime ::
+    began : Standing
+    ended : [Standing]
+  inv mk_Lifetime(b, e) ==
+    is_Committed(e) => is_Committed(b) and b.at <= e.at;
+
+functions
+  -- REQ-2: a view up to commit asOf holds its own changes and commits 1..asOf, and nothing else.
+  sees : Standing * nat +> bool
+  sees(s, asOf) ==
+    cases s:
+      <Own> -> true,
+      <Foreign> -> false,
+      mk_Committed(n) -> n <= asOf
+    end;
+
+  -- REQ-12: a version is live in a view that sees its beginning but not its end.
+  live : Lifetime * nat +> bool
+  live(l, asOf) ==
+    sees(l.began, asOf) and (l.ended = nil or not sees(l.ended, asOf));
+
+  -- Committing another's pending change after the view was fixed changes nothing in that view.
+  law_viewIsStable : nat1 * nat +> bool
+  law_viewIsStable(n, asOf) ==
+    n > asOf => (sees(mk_Committed(n), asOf) <=> sees(<Foreign>, asOf))
+  post RESULT;
+
+  -- A change its author saw while pending is seen by every view that includes its commit.
+  law_ownChangeSurvivesCommit : nat1 +> bool
+  law_ownChangeSurvivesCommit(n) ==
+    sees(<Own>, 0) <=> sees(mk_Committed(n), n)
+  post RESULT;
+
+  -- A later view sees everything an earlier view saw.
+  law_viewsOnlyGrow : Standing * nat * nat +> bool
+  law_viewsOnlyGrow(s, earlier, later) ==
+    earlier <= later and sees(s, earlier) => sees(s, later)
+  post RESULT;
+
+  -- When one version replaces another, a view that sees the first beginning finds exactly one of the two live.
+  law_successionShowsExactlyOne : Lifetime * nat +> bool
+  law_successionShowsExactlyOne(l, asOf) ==
+    l.ended <> nil and sees(l.began, asOf) =>
+      (live(l, asOf) <=> not live(mk_Lifetime(l.ended, nil), asOf))
+  post RESULT;
+
+end version_visibility

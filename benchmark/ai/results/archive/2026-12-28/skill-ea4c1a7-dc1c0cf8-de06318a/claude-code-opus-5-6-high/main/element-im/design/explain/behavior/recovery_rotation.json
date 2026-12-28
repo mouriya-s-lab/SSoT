@@ -1,0 +1,255 @@
+{
+  "schema": 1,
+  "carrier": "quint",
+  "module": "recovery_rotation",
+  "items": {
+    "action:beginRotation": {
+      "version": "sha256:cbeead5ee3159330",
+      "title": "开始更换密钥备份",
+      "description": "设备生成新的备份密钥，并在有密钥备份用到它之前先保存好。上一次更换还没完成的设备，不会再开始新的更换。REQ-25"
+    },
+    "action:createActive": {
+      "version": "sha256:ce9126897b6889a0",
+      "title": "新建密钥备份",
+      "description": "设备用新密钥建立密钥备份，并立即启用。在存放新的密封密钥之前，恢复密钥打不开这份备份。"
+    },
+    "action:stopDevice": {
+      "version": "sha256:dbb79fdecc86c0cf",
+      "title": "设备停止运行",
+      "description": "设备忘记尚未完成的步骤。重新启动后，已保存的备份密钥仍然存在。"
+    },
+    "action:storeSealed": {
+      "version": "sha256:9d2b2a510f3a5578",
+      "title": "存放新的密封密钥",
+      "description": "设备为自己新建的密钥备份存放密封的密钥，并取代原来存放的那个，即使那是另一台设备为更新的备份存放的。"
+    },
+    "gherkin": {
+      "version": "sha256:3fd0161f4e8055ab",
+      "gherkin": {
+        "feature": "多台设备更换密钥备份",
+        "narrative": "小李使用一部手机和一台笔记本电脑。更换密钥备份时无论出什么问题，都至少还有一种办法能打开它。",
+        "rules": [
+          {
+            "title": "当前的密钥备份始终能够打开",
+            "description": "REQ-25",
+            "scenarios": [
+              {
+                "title": "更换与故障任意交错",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小李的手机和笔记本电脑随时可能更换密钥备份"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "两台设备都可能中途停止"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "有一份正在使用的密钥备份"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "小李的恢复密钥能打开它，或者小李自己的某台设备保存着它的密钥"
+                  }
+                ],
+                "sourceKeys": [
+                  "property:safety"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "更换密钥备份可能成功，也可能中途停止",
+            "scenarios": [
+              {
+                "title": "成功更换",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小李已有一份密钥备份"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "小李的一台设备新建密钥备份，并存放了密封的密钥"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "新的密钥备份正在使用"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "小李的恢复密钥能打开它"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessReplaced"
+                ],
+                "traceTarget": "witnessReplaced"
+              },
+              {
+                "title": "设备在存放密封的密钥之前停止",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小李的恢复密钥能打开当前的密钥备份"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "小李的手机新建了一份密钥备份"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "手机在存放新的密封密钥之前停止运行"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "小李的恢复密钥打不开新的密钥备份"
+                  },
+                  {
+                    "keyword": "But",
+                    "text": "手机上仍保存着能打开它的密钥"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessStoppedBeforeStoring",
+                  "action:stopDevice"
+                ],
+                "traceTarget": "witnessStoppedBeforeStoring"
+              }
+            ]
+          },
+          {
+            "title": "两台设备可能同时更换密钥备份",
+            "scenarios": [
+              {
+                "title": "两台设备都进行到一半",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小李的手机和笔记本电脑都开始更换密钥备份"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "两台设备都新建了密钥备份"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "还有两个密封的密钥等待存放"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessRacingRotations"
+                ],
+                "traceTarget": "witnessRacingRotations"
+              },
+              {
+                "title": "密封的密钥存放顺序颠倒",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小李的手机新建了一份密钥备份"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "小李的笔记本电脑随后又新建了一份"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "笔记本电脑先存放密封的密钥，手机后存放"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "小李的恢复密钥打不开当前的密钥备份"
+                  },
+                  {
+                    "keyword": "But",
+                    "text": "笔记本电脑上仍保存着能打开它的密钥"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessStoredInOppositeOrder"
+                ],
+                "traceTarget": "witnessStoredInOppositeOrder"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:d15d8a108690d9f8",
+      "title": "多台设备更换密钥备份",
+      "summary": "更换密钥备份时，即使设备中途停止，也绝不能让恢复密钥和用户自己的所有设备都打不开它。",
+      "description": "用户有一部手机和一台笔记本电脑，两台设备都可以更换密钥备份。更换分三步：先在设备上保存新的备份密钥，再新建密钥备份，最后存放新的密封密钥。设备可能在两步之间停止运行，两台设备也可能同时更换。这里要检查的是：当前的密钥备份始终能够打开，要么靠恢复密钥，要么靠用户自己的某台设备。有一段时间，只靠恢复密钥可能还不够。如果用户恰好在这段时间丢失所有设备，当前密钥备份中的历史消息就找不回来了。",
+      "concern": [
+        "如果设备更换了密钥备份，却在存放新的密封密钥之前停止，或者两台设备同时更换，用户就可能得到一份谁也打不开的密钥备份，历史消息也随之丢失。REQ-25"
+      ]
+    },
+    "participant:crashEnv": {
+      "version": "sha256:8c90d759f948260b",
+      "title": "设备故障",
+      "description": "手机或笔记本电脑随时可能停止运行，例如应用被关闭或电量耗尽。"
+    },
+    "participant:ownDevice": {
+      "version": "sha256:492031491139d870",
+      "title": "用户自己的设备",
+      "description": "用户登录的手机和笔记本电脑。每台都可以一步一步地更换密钥备份。"
+    },
+    "property:safety": {
+      "version": "sha256:6e16d1fefbe4f7c8",
+      "title": "当前的密钥备份始终能够打开",
+      "description": "只要有正在使用的密钥备份，恢复密钥就能打开它，或者用户自己的设备中至少有一台保存着它的密钥。绝不会两种办法都打不开。REQ-25"
+    },
+    "target:witnessRacingRotations": {
+      "version": "sha256:bd4db7d573364c93",
+      "title": "两台设备同时更换密钥备份",
+      "description": "手机和笔记本电脑各自新建了密钥备份，但都还没有存放密封的密钥。"
+    },
+    "target:witnessReplaced": {
+      "version": "sha256:ecf98061af2943d5",
+      "title": "成功更换密钥备份",
+      "description": "新的密钥备份取代了早先的备份，密封的密钥已经存放，恢复密钥能打开新备份。"
+    },
+    "target:witnessStoppedBeforeStoring": {
+      "version": "sha256:335b5bcfcd55cfcf",
+      "title": "设备在存放密封的密钥之前停止",
+      "description": "设备更换了密钥备份，却在存放新的密封密钥之前停止。已存放的密封密钥仍属于早先的备份，因此只有这台设备能打开当前的备份。"
+    },
+    "target:witnessStoredInOppositeOrder": {
+      "version": "sha256:35ced48288a6078d",
+      "title": "密封的密钥存放顺序颠倒",
+      "description": "两台设备都顺利完成，没有任何故障。但备份较旧的那台设备最后才存放密封的密钥，因此恢复密钥打不开当前的密钥备份。"
+    },
+    "var:crashes": {
+      "version": "sha256:b2b3e8a42570ed6d",
+      "title": "停止次数",
+      "description": "到目前为止设备停止运行的次数。检查时最多考虑两次。"
+    },
+    "var:devices": {
+      "version": "sha256:0ffe00d71f74dd06",
+      "title": "自己的设备保存的内容",
+      "description": "手机和笔记本电脑上保存的备份密钥。设备重启后仍然存在。"
+    },
+    "var:toCreate": {
+      "version": "sha256:47835340545dabc2",
+      "title": "等待新建的密钥备份",
+      "description": "已保存新的备份密钥、但还没有为它新建密钥备份的设备。设备一旦停止，就会忘记这一步。"
+    },
+    "var:toStore": {
+      "version": "sha256:e231f36134ba595f",
+      "title": "等待存放的密封密钥",
+      "description": "已新建密钥备份、但还没有存放密封密钥的设备。设备一旦停止，就会忘记这一步。"
+    },
+    "var:vault": {
+      "version": "sha256:3661784d372cf075",
+      "title": "主服务器存放的内容",
+      "description": "用户的密钥备份和密封的密钥。设备停止运行不影响它们。"
+    }
+  }
+}

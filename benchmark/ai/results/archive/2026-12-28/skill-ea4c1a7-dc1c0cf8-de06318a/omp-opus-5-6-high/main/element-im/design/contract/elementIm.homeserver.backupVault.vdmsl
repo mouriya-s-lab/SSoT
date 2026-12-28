@@ -1,0 +1,132 @@
+-- @title: Encrypted Backup Vault
+-- Authoritative store, for one account, of message key backup versions and of the recovery secrets sealed under the recovery key.
+-- Precision stops at who can open what and which version accepts uploads; encrypted payloads stay opaque.
+module elementIm_homeserver_backupVault
+imports
+  from backup_key_rank
+    types KeyCopy
+    functions better,
+  from device_trust
+    types Identity
+exports
+  types
+    BackupLock; RecoveryKey; MessageKeyId;
+    struct Offer; struct Backup; struct Sealed; struct RecoveryBox; struct Shown; struct Fetched
+  functions
+    openers : RecoveryBox -> set of RecoveryKey;
+    sealedIdentities : RecoveryBox -> set of device_trust`Identity;
+    sealedLocks : RecoveryBox -> set of BackupLock;
+    offers : map nat1 to Backup * nat -> set of Offer;
+    kept : map MessageKeyId to backup_key_rank`KeyCopy * MessageKeyId * backup_key_rank`KeyCopy -> backup_key_rank`KeyCopy
+  operations
+    show : () ==> Shown;
+    createVersion : Offer ==> nat1;
+    upload : nat1 * MessageKeyId * backup_key_rank`KeyCopy ==> <Stored> | <NotWritable>;
+    fetch : nat1 * MessageKeyId ==> Fetched;
+    deleteVersion : nat1 ==> ();
+    sealSecrets : Sealed * RecoveryBox ==> <Stored> | <Outdated>
+definitions
+types
+  -- Names a backup key pair: anyone may encrypt to it, only a holder of its secret half opens it.
+  BackupLock = token;
+  RecoveryKey = token;
+  MessageKeyId = token;
+
+  -- What a client is shown of a backup: its lock and the identities that signed it.
+  Offer :: lock : BackupLock
+           signers : set of device_trust`Identity;
+  Backup :: offer : Offer
+            copies : map MessageKeyId to backup_key_rank`KeyCopy;
+  -- Which identity and which backup lock are sealed is visible to the account; their secret halves need opener.
+  Sealed :: opener : RecoveryKey
+            identities : set of device_trust`Identity
+            locks : set of BackupLock
+  inv s == card s.identities <= 1 and card s.locks <= 1;
+  RecoveryBox = Sealed | <NotSetUp>;
+  -- What any client of the account sees: the newest version number, the backup it still names, and the sealed secrets.
+  Shown :: version : nat
+           offered : set of Offer
+           recoveryBox : RecoveryBox
+  inv s == card s.offered <= 1 and (s.offered <> {} => s.version >= 1);
+  Fetched = backup_key_rank`KeyCopy | <Nothing>;
+
+state Vault of
+  versions : map nat1 to Backup
+  latest : nat
+  recoveryBox : RecoveryBox
+inv mk_Vault(vs, n, -) ==
+  forall v in set dom vs & v <= n
+init s == s = mk_Vault({|->}, 0, <NotSetUp>)
+end
+
+functions
+  openers : RecoveryBox -> set of RecoveryKey
+  openers(b) ==
+    cases b:
+      mk_Sealed(k, -, -) -> {k},
+      <NotSetUp> -> {}
+    end;
+
+  sealedIdentities : RecoveryBox -> set of device_trust`Identity
+  sealedIdentities(b) ==
+    cases b:
+      mk_Sealed(-, ids, -) -> ids,
+      <NotSetUp> -> {}
+    end;
+
+  sealedLocks : RecoveryBox -> set of BackupLock
+  sealedLocks(b) ==
+    cases b:
+      mk_Sealed(-, -, ls) -> ls,
+      <NotSetUp> -> {}
+    end;
+
+  -- REQ-33: only the version created last is ever current; deleting it leaves none.
+  offers : map nat1 to Backup * nat -> set of Offer
+  offers(vs, n) ==
+    { vs(v).offer | v in set dom vs & v = n };
+
+  -- REQ-34: the better of the stored and the offered copy.
+  kept : map MessageKeyId to backup_key_rank`KeyCopy * MessageKeyId * backup_key_rank`KeyCopy -> backup_key_rank`KeyCopy
+  kept(copies, m, offered) ==
+    if m in set dom copies then backup_key_rank`better(copies(m), offered) else offered;
+
+operations
+  show() r : Shown
+  ext rd versions, latest, recoveryBox
+  post r = mk_Shown(latest, offers(versions, latest), recoveryBox);
+
+  -- REQ-33: a new version supersedes every earlier one.
+  createVersion(o : Offer) r : nat1
+  ext wr versions, latest
+  post latest > latest~ and r = latest and
+       versions = versions~ munion {latest |-> mk_Backup(o, {|->})};
+
+  -- REQ-33, REQ-34: uploads reach the current version only.
+  upload(v : nat1, m : MessageKeyId, offered : backup_key_rank`KeyCopy) r : <Stored> | <NotWritable>
+  ext rd latest
+      wr versions
+  post if v in set dom versions~ and v = latest then
+         r = <Stored> and
+         versions = versions~ ++ {v |-> mu(versions~(v),
+           copies |-> versions~(v).copies ++ {m |-> kept(versions~(v).copies, m, offered)})}
+       else r = <NotWritable> and versions = versions~;
+
+  -- REQ-34, REQ-42: any version still stored gives back the copies it kept.
+  fetch(v : nat1, m : MessageKeyId) r : Fetched
+  ext rd versions
+  post r = if v in set dom versions and m in set dom versions(v).copies then versions(v).copies(m) else <Nothing>;
+
+  -- REQ-33: deleting the newest version never makes an earlier one writable again.
+  deleteVersion(v : nat1)
+  ext wr versions
+  post versions = {v} <-: versions~;
+
+  -- REQ-38: a recovery key other than the present opener opens nothing, and a request that did not know the present box never brings an older key back.
+  sealSecrets(s : Sealed, replaced : RecoveryBox) r : <Stored> | <Outdated>
+  ext wr recoveryBox
+  post if recoveryBox~ = replaced
+       then r = <Stored> and recoveryBox = s
+       else r = <Outdated> and recoveryBox = recoveryBox~;
+
+end elementIm_homeserver_backupVault

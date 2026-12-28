@@ -1,0 +1,195 @@
+specification {
+  element actor
+  element system
+  element container
+  element store
+  element component
+
+  tag external
+  tag contract
+  tag untrusted
+
+  deploymentNode host
+}
+
+model {
+  application = actor 'Application' {
+    description 'Program or command-line user that embeds the database, issues SQL, and controls transactions'
+  }
+
+  duckdb = system 'DuckDB' {
+    description 'In-process analytical relational database with local transactional storage and an optional lakehouse'
+
+    engine = container 'DuckDB Engine' {
+      technology 'Embedded C++ library'
+      description 'Runs every database function inside the process of the embedding application'
+
+      queries = component 'Query Processing' {
+        description 'Turns SQL statements into results'
+        metadata {
+          group 'Request entry'
+        }
+      }
+      attachments = component 'Database Attachment' {
+        description 'Attaches and detaches databases and keeps each one uniquely identified'
+        metadata {
+          group 'Request entry'
+        }
+      }
+      transactions = component 'Transaction Management' {
+        #contract
+        description 'Gives every transaction a stable view and decides which concurrent writes may commit'
+        metadata {
+          group 'Transactional core'
+        }
+      }
+      catalog = component 'Catalog' {
+        #contract
+        description 'Holds schema objects and their dependencies across concurrent schema changes'
+        metadata {
+          group 'Transactional core'
+        }
+      }
+      tables = component 'Table Storage' {
+        description 'Holds table rows and index entries for running transactions'
+        metadata {
+          group 'Transactional core'
+        }
+      }
+      recovery = component 'Checkpoint and Recovery' {
+        description 'Moves logged changes into the main file and rebuilds the database after a crash'
+      }
+      ducklake = component 'DuckLake Extension' {
+        description 'Optional add-on that manages lakehouse tables as an attached database'
+      }
+    }
+
+    mainFile = store 'Main Database File' {
+      #contract
+      technology 'Single DuckDB file'
+      description 'Checkpointed schema and table data of one local database'
+      metadata {
+        group 'Local database'
+      }
+    }
+    log = store 'Write-Ahead Log' {
+      #contract
+      technology 'Append-only log file'
+      description 'Committed changes that the main file does not contain yet'
+      metadata {
+        group 'Local database'
+      }
+    }
+    lakeCatalog = store 'Lakehouse Catalog' {
+      #contract
+      #contract
+      technology 'SQL database'
+      description 'Optional authoritative record of lakehouse versions and the data files each one contains'
+      metadata {
+        group 'Optional lakehouse'
+      }
+    }
+    lakeFiles = store 'Lakehouse Data Files' {
+      #contract
+      technology 'Parquet file storage'
+      description 'Optional storage for lakehouse table data and row deletions'
+      metadata {
+        group 'Optional lakehouse'
+      }
+    }
+  }
+
+  remoteFiles = system 'Remote Files' {
+    #external
+    description 'Files on web servers or object storage that queries read and write'
+  }
+  otherDatabases = system 'Other Database Systems' {
+    #external
+    description 'Separate database servers that queries can reach once attached'
+  }
+
+  application -> duckdb 'Runs SQL and controls transactions'
+  duckdb -> remoteFiles 'Reads and writes remote files'
+  duckdb -> otherDatabases 'Queries and modifies attached databases'
+
+  application -> duckdb.engine 'Runs SQL and controls transactions'
+  duckdb.engine -> duckdb.mainFile 'Loads and publishes checkpointed data'
+  duckdb.engine -> duckdb.log 'Records commits and recovers from them'
+  duckdb.engine -> duckdb.lakeCatalog 'Reads and publishes lakehouse versions'
+  duckdb.engine -> duckdb.lakeFiles 'Stores, reads, and removes data files'
+  duckdb.engine -> remoteFiles 'Reads and writes remote files'
+  duckdb.engine -> otherDatabases 'Queries and modifies attached databases'
+
+  application -> duckdb.engine.queries 'Submits SQL statements'
+  duckdb.engine.queries -> duckdb.engine.attachments 'Attaches and detaches databases'
+  duckdb.engine.queries -> duckdb.engine.transactions 'Starts, commits, and rolls back transactions'
+  duckdb.engine.queries -> duckdb.engine.catalog 'Looks up and changes schema objects'
+  duckdb.engine.queries -> duckdb.engine.tables 'Reads and modifies rows'
+  duckdb.engine.queries -> duckdb.engine.ducklake 'Reads, changes, and maintains lakehouse tables'
+  duckdb.engine.queries -> remoteFiles 'Reads and writes remote files'
+  duckdb.engine.queries -> otherDatabases 'Queries and modifies attached databases'
+  duckdb.engine.attachments -> duckdb.engine.recovery 'Opens and closes local databases'
+  duckdb.engine.attachments -> duckdb.engine.ducklake 'Opens and closes lakehouses'
+  duckdb.engine.transactions -> duckdb.engine.catalog 'Publishes or reverts schema changes'
+  duckdb.engine.transactions -> duckdb.engine.tables 'Publishes or reverts row changes'
+  duckdb.engine.transactions -> duckdb.engine.recovery 'Requests checkpoints'
+  duckdb.engine.transactions -> duckdb.log 'Records commits'
+  duckdb.engine.transactions -> duckdb.engine.ducklake 'Commits or rolls back lakehouse changes'
+  duckdb.engine.recovery -> duckdb.engine.transactions 'Checks which transactions are running'
+  duckdb.engine.recovery -> duckdb.engine.catalog 'Reads and rebuilds schema'
+  duckdb.engine.recovery -> duckdb.engine.tables 'Reads and rebuilds table data'
+  duckdb.engine.recovery -> duckdb.mainFile 'Loads and publishes checkpointed data'
+  duckdb.engine.recovery -> duckdb.log 'Replays and retires logged commits'
+  duckdb.engine.tables -> duckdb.mainFile 'Loads stored rows on demand'
+  duckdb.engine.ducklake -> duckdb.lakeCatalog 'Reads and publishes lakehouse versions'
+  duckdb.engine.ducklake -> duckdb.lakeFiles 'Stores, reads, and removes data files'
+}
+
+deployment {
+  host appHost 'Application host' {
+    description 'Machine running the application, with the engine in its process and the local database beside it'
+    instanceOf duckdb.engine
+    instanceOf duckdb.mainFile
+    instanceOf duckdb.log
+  }
+  host lakeHost 'Shared lakehouse services' {
+    description 'Optional database server and object storage that engines on several machines share'
+    instanceOf duckdb.lakeCatalog
+    instanceOf duckdb.lakeFiles
+  }
+  host outside 'External network' {
+    #untrusted
+    description 'Systems run by third parties'
+    instanceOf remoteFiles
+    instanceOf otherDatabases
+  }
+}
+
+views {
+  view index {
+    title 'DuckDB System Context'
+    description 'Who uses DuckDB and which external systems it reaches'
+    include *
+  }
+
+  view duckdbView of duckdb {
+    title 'DuckDB Containers'
+    description 'The embedded engine, the stores it owns, and the optional lakehouse stores'
+    include *
+  }
+
+  view engineView of duckdb.engine {
+    title 'DuckDB Engine Components'
+    description 'Responsibilities inside the embedded engine and how they reach the stores'
+    include *
+  }
+
+  deployment view deployed {
+    title 'DuckDB Deployment'
+    description 'Where the engine and its stores run and where the untrusted boundary lies'
+    include appHost.**
+    include lakeHost.**
+    include outside.**
+    exclude * -> * where source.kind is component or target.kind is component
+  }
+}

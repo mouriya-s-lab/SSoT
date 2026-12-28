@@ -1,0 +1,517 @@
+{
+  "schema": 1,
+  "carrier": "quint",
+  "module": "commit_visibility",
+  "items": {
+    "action:acknowledge": {
+      "version": "sha256:7e902f616a362360",
+      "title": "告知客户端提交成功",
+      "description": "引擎只对已确认持久的提交告知客户端完成（REQ-3）。即使之后有一次落盘失败，仍可给出这一答复。",
+      "section": "持久性"
+    },
+    "action:beginTxn": {
+      "version": "sha256:3b1508228713c0a1",
+      "title": "开始事务",
+      "description": "客户端开始一个事务。该事务能看到所有已确认持久的提交，除此之外一个也看不到（REQ-4）。",
+      "section": "事务"
+    },
+    "action:confirmDurable": {
+      "version": "sha256:add383505103dc70",
+      "title": "确认提交已持久",
+      "description": "只有某个提交及其之前的所有提交都已安全落盘，引擎才让新事务看到它（REQ-4）。",
+      "section": "持久性"
+    },
+    "action:crash": {
+      "version": "sha256:2ea0d0465a9a0a4b",
+      "title": "进程崩溃并重启",
+      "description": "引擎终止并开始新一轮运行。正在等待答复的客户端收不到答复；日志和客户端已得知的内容保留。",
+      "section": "崩溃与重启"
+    },
+    "action:enterOrder": {
+      "version": "sha256:6f67e432ab903dc9",
+      "title": "排定提交顺序",
+      "description": "已写入日志的提交排到提交顺序末尾，其事务随之结束。新事务还看不到这个提交。",
+      "section": "事务"
+    },
+    "action:openLog": {
+      "version": "sha256:50007f135dba5930",
+      "title": "打开日志",
+      "description": "重启后的引擎打开日志。日志末尾的提交可能缺失，但只限于尚未落盘的提交（REQ-7）。",
+      "section": "崩溃与重启"
+    },
+    "action:readRows": {
+      "version": "sha256:8c372498e841984c",
+      "title": "读取数据",
+      "description": "客户端读取其事务能看到的提交，此后可能据此采取行动（REQ-4）。",
+      "section": "事务"
+    },
+    "action:recordCommit": {
+      "version": "sha256:27063bf6c8af94a0",
+      "title": "将提交写入日志",
+      "description": "引擎把进行中事务的提交写入日志。提交逐个写入，因此日志中的顺序就是生效顺序（REQ-2）。",
+      "section": "事务"
+    },
+    "action:refuseCommit": {
+      "version": "sha256:9ca9ea993acb83d8",
+      "title": "拒绝提交",
+      "description": "事务在提交写入日志之前失败，例如发生冲突。客户端得知该提交没有发生。",
+      "section": "事务"
+    },
+    "action:reportDoubt": {
+      "version": "sha256:e9e2f3b02091e1e0",
+      "title": "告知客户端结果存疑",
+      "description": "落盘失败后，对尚未确认持久的提交，引擎告知客户端结果未知，绝不会声称提交没有发生（REQ-7）。",
+      "section": "持久性"
+    },
+    "action:restoreOrder": {
+      "version": "sha256:2a5cba01d80bbb2a",
+      "title": "恢复提交顺序",
+      "description": "日志中的全部提交成为新的提交顺序，新事务都能看到。随后引擎重新接受请求。",
+      "section": "崩溃与重启"
+    },
+    "action:syncDurable": {
+      "version": "sha256:7db9e269d3d02402",
+      "title": "落盘成功",
+      "description": "一次成功落盘会使此前写入日志的所有提交都安全保存（REQ-3）。",
+      "section": "持久性"
+    },
+    "action:syncFails": {
+      "version": "sha256:d4a7e9009c6ef982",
+      "title": "落盘失败",
+      "description": "落盘失败后，引擎不再接受请求，直到重启（REQ-6）。失败前尚未确认持久的提交，结果存疑（REQ-7）。",
+      "section": "持久性"
+    },
+    "gherkin": {
+      "version": "sha256:10d5f9baf5a97bc1",
+      "gherkin": {
+        "feature": "提交可见性与持久性",
+        "narrative": "客户端读到和得知的提交结果，绝不会与引擎重启后恢复的内容相矛盾。",
+        "rules": [
+          {
+            "title": "客户端只会读到崩溃后仍会保留的提交（REQ-4）",
+            "sourceKeys": [
+              "property:observedSurvives"
+            ],
+            "scenarios": [
+              {
+                "title": "新事务看不到尚未落盘的提交",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "较早的一个提交已确认持久"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "之后的一个提交仍在等待落盘"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "客户端开始一个事务"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "该事务能看到较早的提交"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "该事务看不到之后的提交"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessSnapshotExcludesPending"
+                ],
+                "traceTarget": "witnessSnapshotExcludesPending"
+              },
+              {
+                "title": "提交落盘后变为可见",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "某个提交及其之前的所有提交都已安全落盘"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "引擎确认该提交已持久"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "此后开始的事务都能看到它"
+                  }
+                ],
+                "sourceKeys": [
+                  "action:confirmDurable",
+                  "action:beginTxn"
+                ]
+              },
+              {
+                "title": "已读到的提交在崩溃后不丢失",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "客户端已读到某个提交"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "进程崩溃，引擎重启"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "新事务能看到该提交"
+                  }
+                ],
+                "sourceKeys": [
+                  "property:observedSurvives"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "已告知成功的提交不丢失（REQ-3、REQ-7）",
+            "sourceKeys": [
+              "property:acknowledgedSurvives"
+            ],
+            "scenarios": [
+              {
+                "title": "告知客户端提交成功",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "某个提交已确认持久"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "引擎告知客户端该提交已完成"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "此后无论何时崩溃，该提交都不会丢失"
+                  }
+                ],
+                "sourceKeys": [
+                  "property:acknowledgedSurvives"
+                ]
+              },
+              {
+                "title": "之后的落盘失败",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "某个提交已确认持久，之后有一次落盘失败"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "引擎重启"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "已确认持久的提交仍然都在"
+                  }
+                ],
+                "sourceKeys": [
+                  "property:acknowledgedSurvives"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "落盘失败时，依赖它的提交都不会告知成功（REQ-6、REQ-7）",
+            "sourceKeys": [
+              "action:syncFails",
+              "action:reportDoubt"
+            ],
+            "scenarios": [
+              {
+                "title": "一次落盘失败影响多个提交",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "日志中有两个提交在等待同一次落盘"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "落盘失败"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "两个提交都不会告知成功"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "引擎不再接受请求，直到重启"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "只能告知客户端这两个提交结果存疑"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessSharedSyncFails"
+                ],
+                "traceTarget": "witnessSharedSyncFails"
+              },
+              {
+                "title": "结果存疑的提交在重启后恢复",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "某个提交已告知客户端结果存疑"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "客户端已读到另一个提交"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "引擎重启，并在日志中找到结果存疑的提交"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "新事务能看到这个结果存疑的提交"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "新事务仍能看到另一个提交"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessDoubtfulReturns"
+                ],
+                "traceTarget": "witnessDoubtfulReturns"
+              },
+              {
+                "title": "结果存疑的提交在重启后消失",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "某个提交已告知客户端结果存疑"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "另一个提交已告知成功"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "引擎重启，日志中没有结果存疑的提交"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "已告知成功的提交仍然都在"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessDoubtfulLost"
+                ],
+                "traceTarget": "witnessDoubtfulLost"
+              }
+            ]
+          },
+          {
+            "title": "已告知未发生的提交不会重新出现（REQ-7）",
+            "sourceKeys": [
+              "property:refusedNeverReturns"
+            ],
+            "scenarios": [
+              {
+                "title": "未发生的提交在重启后没有出现",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "某个事务在提交写入日志之前失败"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "客户端已得知该提交没有发生"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "进程崩溃，引擎重启并恢复了其他提交"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "恢复出的提交中没有这个未发生的提交"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessRefusedStaysAway"
+                ],
+                "traceTarget": "witnessRefusedStaysAway"
+              }
+            ]
+          },
+          {
+            "title": "客户端已知的提交始终可见（REQ-3、REQ-4）",
+            "sourceKeys": [
+              "property:knownStaysVisible"
+            ],
+            "scenarios": [
+              {
+                "title": "重启后开始事务",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "客户端已读到一些提交，并得知另一些提交已完成"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "引擎重启后，客户端开始一个事务"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "该事务能看到所有这些提交"
+                  }
+                ],
+                "sourceKeys": [
+                  "property:knownStaysVisible"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:9376d22a983704be",
+      "title": "提交可见性与持久性",
+      "summary": "对照客户端读到和得知的提交结果，与引擎在落盘失败或崩溃后恢复出的内容。自动推演最多覆盖 3 个事务、4 个提交和 3 次崩溃，每次崩溃最多丢失 2 个提交。",
+      "concern": [
+        "客户端已读到或已得知成功的提交，重启后可能消失（REQ-3、REQ-4）。",
+        "客户端已得知没有发生的提交，重启后可能重新出现（REQ-7）。"
+      ]
+    },
+    "participant:client": {
+      "version": "sha256:f101188304f4accb",
+      "title": "客户端",
+      "description": "开始事务、读取数据，并根据读到的内容和收到的答复采取行动。"
+    },
+    "participant:crashEnv": {
+      "version": "sha256:9ef8a328bbe89323",
+      "title": "进程崩溃",
+      "description": "可在任意时刻使引擎终止。日志和客户端已得知的内容会保留。"
+    },
+    "participant:engine": {
+      "version": "sha256:55ccacbb8bea3c70",
+      "title": "数据库引擎",
+      "description": "在应用程序内运行，负责把提交写入日志、排定顺序、确认持久、答复客户端，并在重启后恢复提交顺序。"
+    },
+    "property:acknowledgedSurvives": {
+      "version": "sha256:30379cc1b78b5423",
+      "title": "已告知成功的提交不丢失",
+      "description": "每个已告知客户端完成的提交都已安全落盘，即使之后有一次落盘失败也不受影响（REQ-3、REQ-7）。"
+    },
+    "property:knownStaysVisible": {
+      "version": "sha256:2bb128ee1a4386de",
+      "title": "客户端已知的提交始终可见",
+      "description": "只要引擎在提供服务，包括重启之后，新事务都能看到客户端已读到或已得知成功的所有提交（REQ-3、REQ-4）。"
+    },
+    "property:observedSurvives": {
+      "version": "sha256:21cef3173edc1d5d",
+      "title": "客户端已读到的提交不丢失",
+      "description": "客户端读到过的每个提交都已安全落盘，因此此刻崩溃也不会使它消失（REQ-4）。"
+    },
+    "property:refusedNeverReturns": {
+      "version": "sha256:4419736aceb2b9c1",
+      "title": "已告知未发生的提交不会重新出现",
+      "description": "客户端已得知没有发生的提交绝不会出现在日志中，因此重启后不会恢复出来（REQ-7）。"
+    },
+    "property:safety": {
+      "version": "sha256:834d6802442273f3",
+      "title": "客户端得知的结果始终成立",
+      "description": "任何时刻都同时满足：客户端已读到或已得知成功的提交在崩溃后不丢失；已告知未发生的提交不会重新出现；新事务能看到客户端已知的所有提交（REQ-3、REQ-4、REQ-7）。"
+    },
+    "target:witnessDoubtfulLost": {
+      "version": "sha256:c11c3f5e6446eec4",
+      "title": "结果存疑的提交在重启后消失",
+      "description": "引擎刚刚重启，一个曾告知结果存疑的提交已经消失，而已告知成功的提交还在（REQ-3、REQ-7）。"
+    },
+    "target:witnessDoubtfulReturns": {
+      "version": "sha256:96d5e5eb2477a872",
+      "title": "结果存疑的提交在重启后恢复",
+      "description": "引擎刚刚重启，一个曾告知结果存疑的提交已恢复出来；客户端在重启前读到过的另一个提交也还在（REQ-7）。"
+    },
+    "target:witnessRefusedStaysAway": {
+      "version": "sha256:4626a26c6770ef05",
+      "title": "未发生的提交在重启后没有出现",
+      "description": "引擎刚刚重启并恢复了其他提交，而已告知未发生的提交没有重新出现（REQ-7）。"
+    },
+    "target:witnessSharedSyncFails": {
+      "version": "sha256:f060cab0f1367212",
+      "title": "一次落盘失败影响多个提交",
+      "description": "至少有两个提交在等待同一次落盘时，落盘失败。这些提交都不能告知成功（REQ-6）。"
+    },
+    "target:witnessSnapshotExcludesPending": {
+      "version": "sha256:f4e0e35ad748f245",
+      "title": "新事务看不到尚未落盘的提交",
+      "description": "一个事务刚刚开始。它能看到较早的提交，但看不到仍在等待落盘的提交（REQ-4）。"
+    },
+    "var:acknowledged": {
+      "version": "sha256:63d6d7c1829f323e",
+      "title": "已告知成功的提交",
+      "description": "客户端已得知完成的提交。引擎崩溃后，客户端仍然记得。"
+    },
+    "var:doubtful": {
+      "version": "sha256:7f40977510bce7c0",
+      "title": "结果存疑的提交",
+      "description": "因落盘失败，客户端被告知可能发生、也可能没有发生的提交（REQ-7）。"
+    },
+    "var:epoch": {
+      "version": "sha256:e874c475d8b837e0",
+      "title": "引擎运行轮次",
+      "description": "记录引擎的运行次数。从 0 开始，每次崩溃重启加 1。"
+    },
+    "var:log": {
+      "version": "sha256:fb3d1fffd3d37db1",
+      "title": "预写日志",
+      "description": "已记录的提交，以及其中哪些仍可能因崩溃丢失。"
+    },
+    "var:observed": {
+      "version": "sha256:cfe740cd06471ac8",
+      "title": "客户端已读到的提交",
+      "description": "至少有一个客户端看到过其内容的提交。引擎崩溃后，客户端仍然记得。"
+    },
+    "var:refused": {
+      "version": "sha256:2aa6cc560d71adb6",
+      "title": "已告知未发生的提交",
+      "description": "客户端已得知没有发生的提交。引擎崩溃后，客户端仍然记得。"
+    },
+    "var:serving": {
+      "version": "sha256:461d664062104075",
+      "title": "正在提供服务的引擎",
+      "description": "当前接受请求的引擎运行轮次。崩溃或落盘失败后为空，直到重启完成。"
+    },
+    "var:toAnswer": {
+      "version": "sha256:507afbfa5c4e144a",
+      "title": "等待答复的提交",
+      "description": "尚未把结果告知客户端的提交。引擎崩溃后，这些客户端收不到答复。"
+    },
+    "var:toEnter": {
+      "version": "sha256:f0661cf25cfdcadf",
+      "title": "等待排定顺序的提交",
+      "description": "已写入日志、但尚未排入提交顺序的提交及其事务。同一时间最多只有一个。"
+    },
+    "var:toOpen": {
+      "version": "sha256:20c60eb58060dba9",
+      "title": "重启后等待打开日志",
+      "description": "崩溃后已重启、但尚未打开日志的引擎运行轮次。"
+    },
+    "var:toRestore": {
+      "version": "sha256:8f59ad3f9f77f0a0",
+      "title": "重启后等待恢复提交顺序",
+      "description": "已打开日志、但尚未据此恢复提交顺序的引擎运行轮次。"
+    },
+    "var:txns": {
+      "version": "sha256:d5a7c3eb56e0ad4f",
+      "title": "提交顺序与进行中的事务",
+      "description": "提交的先后顺序、其中多少个已确认能在崩溃后保留，以及每个进行中的事务能看到什么。"
+    }
+  }
+}

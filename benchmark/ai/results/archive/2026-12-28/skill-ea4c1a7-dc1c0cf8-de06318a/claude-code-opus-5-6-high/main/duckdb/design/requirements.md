@@ -1,0 +1,42 @@
+# DuckDB Requirements
+
+- REQ-1 ACID transaction management with MVCC
+  - all: structure, contract
+- REQ-2 Concurrent writes of a row conflict, whether they delete or update it, whichever columns they change
+  - all: theory, contract
+- REQ-3 Prior to committing a transaction it writes the changes the transaction made to the database to the log, which can then be replayed upon startup in case the server crashes or is shut down.
+  - "Prior to committing a transaction it writes the changes the transaction made to the database to the log": structure, behavior
+  - "which can then be replayed upon startup in case the server crashes or is shut down.": contract, behavior
+- REQ-4 A failed shared fsync acknowledges no commit and fails stop
+  - all: contract, behavior
+- REQ-5 Blocks a checkpoint frees are reused only once the transactions that started before it have ended
+  - all: contract, behavior
+- REQ-6 Reject a member drop racing a dependency creation
+  - all: contract
+- REQ-7 Whether to run a checkpoint on successful shutdown and delete the WAL, to leave only a single database file behind.
+  - all: structure, code
+- REQ-8 a single transaction can only write to a single attached database.
+  - all: code
+- REQ-9 ensure we only ever open a single database file once
+  - all: code
+- REQ-10 Verify foreign key constraints remain consistent also when dealing with multiple transactions
+  - all: unformalized
+- REQ-11 A duplicate key that is only detected at COMMIT fails the transaction without invalidating the database
+  - all: code
+- REQ-12 stores table metadata in a SQL database ... while still providing ACID transactions, snapshots, and time travel.
+  - "stores table metadata in a SQL database": structure
+  - "ACID transactions, snapshots, and time travel.": theory, contract
+- REQ-13 Commits a set of changes atomically.
+  - all: contract
+- REQ-14 If the transaction conflicts with a transaction that committed after its snapshot, the server retries the commit when that is safe; otherwise it fails
+  - all: contract
+- REQ-15 A commit that was published is never run again.
+  - all: contract
+- REQ-16 A client keeps the files of a commit that fails with an IO error.
+  - all: behavior
+- REQ-17 Expiring snapshots removes exactly the files whose range no remaining snapshot lies in
+  - all: contract
+- REQ-18 orphan cleanup keeps the files written by open transactions
+  - all: behavior
+- REQ-19 we can never delete the most recent snapshot
+  - all: contract

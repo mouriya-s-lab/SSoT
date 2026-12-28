@@ -1,0 +1,491 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "lake_conflict",
+  "items": {
+    "fn:conflicts": {
+      "version": "sha256:5b69d1c73c20588f",
+      "title": "Does the Later Change Conflict?",
+      "description": "Compares a transaction that wants to commit with one that has committed after the first one's snapshot. They conflict in three cases. (1) Both deleted rows from or compacted the same data file (REQ-28, REQ-31). (2) The later one attempted a delete, or inserted rows because it found them missing, and the earlier one added rows (REQ-27, REQ-29). (3) The later one added rows and the earlier one deleted rows (REQ-30). Therefore at most one of two concurrent inserts that relied on the same missing key commits."
+    },
+    "fn:law_absenceCheckIsProtected": {
+      "version": "sha256:7f56fe4b35005a83",
+      "title": "An Insert That Relied on a Missing Key Is Protected",
+      "description": "An insert made because a query found the key missing always conflicts with rows added to the table meanwhile (REQ-27). Of two concurrent inserts of the same missing key, at most one commits."
+    },
+    "fn:law_appendSeesConcurrentDeletion": {
+      "version": "sha256:98a74271d721f119",
+      "title": "Added Rows Conflict With Rows Deleted Meanwhile",
+      "description": "A transaction that added rows conflicts with an earlier commit that deleted rows from the same table, whichever data file held them (REQ-30). A delete that matched no rows does not count here."
+    },
+    "fn:law_deleteSeesConcurrentAppend": {
+      "version": "sha256:19c3b004044467fb",
+      "title": "A Delete Conflicts With Rows Added Meanwhile",
+      "description": "A transaction that attempted a delete conflicts with an earlier commit that added rows to the table, even if the delete matched no rows (REQ-29)."
+    },
+    "fn:law_deletesInOtherFilesCommute": {
+      "version": "sha256:77e2adb5f65ccc0c",
+      "title": "Deletes in Different Data Files Can Both Commit",
+      "description": "Two transactions that only delete rows do not block each other if they changed no data file in common (REQ-28)."
+    },
+    "fn:law_plainAppendsCommute": {
+      "version": "sha256:bd6d381066381b04",
+      "title": "Ordinary Inserts Can Both Commit",
+      "description": "Two transactions that only add rows do not block each other, provided that neither relied on a missing key (REQ-27)."
+    },
+    "fn:law_sameFileConflicts": {
+      "version": "sha256:92b10f61f1375c55",
+      "title": "Changes to the Same Data File Conflict",
+      "description": "If two transactions deleted rows from or compacted the same data file, the later one cannot commit on top of the earlier one (REQ-28, REQ-31)."
+    },
+    "fn:touched": {
+      "version": "sha256:7cffe2dbb8f5bfe4",
+      "title": "Data Files Changed",
+      "description": "Lists the data files from which a transaction deleted rows or that it compacted. Both count as changes to the same file (REQ-28, REQ-31)."
+    },
+    "gherkin": {
+      "version": "sha256:b3a12b1ecf9e7d48",
+      "gherkin": {
+        "feature": "Lake Change Conflicts",
+        "narrative": "States when a transaction conflicts with a change that another transaction committed to the same table. Design option (absencechecked): an insert that relied on a missing key is refused if rows were added meanwhile.",
+        "rules": [
+          {
+            "id": "rule:type:TableChange",
+            "title": "Changes to One Table",
+            "description": "The recorded activities always match the recorded data files.",
+            "sourceKeys": [
+              "type:TableChange"
+            ],
+            "scenarios": [
+              {
+                "id": "type:TableChange:1",
+                "title": "Deleting rows from a data file counts as a delete",
+                "kind": "invariant",
+                "tags": [
+                  "Value rule"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a transaction deleted rows from a data file"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "its changes to the table are recorded"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the record states that it attempted a delete"
+                  }
+                ],
+                "sourceKeys": [
+                  "type:TableChange"
+                ]
+              },
+              {
+                "id": "type:TableChange:2",
+                "title": "Relying on missing rows counts as adding rows",
+                "kind": "invariant",
+                "tags": [
+                  "Value rule"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a transaction inserted rows because a query found them missing"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "its changes to the table are recorded"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the record states that it added rows"
+                  }
+                ],
+                "sourceKeys": [
+                  "type:TableChange"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:fn:law_sameFileConflicts",
+            "title": "Changes to the Same Data File Conflict",
+            "description": "Two concurrent changes to one data file cannot both commit (REQ-28, REQ-31).",
+            "sourceKeys": [
+              "fn:law_sameFileConflicts"
+            ],
+            "scenarios": [
+              {
+                "id": "fn:law_sameFileConflicts:1",
+                "title": "Two transactions delete from the same data file",
+                "kind": "law",
+                "tags": [
+                  "Shared rule"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "transactions A and B read the same lake version"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "both deleted rows from the same data file"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "A has committed"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "B tries to commit"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "B conflicts with A"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:law_sameFileConflicts"
+                ]
+              },
+              {
+                "id": "fn:law_sameFileConflicts:2",
+                "title": "A transaction compacts a data file that another one deleted from",
+                "kind": "law",
+                "tags": [
+                  "Shared rule"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "transactions A and B read the same lake version"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "A deleted rows from a data file and has committed"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "B compacted the same data file"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "B tries to commit"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "B conflicts with A"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:law_sameFileConflicts"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:fn:law_deletesInOtherFilesCommute",
+            "title": "Deletes in Different Data Files Can Both Commit",
+            "description": "Transactions that only delete do not block each other unless they changed the same data file (REQ-28).",
+            "sourceKeys": [
+              "fn:law_deletesInOtherFilesCommute"
+            ],
+            "scenarios": [
+              {
+                "id": "fn:law_deletesInOtherFilesCommute:1",
+                "title": "Two transactions delete from different data files",
+                "kind": "law",
+                "tags": [
+                  "Shared rule"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "transactions A and B only deleted rows from the table"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "they changed no data file in common"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "A has committed"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "B tries to commit"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "B does not conflict with A"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:law_deletesInOtherFilesCommute"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:fn:law_deleteSeesConcurrentAppend",
+            "title": "A Delete Conflicts With Rows Added Meanwhile",
+            "description": "A delete counts even if it matched no rows (REQ-29).",
+            "sourceKeys": [
+              "fn:law_deleteSeesConcurrentAppend"
+            ],
+            "scenarios": [
+              {
+                "id": "fn:law_deleteSeesConcurrentAppend:1",
+                "title": "A delete that matched nothing meets newly added rows",
+                "kind": "law",
+                "tags": [
+                  "Shared rule"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "transaction B tried to delete a key that was not in the table"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "transaction A has meanwhile added rows to the table and committed"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "B tries to commit"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "B conflicts with A"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:law_deleteSeesConcurrentAppend"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:fn:law_appendSeesConcurrentDeletion",
+            "title": "Added Rows Conflict With Rows Deleted Meanwhile",
+            "description": "This holds whichever data file held the deleted rows (REQ-30).",
+            "sourceKeys": [
+              "fn:law_appendSeesConcurrentDeletion"
+            ],
+            "scenarios": [
+              {
+                "id": "fn:law_appendSeesConcurrentDeletion:1",
+                "title": "An insert meets rows deleted by another transaction",
+                "kind": "law",
+                "tags": [
+                  "Shared rule"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "transaction B inserted rows into the table"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "transaction A has meanwhile deleted rows from the table and committed"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "B tries to commit"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "B conflicts with A"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:law_appendSeesConcurrentDeletion"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:fn:law_plainAppendsCommute",
+            "title": "Ordinary Inserts Can Both Commit",
+            "description": "Transactions that only add rows do not block each other (REQ-27).",
+            "sourceKeys": [
+              "fn:law_plainAppendsCommute"
+            ],
+            "scenarios": [
+              {
+                "id": "fn:law_plainAppendsCommute:1",
+                "title": "Two transactions only insert rows",
+                "kind": "law",
+                "tags": [
+                  "Shared rule"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "transactions A and B only added rows to the table"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "neither relied on a missing key"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "A has committed"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "B tries to commit"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "B does not conflict with A"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:law_plainAppendsCommute"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:fn:law_absenceCheckIsProtected",
+            "title": "An Insert That Relied on a Missing Key Is Protected",
+            "description": "Rows added meanwhile always refuse such an insert (REQ-27).",
+            "sourceKeys": [
+              "fn:law_absenceCheckIsProtected"
+            ],
+            "scenarios": [
+              {
+                "id": "fn:law_absenceCheckIsProtected:1",
+                "title": "The table received other rows meanwhile",
+                "kind": "law",
+                "tags": [
+                  "Shared rule"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "transaction B found a key missing and inserted it"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "transaction A has meanwhile added rows to the table and committed"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "B tries to commit"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "B conflicts with A"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:law_absenceCheckIsProtected"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:fn:conflicts",
+            "title": "Does the Later Change Conflict?",
+            "description": "The order of the commits matters, because only the later transaction is checked.",
+            "sourceKeys": [
+              "fn:conflicts"
+            ],
+            "scenarios": [
+              {
+                "id": "fn:conflicts:1",
+                "title": "Two transactions insert the same missing key",
+                "kind": "behavior",
+                "tags": [
+                  "Conflict decision"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "transactions A and B each found the same key missing and inserted it"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "A has committed"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "B tries to commit"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "B conflicts with A"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "only A's row with that key is published"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:conflicts"
+                ]
+              },
+              {
+                "id": "fn:conflicts:2",
+                "title": "An insert follows a delete that matched nothing",
+                "kind": "behavior",
+                "tags": [
+                  "Conflict decision"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "transaction A attempted a delete that matched no rows and has committed"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "A added no rows"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "transaction B only inserted rows"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "B tries to commit"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "B does not conflict with A"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:conflicts"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:b9553ade441b3925",
+      "title": "Lake Change Conflicts",
+      "summary": "Decides whether a DuckLake transaction may still commit after another transaction has changed the same table (REQ-27, REQ-28, REQ-29, REQ-30, REQ-31). It does not matter whether deleted rows are recorded in a delete file or in the catalog (REQ-28). Rows that were never stored in a data file are not covered. Design option (absencechecked): an insert that relied on a missing key is refused if another transaction has added rows to the table meanwhile. Of two concurrent transactions that each find the same key missing and insert it, at most one commits (REQ-27)."
+    },
+    "type:Activity": {
+      "version": "sha256:43cc6775d135fc46",
+      "title": "Kind of Table Activity",
+      "description": "What a transaction did in a table that matters for conflicts. A delete counts even if it matched no rows (REQ-29). An insert that relied on a missing key is recorded separately from an ordinary insert (REQ-27).",
+      "quotes": {
+        "Append": "Added rows",
+        "Delete": "Attempted to delete rows",
+        "AbsenceCheck": "Added rows because a query found them missing"
+      }
+    },
+    "type:TableChange": {
+      "version": "sha256:360b2cf2fae2f03f",
+      "title": "Changes to One Table",
+      "description": "What one transaction did to one table: its kinds of activity, the data files from which it deleted rows, and the data files that it compacted. A transaction that deleted rows from a file always counts as having attempted a delete. A transaction that relied on missing rows always counts as having added rows."
+    }
+  }
+}

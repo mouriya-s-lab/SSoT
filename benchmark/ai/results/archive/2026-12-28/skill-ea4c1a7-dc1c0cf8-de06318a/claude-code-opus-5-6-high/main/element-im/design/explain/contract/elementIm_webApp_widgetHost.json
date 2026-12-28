@@ -1,0 +1,289 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "elementIm_webApp_widgetHost",
+  "items": {
+    "field:answers": {
+      "version": "sha256:e3cdb0b2090e1eec",
+      "title": "已记住的答复",
+      "description": "针对每一组权限、使用位置和网址，用户最近一次给出的答复（REQ-34）。"
+    },
+    "fn:loadsUnasked": {
+      "version": "sha256:418093a22569f2db",
+      "title": "网址是否可以免询问加载",
+      "description": "待定问题：是否有网址可以不先询问用户就加载。对所有网址都询问，也是允许的做法。"
+    },
+    "gherkin": {
+      "version": "sha256:9d69e2d307cf6a2a",
+      "title": "网页应用权限",
+      "gherkin": {
+        "feature": "网页应用权限",
+        "background": [
+          {
+            "keyword": "Given",
+            "text": "用户的设备会记住允许过哪些网页应用"
+          }
+        ],
+        "rules": [
+          {
+            "title": "按用户的答复处理",
+            "description": "一次答复只对应一种权限、一个位置和一个网址（REQ-33、REQ-34）。",
+            "sourceKeys": [
+              "op:remember",
+              "op:request"
+            ],
+            "scenarios": [
+              {
+                "title": "用户允许过该请求",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "用户允许某个网页应用访问某个房间"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "同一网址的网页应用在同一房间再次请求该权限"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "直接同意，不再询问"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:remember",
+                  "op:request"
+                ]
+              },
+              {
+                "title": "用户不允许该请求",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "用户不允许某个网页应用访问某个房间"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "同一网址的网页应用在同一房间再次请求该权限"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "请求被拒绝"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:remember",
+                  "op:request"
+                ]
+              },
+              {
+                "title": "用户改变主意",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "用户曾允许某个网页应用访问某个房间"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "用户后来改为不允许"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "该网页应用下次请求同一权限时会被拒绝"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:remember",
+                  "op:request"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "没有答复时询问用户",
+            "description": "没有用户在本设备上的答复，就不会放行房间访问或透露身份（REQ-33）。",
+            "sourceKeys": [
+              "op:request",
+              "fn:loadsUnasked"
+            ],
+            "scenarios": [
+              {
+                "title": "网页应用首次请求获知身份",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "用户从未在本设备上答复过某个网页应用能否获知自己的身份"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "该网页应用请求获知用户身份"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "询问用户"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:request"
+                ]
+              },
+              {
+                "title": "首次打开网页应用",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "用户从未答复过某个网址能否在某个房间加载"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "该网页应用在那里被打开"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "询问用户，除非该网址属于免询问的网址"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "是否有免询问的网址、有哪些，目前仍待定"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:request",
+                  "fn:loadsUnasked"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "答复不会沿用到别处",
+            "description": "换了位置、网址或权限种类，都需要单独答复（REQ-34、REQ-35）。",
+            "sourceKeys": [
+              "op:request",
+              "type:Use"
+            ],
+            "scenarios": [
+              {
+                "title": "修改后的网页应用不沿用原有权限",
+                "kind": "forbidden",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "用户允许某个网页应用访问某个房间"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "有人修改了该网页应用，使它加载另一个网址"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "修改后的网页应用请求访问该房间"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "原来的允许不再适用"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "重新询问用户，除非用户已针对新网址答复过"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:request"
+                ]
+              },
+              {
+                "title": "一个房间的允许不适用于另一个房间",
+                "kind": "forbidden",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "用户允许某个网页应用访问第一个房间，但没有针对第二个房间答复过"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "同一网页应用请求访问第二个房间"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "询问用户"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:request"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:42bee0f8438ef0af",
+      "title": "网页应用权限",
+      "summary": "房间和账号中可以使用第三方网页应用。本设备会记住用户允许每个网页应用做什么、在哪里使用、加载哪个网址（REQ-33、REQ-34、REQ-35）。询问界面的样式，以及网页应用与 Element 之间的消息往来不在范围内。"
+    },
+    "op:remember": {
+      "version": "sha256:c30713b03a0fa9fe",
+      "title": "记住用户的答复",
+      "description": "针对这一组权限、使用位置和网址保存答复。新的答复会取代旧的。"
+    },
+    "op:request": {
+      "version": "sha256:fd3834248af4ee76",
+      "title": "处理网页应用的请求",
+      "description": "如果用户已针对同一权限、同一位置和同一网址答复过，就按答复处理，否则询问用户。只有单纯的加载可以对免询问的网址直接放行。访问房间或获知身份，一定要有用户在本设备上给出的答复（REQ-33）。针对其他位置或网址的答复不算数，因此网页应用改了网址后会重新询问（REQ-34、REQ-35）。"
+    },
+    "state:Approvals": {
+      "version": "sha256:e2872fbc1a1792df",
+      "title": "本设备记住的答复",
+      "description": "用户在本设备上给出的答复。主服务器能够写入的任何内容都不会被当作答复（REQ-33）。新设备上没有任何答复。"
+    },
+    "type:Access": {
+      "version": "sha256:1dfe26128741afa8",
+      "title": "权限种类",
+      "description": "网页应用请求的权限：加载自身、访问房间，或获知用户身份。",
+      "quotes": {
+        "Load": "加载网页应用",
+        "RoomAccess": "访问房间",
+        "Identity": "获知用户身份"
+      }
+    },
+    "type:Address": {
+      "version": "sha256:4fa68a6c92fc5c4d",
+      "title": "网页应用的网址",
+      "description": "填入网页应用自身的信息之后，实际加载的完整网址（REQ-34）。"
+    },
+    "type:Answer": {
+      "version": "sha256:79098a553d5232be",
+      "title": "用户的答复",
+      "description": "用户被问到某个网页应用时给出的答复。",
+      "quotes": {
+        "Allow": "允许",
+        "Deny": "不允许"
+      }
+    },
+    "type:Decision": {
+      "version": "sha256:ae16752451442130",
+      "title": "对请求的处理",
+      "description": "网页应用请求权限时的处理结果：同意、拒绝，或询问用户。",
+      "quotes": {
+        "Granted": "同意",
+        "Refused": "拒绝",
+        "AskUser": "询问用户"
+      }
+    },
+    "type:Place": {
+      "version": "sha256:ac75d89e768613f2",
+      "title": "使用位置",
+      "description": "使用网页应用的房间或账号（REQ-34）。"
+    },
+    "type:Use": {
+      "version": "sha256:38b3e5e7cd5e6fff",
+      "title": "网页应用的请求",
+      "description": "用户的答复针对的内容：一种权限、一个使用位置和一个网址。网页应用自带的名称或编号不起作用（REQ-34）。"
+    }
+  }
+}

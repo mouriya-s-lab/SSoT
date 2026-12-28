@@ -1,0 +1,262 @@
+-- @title: Room Event Graph
+-- Authoritative record of judged events of one room and the state each one was judged against.
+-- Precision stops at verdicts, parent links, and prior state from the own join onward; events concurrent with that join, signatures, history visibility, and graph pruning stay outside.
+-- Identifiers and ranks derive from content, so citing and following never form a cycle and an event outranks everything in front of it.
+-- An event that follows the join is obtained together with its parents and takes its place in the graph; only events in front of it, or without a known place, are recorded as merely cited.
+module elementIm_homeserver_roomGraph
+imports
+  from room_state_merge
+    types EventId; RoomEvent; RoomState; Standing
+    functions applied; comparable; mergeStates; permits
+exports
+  types
+    struct Verdict; struct Entry; struct RoomRecord
+  functions
+    joined : room_state_merge`RoomEvent * room_state_merge`RoomState -> RoomRecord;
+    informed : room_state_merge`EventId * room_state_merge`RoomState * RoomRecord -> RoomRecord;
+    withCited : room_state_merge`RoomEvent * RoomRecord -> RoomRecord;
+    judged : room_state_merge`RoomEvent * set of room_state_merge`EventId * RoomRecord -> Entry;
+    rejudged : room_state_merge`EventId * RoomRecord -> Entry;
+    withEntry : Entry * RoomRecord -> RoomRecord;
+    known : RoomRecord -> set of room_state_merge`EventId;
+    verdictOf : Entry -> Verdict;
+    unsettled : RoomRecord -> set of room_state_merge`EventId;
+    awaited : room_state_merge`RoomEvent * set of room_state_merge`EventId * RoomRecord -> set of room_state_merge`EventId;
+    frontier : RoomRecord -> set of room_state_merge`EventId;
+    currentState : RoomRecord -> room_state_merge`RoomState
+  operations
+    joinRoom : room_state_merge`RoomEvent * room_state_merge`RoomState ==> ();
+    recordCited : room_state_merge`RoomEvent ==> ();
+    admit : room_state_merge`RoomEvent * set of room_state_merge`EventId ==> Verdict;
+    supplyFullState : room_state_merge`EventId * room_state_merge`RoomState ==> ();
+    rejudge : room_state_merge`EventId ==> <Accepted> | <Rejected>
+definitions
+types
+  Verdict = <Accepted> | <SoftFailed> | <Rejected>;
+
+  -- A tentative ruling was reached without full knowledge of the state in front of the event and must be reached again.
+  Tentative :: sound : bool;
+  Final :: verdict : Verdict;
+  Ruling = Tentative | Final;
+
+  -- before is the room state in front of the event.
+  Entry :: event : room_state_merge`RoomEvent
+           parents : set of room_state_merge`EventId
+           ruling : Ruling
+           before : room_state_merge`RoomState;
+
+  Graph = map room_state_merge`EventId to Entry
+  inv g == forall i in set dom g & g(i).event.id = i and g(i).parents subset dom g;
+
+  -- Events obtained only because others cite them; they stay outside the graph.
+  Cited = map room_state_merge`EventId to room_state_merge`RoomEvent
+  inv c == forall i in set dom c & c(i).id = i;
+
+  RoomRecord :: entries : Graph
+                cited : Cited
+  inv r == room_state_merge`comparable(eventsOf(r.entries, r.cited));
+
+state RoomGraph of
+  record : RoomRecord
+init s == s = mk_RoomGraph(mk_RoomRecord({|->}, {|->}))
+end
+
+functions
+  verdictOf : Entry -> Verdict
+  verdictOf(en) ==
+    cases en.ruling:
+      mk_Tentative(ok) -> if ok then <Accepted> else <Rejected>,
+      mk_Final(v) -> v
+    end;
+
+  tentative : Ruling -> bool
+  tentative(r) ==
+    cases r:
+      mk_Tentative(-) -> true,
+      mk_Final(-) -> false
+    end;
+
+  tentatively : bool -> Ruling
+  tentatively(ok) == mk_Tentative(ok);
+
+  finally : Verdict -> Ruling
+  finally(v) == mk_Final(v);
+
+  eventsOf : Graph * Cited -> set of room_state_merge`RoomEvent
+  eventsOf(g, c) ==
+    { en.event | en in set rng g } union
+    dunion { rng en.before | en in set rng g } union
+    rng c;
+
+  mentioned : RoomRecord -> set of room_state_merge`RoomEvent
+  mentioned(r) ==
+    eventsOf(r.entries, r.cited);
+
+  known : RoomRecord -> set of room_state_merge`EventId
+  known(r) ==
+    { e.id | e in set mentioned(r) };
+
+  -- Rejected events of the graph, and events outside it that their own citations do not permit, following citations n steps.
+  refusedWithin : nat * RoomRecord -> set of room_state_merge`EventId
+  refusedWithin(n, r) ==
+    if n = 0 then { i | i in set dom r.entries & verdictOf(r.entries(i)) = <Rejected> }
+    else let seen = refusedWithin(n - 1, r) in
+      seen union { i | i in set dom r.cited &
+        r.cited(i).authority inter seen <> {} or not room_state_merge`permits(r.cited(i), {|->}, mentioned(r)) }
+  measure n;
+
+  -- REQ-4: follows the present rulings, so an event outside the graph falls as soon as one it cites is rejected.
+  refused : RoomRecord -> set of room_state_merge`EventId
+  refused(r) ==
+    refusedWithin(card dom r.cited, r);
+
+  -- REQ-13: events whose verdict still waits for full knowledge; the room is complete when none is left.
+  unsettled : RoomRecord -> set of room_state_merge`EventId
+  unsettled(r) ==
+    { i | i in set dom r.entries & tentative(r.entries(i).ruling) };
+
+  -- A rejected event leaves the state in front of it unchanged.
+  stateAfter : Entry -> room_state_merge`RoomState
+  stateAfter(en) ==
+    if verdictOf(en) = <Rejected> then en.before else room_state_merge`applied(en.event, en.before);
+
+  stateAhead : set of room_state_merge`EventId * RoomRecord -> room_state_merge`RoomState
+  stateAhead(parents, r) ==
+    room_state_merge`mergeStates({ stateAfter(r.entries(i)) | i in set parents }, refused(r), mentioned(r))
+  pre parents <> {} and parents subset dom r.entries;
+
+  -- Events already followed by the given ones, looking back n steps through events that were not accepted.
+  followed : nat * set of room_state_merge`EventId * RoomRecord -> set of room_state_merge`EventId
+  followed(n, ids, r) ==
+    if n = 0 then ids
+    else let seen = followed(n - 1, ids, r) in
+      seen union dunion { r.entries(i).parents | i in set seen & i in set dom r.entries and verdictOf(r.entries(i)) <> <Accepted> }
+  measure n;
+
+  -- REQ-7, REQ-8: accepted events that no other accepted event follows.
+  frontier : RoomRecord -> set of room_state_merge`EventId
+  frontier(r) ==
+    { i | i in set dom r.entries & verdictOf(r.entries(i)) = <Accepted> and
+        not exists j in set dom r.entries &
+          verdictOf(r.entries(j)) = <Accepted> and i in set followed(card dom r.entries, r.entries(j).parents, r) };
+
+  -- REQ-9: the merge of the states after every frontier event; empty when nothing is accepted, and preliminary while events are unsettled.
+  currentState : RoomRecord -> room_state_merge`RoomState
+  currentState(r) ==
+    if frontier(r) = {} then {|->}
+    else room_state_merge`mergeStates({ stateAfter(r.entries(i)) | i in set frontier(r) }, refused(r), mentioned(r));
+
+  -- REQ-3, REQ-4: every cited event stands, and together they permit the event.
+  wellCited : room_state_merge`RoomEvent * RoomRecord -> bool
+  wellCited(e, r) ==
+    e.authority inter refused(r) = {} and
+    room_state_merge`permits(e, {|->}, mentioned(r));
+
+  -- The given events and those they cite through events outside the graph, following citations n steps.
+  citedFrom : nat * set of room_state_merge`EventId * RoomRecord -> set of room_state_merge`EventId
+  citedFrom(n, ids, r) ==
+    if n = 0 then ids
+    else let seen = citedFrom(n - 1, ids, r) in
+      seen union dunion { r.cited(i).authority | i in set seen & i in set dom r.cited }
+  measure n;
+
+  -- The unsettled events a verdict on e rests on, as parents or through citations.
+  awaited : room_state_merge`RoomEvent * set of room_state_merge`EventId * RoomRecord -> set of room_state_merge`EventId
+  awaited(e, parents, r) ==
+    { i | i in set unsettled(r) & i in set parents or i in set citedFrom(card dom r.cited, e.authority, r) };
+
+  -- REQ-5: the state in front of the event must permit it as well.
+  -- REQ-11: only while a parent is unsettled may that state have gaps, and then cited events fill them.
+  -- REQ-6, REQ-44: the current state is consulted only once nothing in the room is unsettled, and failing there is a soft failure.
+  judged : room_state_merge`RoomEvent * set of room_state_merge`EventId * RoomRecord -> Entry
+  judged(e, parents, r) ==
+    let ahead = stateAhead(parents, r),
+        fillers = if parents inter unsettled(r) = {} then {} else mentioned(r) in
+      mk_Entry(e, parents,
+        if awaited(e, parents, r) <> {} then
+          tentatively(wellCited(e, r) and room_state_merge`permits(e, ahead, fillers))
+        elseif not (wellCited(e, r) and room_state_merge`permits(e, ahead, {})) then finally(<Rejected>)
+        elseif unsettled(r) <> {} or room_state_merge`permits(e, currentState(r), {}) then finally(<Accepted>)
+        else finally(<SoftFailed>),
+        ahead)
+  pre parents <> {} and parents subset dom r.entries;
+
+  -- REQ-12: the same checks with the full state in front of the event.
+  -- REQ-44: an event exempt from soft failure on arrival stays exempt.
+  rejudged : room_state_merge`EventId * RoomRecord -> Entry
+  rejudged(i, r) ==
+    let en = r.entries(i), ahead = stateAhead(en.parents, r) in
+      mk_Entry(en.event, en.parents,
+        if wellCited(en.event, r) and room_state_merge`permits(en.event, ahead, {})
+        then finally(<Accepted>) else finally(<Rejected>),
+        ahead)
+  pre i in set dom r.entries and r.entries(i).parents <> {};
+
+  withEntry : Entry * RoomRecord -> RoomRecord
+  withEntry(en, r) ==
+    mk_RoomRecord(r.entries ++ {en.event.id |-> en}, r.cited)
+  pre en.parents subset dom r.entries and
+      room_state_merge`comparable(mentioned(r) union {en.event} union rng en.before);
+
+  withCited : room_state_merge`RoomEvent * RoomRecord -> RoomRecord
+  withCited(e, r) ==
+    mk_RoomRecord(r.entries, r.cited ++ {e.id |-> e})
+  pre room_state_merge`comparable(mentioned(r) union {e});
+
+  joined : room_state_merge`RoomEvent * room_state_merge`RoomState -> RoomRecord
+  joined(e, supplied) ==
+    mk_RoomRecord({e.id |-> mk_Entry(e, {}, tentatively(true), supplied)}, {|->})
+  pre room_state_merge`comparable({e} union rng supplied);
+
+  informed : room_state_merge`EventId * room_state_merge`RoomState * RoomRecord -> RoomRecord
+  informed(i, full, r) ==
+    mk_RoomRecord(r.entries ++ {i |-> mk_Entry(r.entries(i).event, r.entries(i).parents, finally(<Accepted>), full)}, r.cited)
+  pre i in set dom r.entries and room_state_merge`comparable(mentioned(r) union rng full);
+
+operations
+  -- REQ-43: the join is usable at once although the supplied state may omit other members.
+  joinRoom(e : room_state_merge`RoomEvent, supplied : room_state_merge`RoomState)
+  ext wr record
+  pre record.entries = {|->} and record.cited = {|->} and
+      e.content = mk_room_state_merge`Standing(e.sender, true) and
+      room_state_merge`permits(e, supplied, {}) and e.authority subset { s.id | s in set rng supplied } and
+      e.id not in set { s.id | s in set rng supplied } and (forall s in set rng supplied & s.rank < e.rank) and
+      room_state_merge`comparable({e} union rng supplied)
+  post record = joined(e, supplied);
+
+  -- REQ-4: a cited event is obtained together with everything it cites, so that it can be judged before anything rests on it.
+  recordCited(e : room_state_merge`RoomEvent)
+  ext wr record
+  pre record.entries <> {|->} and
+      e.id not in set dom record.entries union dom record.cited and e.authority subset known(record) and
+      room_state_merge`comparable(mentioned(record) union {e})
+  post record = withCited(e, record~);
+
+  -- REQ-3, REQ-4, REQ-5, REQ-6, REQ-11, REQ-43: every event whose parents and citations are obtained receives exactly one verdict.
+  admit(e : room_state_merge`RoomEvent, parents : set of room_state_merge`EventId) r : Verdict
+  ext wr record
+  pre e.id not in set dom record.entries union dom record.cited and e.authority subset known(record) and
+      parents <> {} and parents subset dom record.entries and (forall i in set parents & record.entries(i).event.rank < e.rank) and
+      room_state_merge`comparable(mentioned(record) union {e})
+  post record = withEntry(judged(e, parents, record~), record~) and
+       r = verdictOf(record.entries(e.id));
+
+  -- REQ-12: the state in front of the join becomes fully known; it completes the supplied one, and nothing recorded after the join can belong to it.
+  supplyFullState(i : room_state_merge`EventId, full : room_state_merge`RoomState)
+  ext wr record
+  pre i in set unsettled(record) and record.entries(i).parents = {} and
+      dom record.entries(i).before <: full = record.entries(i).before and
+      { s.id | s in set rng full } inter dom record.entries = {} and (forall s in set rng full & s.rank < record.entries(i).event.rank) and
+      room_state_merge`permits(record.entries(i).event, full, {}) and
+      room_state_merge`comparable(mentioned(record) union rng full)
+  post record = informed(i, full, record~);
+
+  -- REQ-12: a provisional verdict is replaced once every parent and cited event is settled.
+  rejudge(i : room_state_merge`EventId) r : <Accepted> | <Rejected>
+  ext wr record
+  pre i in set unsettled(record) and record.entries(i).parents <> {} and
+      awaited(record.entries(i).event, record.entries(i).parents, record) = {}
+  post record = withEntry(rejudged(i, record~), record~) and
+       r = verdictOf(record.entries(i));
+
+end elementIm_homeserver_roomGraph

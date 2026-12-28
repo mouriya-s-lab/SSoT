@@ -1,0 +1,100 @@
+-- @title: DuckLake Catalog
+-- Lake versions, the files each one needs, and the change history that decides conflicts.
+-- Precision stops at files and per-table changes; schema changes, tags, and statistics stay unspecified.
+module duckdb_lakeCatalog
+imports
+  from version_lifetime
+    types Lifetime
+    functions neededBy,
+  from lake_conflict
+    types TableChange
+    functions conflicts,
+  from duckdb_lakeFiles
+    types FileId
+exports
+  types
+    TableId; struct Version; struct Write; struct FileUse; struct Conflict
+  functions
+    clashes : Version * Write * seq of map TableId to lake_conflict`TableChange +> bool;
+    replaced : Write +> set of duckdb_lakeFiles`FileId
+  operations
+    publish : Version * Write ==> Version | Conflict;
+    expire : set of Version ==> ();
+    forget : set of duckdb_lakeFiles`FileId ==> ()
+definitions
+types
+  TableId = token;
+  Version = nat;
+  Conflict = <Conflict>;
+  -- added: files whose rows or deletions the new version refers to; two open transactions that add the same file are
+  -- out of scope. Compacted files are replaced by the new version.
+  Write ::
+    added : set of duckdb_lakeFiles`FileId
+    changes : map TableId to lake_conflict`TableChange;
+  -- <Retired>: no readable version needs the file, and it awaits removal.
+  FileUse = version_lifetime`Lifetime | <Retired>;
+
+state Lake of
+  readable : set of Version
+  files : map duckdb_lakeFiles`FileId to FileUse
+  history : seq of map TableId to lake_conflict`TableChange
+inv mk_Lake(rs, fs, hs) ==
+  len hs in set rs and
+  (forall v in set rs & v <= len hs) and
+  forall u in set rng fs & u <> <Retired> => (u.ended = nil or u.ended <= len hs) and version_lifetime`neededBy(u, rs)
+init s == s = mk_Lake({0}, {|->}, [])
+end
+
+functions
+  replaced : Write +> set of duckdb_lakeFiles`FileId
+  replaced(w) == dunion {c.compacted | c in set rng w.changes};
+
+  touched : Write +> set of duckdb_lakeFiles`FileId
+  touched(w) == dunion {c.deletedFrom union c.compacted | c in set rng w.changes};
+
+  -- Some version published after base changed a table in a way that conflicts with w.
+  clashes : Version * Write * seq of map TableId to lake_conflict`TableChange +> bool
+  clashes(base, w, history) ==
+    exists v in set inds history & v > base and
+      exists t in set dom w.changes inter dom history(v) &
+        lake_conflict`conflicts(w.changes(t), history(v)(t));
+
+  -- The version that lists use u no longer sees the file from version v on.
+  endedAt : FileUse * Version +> FileUse
+  endedAt(u, v) == mk_version_lifetime`Lifetime(u.born, v)
+  pre u <> <Retired> and u.ended = nil and u.born < v;
+
+operations
+  -- REQ-27: all changes become one new version, or none do because a later version conflicts.
+  -- REQ-35: versions that have expired still count for conflicts.
+  publish(base : Version, w : Write) r : Version | Conflict
+  ext wr readable, files, history
+  pre base <= len history and w.added inter dom files = {} and
+      (clashes(base, w, history) or
+       forall f in set touched(w) &
+         f in set dom files and files(f) <> <Retired> and files(f).born <= base and files(f).ended = nil)
+  post if clashes(base, w, history~)
+       then r = <Conflict> and readable = readable~ and files = files~ and history = history~
+       else r = len history~ + 1 and
+            history = history~ ^ [w.changes] and
+            readable = readable~ union {r} and
+            files = files~ ++ {f |-> endedAt(files~(f), r) | f in set replaced(w)}
+                           munion {f |-> mk_version_lifetime`Lifetime(r, nil) | f in set w.added};
+
+  -- REQ-36: the newest version never expires.
+  -- REQ-34: a file that no readable version needs any more is only marked here; it is removed after this has committed.
+  expire(vs : set of Version)
+  ext rd history
+      wr readable, files
+  pre vs subset readable and len history not in set vs
+  post readable = readable~ \ vs and
+       files = {f |-> if files~(f) = <Retired> or not version_lifetime`neededBy(files~(f), readable)
+                      then <Retired> else files~(f) | f in set dom files~};
+
+  -- Files that are gone from storage leave the list.
+  forget(fs : set of duckdb_lakeFiles`FileId)
+  ext wr files
+  pre forall f in set fs & f in set dom files and files(f) = <Retired>
+  post files = fs <-: files~;
+
+end duckdb_lakeCatalog

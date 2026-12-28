@@ -1,0 +1,413 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "duckdb_engine_catalog",
+  "items": {
+    "field:objects": {
+      "version": "sha256:216298ffd1fa7576",
+      "title": "数据库对象清单",
+      "description": "当前存在的每个对象，以及它所依赖的对象。"
+    },
+    "fn:reliesOn": {
+      "version": "sha256:98b93f40263f9cea",
+      "title": "对象的全部依赖",
+      "description": "一个对象需要的所有对象，包括所属对象和当前定义中引用的对象。"
+    },
+    "gherkin": {
+      "version": "sha256:338deda0d5d87754",
+      "gherkin": {
+        "feature": "数据库对象目录",
+        "narrative": "根据对象之间的依赖，规定哪些对象可以创建、修改和删除（REQ-24、REQ-25）。",
+        "rules": [
+          {
+            "title": "依赖的对象始终存在",
+            "description": "已有对象所依赖的对象也都存在（REQ-24）。",
+            "sourceKeys": [
+              "inv:state"
+            ],
+            "scenarios": [
+              {
+                "title": "表不会依赖已经不存在的序列",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "一张表的默认值使用了某个序列"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "该序列已不存在，而表仍然存在"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "这种情况不允许出现，因为被依赖的对象必须存在"
+                  }
+                ],
+                "sourceKeys": [
+                  "inv:state"
+                ]
+              },
+              {
+                "title": "对象不会依赖自身",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "已有一个视图"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "它的定义引用了这个视图自身"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "这种情况不允许出现，因为任何对象都不能依赖自身"
+                  }
+                ],
+                "sourceKeys": [
+                  "inv:state"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "创建对象",
+            "description": "新对象依赖的所有对象都必须存在（REQ-24）。",
+            "sourceKeys": [
+              "op:create"
+            ],
+            "scenarios": [
+              {
+                "title": "所需对象都存在时创建表",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "模式 main 和序列 order_ids 都存在"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "用 SQL 在 main 中创建表 orders，其默认值取自 order_ids"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "定义已保存"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "该表依赖 main 和 order_ids"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:create"
+                ]
+              },
+              {
+                "title": "所需序列不存在时拒绝创建表",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "模式 main 存在，序列 order_ids 不存在"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "用 SQL 在 main 中创建表 orders，其默认值取自 order_ids"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "请求被拒绝，因为所需对象不存在"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "目录保持不变"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:create"
+                ]
+              },
+              {
+                "title": "不能重复创建已有的对象",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "表 orders 已存在"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "用 SQL 再次创建同一个对象"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "该请求无效，因为该对象已经存在"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:create"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "修改定义",
+            "description": "定义被替换，所属模式保持不变（REQ-25）。",
+            "sourceKeys": [
+              "op:alter"
+            ],
+            "scenarios": [
+              {
+                "title": "移除表的默认值",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "表 orders 属于模式 main，并使用序列 order_ids"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "用 SQL 移除使用 order_ids 的默认值"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "定义已保存，orders 不再依赖 order_ids"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "该表仍依赖 main"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:alter"
+                ]
+              },
+              {
+                "title": "新定义引用不存在的对象时拒绝修改",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "表 orders 存在，序列 invoice_ids 不存在"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "用 SQL 为 orders 设置使用 invoice_ids 的默认值"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "请求被拒绝，因为所需对象不存在"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "该表保留原定义"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:alter"
+                ]
+              },
+              {
+                "title": "不能修改不存在的对象",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "表 orders 不存在"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "用 SQL 修改它的定义"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "该请求无效，因为没有可以修改的对象"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:alter"
+                ]
+              },
+              {
+                "title": "定义不能引用对象自身",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "视图 monthly_sales 存在"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "用 SQL 将该视图改为引用自身"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "该请求无效，因为任何对象都不能依赖自身"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:alter"
+                ]
+              },
+              {
+                "title": "修改表时不得丢失所属模式",
+                "kind": "forbidden",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "表 orders 属于模式 main"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "用 SQL 修改该表后，它不再依赖 main"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "这一结果不允许出现，因为这样一来，main 在仍包含该表时就可能被删除"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:alter"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "删除对象",
+            "description": "仍被其他对象依赖的对象不能删除（REQ-24）。",
+            "sourceKeys": [
+              "op:drop"
+            ],
+            "scenarios": [
+              {
+                "title": "删除没有被依赖的对象",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "表 orders 存在，并且没有其他对象依赖它"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "用 SQL 删除 orders"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "该表从目录中移除"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:drop"
+                ]
+              },
+              {
+                "title": "拒绝删除表正在使用的序列",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "表 orders 使用序列 order_ids"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "用 SQL 删除 order_ids"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "请求被拒绝，因为仍有其他对象依赖它"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "目录保持不变"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:drop"
+                ]
+              },
+              {
+                "title": "不能删除不存在的对象",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "表 orders 不存在"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "用 SQL 删除 orders"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "该请求无效，因为没有可以删除的对象"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:drop"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "inv:state": {
+      "version": "sha256:214463eb7a27792b",
+      "title": "依赖的对象始终存在",
+      "description": "任何对象所依赖的对象都存在，并且没有对象依赖自身。因此，不会有定义引用已经删除的对象（REQ-24）。"
+    },
+    "module": {
+      "version": "sha256:69868af670c166d3",
+      "title": "数据库对象目录",
+      "summary": "保存已提交的数据库对象（例如表、视图和序列），以及每个对象依赖哪些其他对象。只有不再被任何对象依赖时，对象才能删除（REQ-24）；修改定义不会丢失对象与所属模式的关系（REQ-25）。本规则只涉及对象之间的依赖，不涉及名称、列和未提交的修改。"
+    },
+    "op:alter": {
+      "version": "sha256:9def163f68291231",
+      "title": "修改定义",
+      "description": "替换一个已有对象的定义所引用的对象。它的所属对象（例如所在的模式）保持不变（REQ-25）。如果新定义引用了不存在的对象，则拒绝请求并保留原定义。定义不能引用对象自身。"
+    },
+    "op:create": {
+      "version": "sha256:6a1f95bbe50a5d8c",
+      "title": "创建对象",
+      "description": "向目录中添加一个新对象。只有它依赖的所有对象都存在时才能成功；否则拒绝请求，目录保持不变（REQ-24）。"
+    },
+    "op:drop": {
+      "version": "sha256:3df79b8429c46ae8",
+      "title": "删除对象",
+      "description": "从目录中删除一个已有对象。只要还有其他对象依赖它，就拒绝请求，目录保持不变（REQ-24）。"
+    },
+    "state:Catalog": {
+      "version": "sha256:71814846d804e9e9",
+      "title": "目录内容",
+      "description": "已提交的数据库对象，以及每个对象的依赖。新建的目录为空。"
+    },
+    "type:DefineResult": {
+      "version": "sha256:c9806a51da7b515d",
+      "title": "定义结果",
+      "description": "说明对象是否已创建或修改。",
+      "quotes": {
+        "Defined": "定义已保存",
+        "MissingObject": "因所需对象不存在而拒绝"
+      }
+    },
+    "type:DropResult": {
+      "version": "sha256:814bff16639d633f",
+      "title": "删除结果",
+      "description": "说明对象是否已删除。",
+      "quotes": {
+        "Dropped": "对象已删除",
+        "StillNeeded": "因仍有其他对象依赖它而拒绝"
+      }
+    },
+    "type:ObjectId": {
+      "version": "sha256:567a5b7d057bcc13",
+      "title": "数据库对象",
+      "description": "标识一个数据库对象，例如模式、表、视图或序列。"
+    },
+    "type:Reliance": {
+      "version": "sha256:f34b40a1761d10c3",
+      "title": "对象的依赖",
+      "description": "一个对象需要的其他对象，分为两类。一类是所属对象，例如它所在的模式，无论定义如何修改都保持不变；另一类是当前定义中引用的对象，例如默认值使用的序列，会随定义的修改而替换（REQ-25）。"
+    }
+  }
+}

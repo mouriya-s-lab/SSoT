@@ -1,0 +1,74 @@
+deployment {
+  zone browserDevice 'User device: browser' {
+    description 'Browser profile the user controls, trusted with private keys and readable messages'
+    instanceOf elementIm.webApp
+    instanceOf elementIm.sessionStore
+    instanceOf elementIm.cryptoStore
+  }
+  zone desktopDevice 'User device: desktop installation' {
+    description 'Desktop installation the user controls, trusted with private keys and readable messages'
+    instanceOf elementIm.webApp
+    instanceOf elementIm.desktopShell
+    instanceOf elementIm.sessionStore
+    instanceOf elementIm.cryptoStore
+    instanceOf elementIm.desktopSecrets
+    instanceOf elementIm.searchIndex
+  }
+  zone operatorNet 'Homeserver operator network' {
+    #untrusted
+    description 'Never trusted with readable messages'
+    instanceOf elementIm.homeserver
+    instanceOf elementIm.workers
+    instanceOf elementIm.replication
+    instanceOf elementIm.database
+    instanceOf elementIm.media
+  }
+  zone federationNet 'Federation network' {
+    #untrusted
+    description 'Servers run by other operators, any of which may be hostile'
+    instanceOf remoteServers
+  }
+  zone thirdPartyNet 'Third-party services' {
+    #untrusted
+    description 'Services run by outside parties and reached over the public internet'
+    instanceOf identityServer
+    instanceOf widgets
+    instanceOf callServices
+    instanceOf pushGateway
+  }
+  zone chosenServices 'Services chosen by the operator' {
+    description 'Trusted by the operator, not by users, with credentials the operator issued'
+    instanceOf authService
+    instanceOf appServices
+  }
+}
+
+views {
+  deployment view deployedClient {
+    title 'Element IM Deployment: User Devices'
+    description 'What runs on each kind of user device and which outside zones must not hold private keys or readable messages'
+    include browserDevice.**
+    include desktopDevice.**
+    include operatorNet, operatorNet.homeserver, operatorNet.workers
+    include thirdPartyNet, thirdPartyNet.identityServer, thirdPartyNet.widgets, thirdPartyNet.callServices
+    exclude operatorNet -> *
+    exclude * -> operatorNet
+    exclude operatorNet.homeserver -> *
+    exclude operatorNet.workers -> *
+    include browserDevice.webApp -> operatorNet.homeserver
+    include desktopDevice.webApp -> operatorNet.homeserver
+    include browserDevice.webApp -> operatorNet.workers
+    include desktopDevice.webApp -> operatorNet.workers
+    exclude * -> * where source.kind is component or target.kind is component
+  }
+
+  deployment view deployedServer {
+    title 'Element IM Deployment: Homeserver and Peers'
+    description 'What the homeserver operator hosts and which independent zones it works with; none of them is trusted with readable messages'
+    include operatorNet.**
+    include chosenServices.**
+    include federationNet.**
+    include thirdPartyNet, thirdPartyNet.identityServer, thirdPartyNet.pushGateway
+    exclude * -> * where source.kind is component or target.kind is component
+  }
+}

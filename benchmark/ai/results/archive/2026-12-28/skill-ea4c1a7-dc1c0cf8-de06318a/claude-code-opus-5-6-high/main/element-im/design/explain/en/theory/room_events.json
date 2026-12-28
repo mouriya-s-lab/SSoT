@@ -1,0 +1,215 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "room_events",
+  "items": {
+    "fn:agreed": {
+      "version": "sha256:f6bbdb6a79f624da",
+      "title": "Entries All Branches Agree On",
+      "description": "The entries that are present in every branch and set by the same event in each of them. An entry that is missing from even one branch is not agreed."
+    },
+    "fn:law_cleanBranchesStayClean": {
+      "version": "sha256:59ed920d8d09ec7e",
+      "title": "Settling Never Brings In a Refused Event",
+      "description": "If every branch contains only usable events, the settled room state contains only usable events too (REQ-7)."
+    },
+    "fn:law_singleBranchIsKept": {
+      "version": "sha256:963e1df45f113a36",
+      "title": "A Room Without Branches Keeps Its State",
+      "description": "If the history has only one end, the settled room state is exactly the state at that end (REQ-6)."
+    },
+    "fn:resolve": {
+      "version": "sha256:7b27c80fe7d05478",
+      "title": "Settle One Room State",
+      "description": "Takes the room states at the ends of the branches and the events that count as usable, and returns one room state. Entries that all branches agree on are kept as they are (REQ-1, REQ-6). A disputed entry may be left out, depending on the room version. If it is in the result, it always comes from one of the branches and is always a usable event (REQ-7). Which usable event wins is decided by the room version. At least one branch is needed."
+    },
+    "gherkin": {
+      "version": "sha256:ad124be2eccb93ab",
+      "title": "Settling the Room State",
+      "gherkin": {
+        "feature": "Settling the Room State",
+        "rules": [
+          {
+            "title": "Agreed entries are kept",
+            "description": "Entries that every branch holds identically pass into the settled room state unchanged (REQ-1, REQ-6).",
+            "sourceKeys": [
+              "fn:resolve",
+              "fn:agreed"
+            ],
+            "scenarios": [
+              {
+                "title": "All branches show the same topic",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a room whose history has split into two branches"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "both branches show the same topic, set by the same event"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the homeserver settles the room state"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the settled room state shows that topic"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:resolve",
+                  "fn:agreed"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Disputed entries go to a usable event",
+            "description": "When branches disagree on an entry, only a usable event from one of the branches can win it (REQ-7).",
+            "sourceKeys": [
+              "fn:resolve"
+            ],
+            "scenarios": [
+              {
+                "title": "Two branches show different topics",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "one branch shows the topic \"Planning\" and the other shows the topic \"Launch\""
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "both topic changes are usable events"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the homeserver settles the room state"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "any topic in the settled room state is either \"Planning\" or \"Launch\""
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the room version decides how the two are ranked"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:resolve"
+                ]
+              },
+              {
+                "title": "A refused topic change does not win a dispute",
+                "kind": "forbidden",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "two branches show different topics"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the topic change on one of the branches has been refused"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the homeserver settles the room state"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the refused topic change is not in the settled room state"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:resolve"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "A room without branches keeps its state",
+            "description": "With a single end of history there is nothing to settle (REQ-6).",
+            "sourceKeys": [
+              "fn:law_singleBranchIsKept"
+            ],
+            "scenarios": [
+              {
+                "title": "One end of history",
+                "kind": "law",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a room whose history has only one end"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the homeserver settles the room state"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the settled room state is exactly the state at that end"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:law_singleBranchIsKept"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Settling never brings in a refused event",
+            "description": "Usable branches always lead to a usable room state (REQ-7).",
+            "sourceKeys": [
+              "fn:law_cleanBranchesStayClean"
+            ],
+            "scenarios": [
+              {
+                "title": "Every branch holds only usable events",
+                "kind": "law",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "every branch of the room contains only usable events"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the homeserver settles the room state"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "every entry of the settled room state is a usable event"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:law_cleanBranchesStayClean"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:98e7b789ef2be3df",
+      "title": "Settling the Room State",
+      "summary": "When homeservers in a room act at the same time, the room's history can split into branches that disagree. This rule settles one room state from the states at the ends of those branches (REQ-1, REQ-6) and keeps refused events from winning a disputed entry (REQ-7). How eligible events are ranked against each other depends on the room version and is left open here. Rooms of version 1 are not covered."
+    },
+    "type:EventRef": {
+      "version": "sha256:c5e82d44e6629331",
+      "title": "Event Reference",
+      "description": "Identifies one event in a room, such as a message, a topic change or a member joining."
+    },
+    "type:RoomState": {
+      "version": "sha256:d2f586f2d5abb973",
+      "title": "Room State",
+      "description": "For each entry, such as the topic or one member, the event that currently sets it. Each entry has at most one such event (REQ-6)."
+    },
+    "type:Slot": {
+      "version": "sha256:cc5ec229f75d24ab",
+      "title": "Room State Entry Name",
+      "description": "Names one entry of the room state, such as the topic or the membership of one user."
+    }
+  }
+}

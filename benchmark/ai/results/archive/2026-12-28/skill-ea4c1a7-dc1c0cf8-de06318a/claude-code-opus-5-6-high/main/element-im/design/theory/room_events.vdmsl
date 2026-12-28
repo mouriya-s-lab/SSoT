@@ -1,0 +1,49 @@
+-- @title: Room State Resolution
+-- Value algebra settling one room state from the states at the ends of its history branches.
+-- Precision stops at which entries may win; the ranking between eligible entries belongs to the room version and stays open.
+-- Room version 1 is outside this module: it lets an entry win although every contender was refused.
+module room_events
+exports
+  types
+    EventRef; Slot; struct RoomState
+  functions
+    resolve : set of RoomState * set of EventRef +> RoomState;
+    law_singleBranchIsKept : RoomState * set of EventRef * RoomState +> bool;
+    law_cleanBranchesStayClean : set of RoomState * set of EventRef * RoomState +> bool
+definitions
+types
+  EventRef = token;
+  -- One named entry of the room state, such as the topic or one member.
+  Slot = token;
+  RoomState = map Slot to EventRef;
+
+functions
+  -- Entries that every branch holds identically.
+  agreed : set of RoomState +> RoomState
+  agreed(branches) ==
+    {s |-> r | s in set dunion {dom b | b in set branches}, r in set dunion {rng b | b in set branches}
+      & forall b in set branches & s in set dom b and b(s) = r};
+
+  -- REQ-1, REQ-6: agreed entries pass through, and any other entry in the result is taken from a branch.
+  -- Which disputed entry wins, or whether one is left out, depends on the room version and stays open here.
+  -- REQ-7: an entry that the branches disagree on is never won by an event outside usable.
+  resolve(branches : set of RoomState, usable : set of EventRef) res : RoomState
+  pre branches <> {}
+  post (forall s in set dom agreed(branches) & s in set dom res and res(s) = agreed(branches)(s)) and
+       forall s in set dom res \ dom agreed(branches) &
+         (exists b in set branches & s in set dom b and b(s) = res(s)) and res(s) in set usable;
+
+  -- REQ-6: a room without branches keeps its state exactly.
+  law_singleBranchIsKept : RoomState * set of EventRef * RoomState +> bool
+  law_singleBranchIsKept(b, usable, res) ==
+    post_resolve({b}, usable, res) => res = b
+  post RESULT;
+
+  -- REQ-7: when every branch holds only usable events, so does the settled state.
+  law_cleanBranchesStayClean : set of RoomState * set of EventRef * RoomState +> bool
+  law_cleanBranchesStayClean(branches, usable, res) ==
+    post_resolve(branches, usable, res) => rng res subset usable
+  pre pre_resolve(branches, usable) and
+      forall b in set branches & rng b subset usable
+  post RESULT;
+end room_events

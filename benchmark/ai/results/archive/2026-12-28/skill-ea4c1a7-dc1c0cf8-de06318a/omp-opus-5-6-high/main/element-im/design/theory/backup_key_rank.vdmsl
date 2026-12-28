@@ -1,0 +1,35 @@
+-- @title: Backup Key Ranking
+-- Shared ordering of copies of one message key uploaded by several devices of the same user.
+-- Precision stops at the three ranking facts; key material is not modelled, so equally ranked copies are interchangeable here.
+module backup_key_rank
+exports
+  types
+    struct KeyCopy
+  functions
+    better : KeyCopy * KeyCopy -> KeyCopy;
+    law_uploadOrderIrrelevant : KeyCopy * KeyCopy * KeyCopy +> bool
+definitions
+types
+  KeyCopy :: verified : bool
+             firstReadable : nat
+             forwards : nat;
+
+functions
+  -- REQ-34: verified first, then the earlier first readable message, then fewer forwards.
+  beats : KeyCopy * KeyCopy -> bool
+  beats(a, b) ==
+    if a.verified <> b.verified then a.verified
+    elseif a.firstReadable <> b.firstReadable then a.firstReadable < b.firstReadable
+    else a.forwards < b.forwards;
+
+  better : KeyCopy * KeyCopy -> KeyCopy
+  better(stored, offered) ==
+    if beats(offered, stored) then offered else stored;
+
+  -- REQ-34: whatever order devices upload in, a copy of the same rank is kept.
+  law_uploadOrderIrrelevant : KeyCopy * KeyCopy * KeyCopy +> bool
+  law_uploadOrderIrrelevant(a, b, c) ==
+    better(better(a, b), c) = better(better(c, b), a) and better(a, b) = better(b, a)
+  post RESULT;
+
+end backup_key_rank

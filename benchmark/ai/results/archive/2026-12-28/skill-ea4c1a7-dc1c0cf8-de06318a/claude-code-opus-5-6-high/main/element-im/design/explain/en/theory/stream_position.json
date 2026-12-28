@@ -1,0 +1,321 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "stream_position",
+  "items": {
+    "fn:combine": {
+      "version": "sha256:c08d7abb04a8dec9",
+      "title": "Join Two Read Positions",
+      "description": "Returns the smallest read position that covers everything either of the two positions covers. For each writer, the further of the two positions counts."
+    },
+    "fn:larger": {
+      "version": "sha256:7668ca95b9962c11",
+      "title": "Larger of Two Numbers",
+      "description": "Returns the higher of two event numbers."
+    },
+    "fn:law_combineIsLeast": {
+      "version": "sha256:78ccf9619bf42fc6",
+      "title": "Joining Goes No Further Than Needed",
+      "description": "Any read position that covers both originals also covers the joined position."
+    },
+    "fn:law_combineReachesBoth": {
+      "version": "sha256:e24fbf4d1573741e",
+      "title": "Joining Loses Nothing",
+      "description": "A joined position covers both of the positions it was made from."
+    },
+    "fn:law_combineReachesExactlyBoth": {
+      "version": "sha256:9f570b07c75d37dc",
+      "title": "Joining Adds No Unread Events",
+      "description": "A joined position covers an event number exactly when at least one of the two original positions covered it. Joining never claims an event that neither had reached (REQ-16)."
+    },
+    "fn:law_reachFollowsWithin": {
+      "version": "sha256:e1c898ee325b61ea",
+      "title": "A Covering Position Covers Every Event",
+      "description": "If one read position is covered by another, every event number covered by the first is also covered by the second."
+    },
+    "fn:law_withinIsAntisymmetric": {
+      "version": "sha256:91a10fa4fa8ac131",
+      "title": "Mutual Coverage Means the Same Position",
+      "description": "If two read positions cover each other, they are the same position."
+    },
+    "fn:limit": {
+      "version": "sha256:074530feb1b24472",
+      "title": "How Far a Position Reaches for One Writer",
+      "description": "The highest event number of the given writer that the position covers: the writer's own number if it has one, otherwise the common number."
+    },
+    "fn:reaches": {
+      "version": "sha256:69036fb450f78f42",
+      "title": "Position Covers an Event Number",
+      "description": "Says whether an event number of a given writer lies at or below the read position."
+    },
+    "fn:within": {
+      "version": "sha256:c475ec11aa9ef394",
+      "title": "Position Is Covered by Another",
+      "description": "Says whether the second read position covers everything the first one covers, for every writer."
+    },
+    "gherkin": {
+      "version": "sha256:7d4119d1d915b331",
+      "title": "Comparing Read Positions",
+      "gherkin": {
+        "feature": "Comparing Read Positions",
+        "background": [
+          {
+            "keyword": "Given",
+            "text": "a homeserver where writer A and writer B store events at the same time"
+          }
+        ],
+        "rules": [
+          {
+            "title": "A position covers each writer up to its own limit",
+            "description": "A writer's own number counts if it has one; otherwise the common number counts.",
+            "sourceKeys": [
+              "type:Position",
+              "fn:limit",
+              "fn:reaches"
+            ],
+            "scenarios": [
+              {
+                "title": "One writer is further along than the common number",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a read position with the common number 5 and the number 8 for writer A"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a reader checks which events the position covers"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "events of writer A are covered up to number 8"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "events of writer B are covered up to number 5"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:limit",
+                  "fn:reaches"
+                ]
+              },
+              {
+                "title": "A writer's own number is always above the common number",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a read position with the common number 5"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "writer A has its own number in that position"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "writer A's number is higher than 5"
+                  }
+                ],
+                "sourceKeys": [
+                  "type:Position"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Covering another position means covering all its events",
+            "description": "A position covers another only when it is at least as far with every writer.",
+            "sourceKeys": [
+              "fn:within",
+              "fn:law_reachFollowsWithin",
+              "fn:law_withinIsAntisymmetric"
+            ],
+            "scenarios": [
+              {
+                "title": "Events covered by the earlier position stay covered",
+                "kind": "law",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a first read position that is covered by a second one"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "an event is covered by the first position"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the same event is covered by the second position"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:law_reachFollowsWithin"
+                ]
+              },
+              {
+                "title": "Neither position is ahead of the other",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a first position that is further with writer A and a second position that is further with writer B"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the two positions are compared"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "neither position covers the other"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:within"
+                ]
+              },
+              {
+                "title": "Two positions that cover each other are the same",
+                "kind": "law",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "two read positions that each cover the other"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the two positions are compared"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "they are the same position"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:law_withinIsAntisymmetric"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Joining keeps the further progress for each writer",
+            "description": "A joined position covers exactly what the two originals covered together (REQ-16).",
+            "sourceKeys": [
+              "fn:combine",
+              "fn:larger",
+              "fn:law_combineReachesExactlyBoth",
+              "fn:law_combineReachesBoth",
+              "fn:law_combineIsLeast"
+            ],
+            "scenarios": [
+              {
+                "title": "Joining two positions that are ahead with different writers",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "both positions share the common number 5"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the first covers writer A up to 8 and the second covers writer B up to 7"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the two positions are joined"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the joined position covers writer A up to 8 and writer B up to 7"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:combine",
+                  "fn:larger"
+                ]
+              },
+              {
+                "title": "Joining claims no event that neither position covered",
+                "kind": "law",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "an event that neither of two read positions covers"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the two positions are joined"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the joined position does not cover that event either"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:law_combineReachesExactlyBoth"
+                ]
+              },
+              {
+                "title": "Joining loses nothing",
+                "kind": "law",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "any two read positions"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "they are joined"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the joined position covers both of them"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:law_combineReachesBoth"
+                ]
+              },
+              {
+                "title": "Joining goes no further than needed",
+                "kind": "law",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a third read position that covers both of two others"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "those two are joined"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the third position also covers the joined position"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:law_combineIsLeast"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:57632405b4d2ef24",
+      "title": "Comparing Read Positions",
+      "summary": "A homeserver can store events through several writers at once, and each event gets a number. A read position says how far a reader has got with each writer. These rules say when one position covers another and how two positions are joined without claiming anything that neither of them had covered (REQ-16)."
+    },
+    "type:Position": {
+      "version": "sha256:7a3036e73fb03d37",
+      "title": "Read Position",
+      "description": "How far a reader has got. It holds one common number that applies to every writer and, for writers that are further along, their own higher number. A writer without its own number is covered up to the common number. Neither of two positions needs to be ahead of the other: one can be further with one writer and behind with another."
+    },
+    "type:WriterId": {
+      "version": "sha256:2aca83a3042efcbe",
+      "title": "Writer",
+      "description": "Identifies one of the homeserver processes that store new events."
+    }
+  }
+}

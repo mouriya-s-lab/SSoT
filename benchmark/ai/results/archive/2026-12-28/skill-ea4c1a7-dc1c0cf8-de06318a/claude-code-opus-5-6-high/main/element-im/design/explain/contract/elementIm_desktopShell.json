@@ -1,0 +1,255 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "elementIm_desktopShell",
+  "items": {
+    "field:kept": {
+      "version": "sha256:14eedf190e2e534c",
+      "title": "已保存的密钥",
+      "description": "每个已保存会话对应的保护密钥。一个会话最多有一把。"
+    },
+    "gherkin": {
+      "version": "sha256:c230080aa4d3f0a2",
+      "title": "桌面端会话保护",
+      "gherkin": {
+        "feature": "桌面端会话保护",
+        "background": [
+          {
+            "keyword": "Given",
+            "text": "桌面端保存着各个会话的保护密钥"
+          }
+        ],
+        "rules": [
+          {
+            "title": "已保存的密钥不会被替换",
+            "description": "只有会话还没有密钥时，才会创建新密钥（REQ-32）。",
+            "sourceKeys": [
+              "op:createKey"
+            ],
+            "scenarios": [
+              {
+                "title": "会话还没有密钥",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "某个已保存的会话没有保护密钥"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "为该会话创建密钥"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "返回新密钥，并为该会话保存下来"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:createKey"
+                ]
+              },
+              {
+                "title": "会话已有密钥",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "某个已保存的会话有保护密钥"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "再次为该会话创建密钥"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "告知调用方已有密钥"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "原有密钥保持不变"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:createKey"
+                ]
+              },
+              {
+                "title": "暂时读不出来的密钥不会被覆盖",
+                "kind": "forbidden",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "某个已保存会话的保护密钥目前读不出来"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "为该会话创建密钥"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "原有密钥不会被替换"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:createKey"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "区分密钥不存在和暂时无法读取",
+            "description": "避免因一时的故障而丢掉仍然有效的会话（REQ-32）。",
+            "sourceKeys": [
+              "op:fetchKey"
+            ],
+            "scenarios": [
+              {
+                "title": "密钥已保存",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "某个已保存的会话有保护密钥"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "取用该密钥"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "要么返回密钥，要么报告暂时无法读取"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "绝不会报告密钥不存在"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:fetchKey"
+                ]
+              },
+              {
+                "title": "没有保存密钥",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "某个已保存的会话没有保护密钥"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "取用该密钥"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "报告密钥不存在"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:fetchKey"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "删除只影响一个会话",
+            "description": "其他会话的密钥不受影响。",
+            "sourceKeys": [
+              "op:discardKey"
+            ],
+            "scenarios": [
+              {
+                "title": "删除某个会话的密钥",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "两个已保存的会话各有一把保护密钥"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "删除第一个会话的密钥"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "第一个会话不再有密钥"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "第二个会话的密钥仍然保留"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:discardKey"
+                ]
+              },
+              {
+                "title": "没有可删除的密钥",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "某个已保存的会话没有保护密钥"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "删除该会话的密钥"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "没有任何变化"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:discardKey"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:99605fab49bc739b",
+      "title": "桌面端会话保护",
+      "summary": "在桌面端，用户已保存的会话由一把密钥保护。这里确保只是暂时读不出来的密钥不会被误认为不存在，也不会被替换（REQ-32）。搜索和媒体访问不在范围内。"
+    },
+    "op:createKey": {
+      "version": "sha256:31a59be2c645e7f4",
+      "title": "创建保护密钥",
+      "description": "为还没有密钥的会话创建并保存一把新密钥。如果已有密钥，就保持不变并告知调用方，即使那把密钥目前读不出来也一样（REQ-32）。",
+      "quotes": {
+        "AlreadyKept": "已有密钥"
+      }
+    },
+    "op:discardKey": {
+      "version": "sha256:998e21bd99750fba",
+      "title": "删除保护密钥",
+      "description": "删除某个会话的密钥，其他会话的密钥保留。如果该会话本来就没有密钥，则没有任何变化。"
+    },
+    "op:fetchKey": {
+      "version": "sha256:faaf9f223b8c9183",
+      "title": "取用保护密钥",
+      "description": "返回会话的密钥。密钥存在但目前读不出来时，报告为暂时无法读取，绝不报告为不存在。只有确实没有保存密钥时，才报告为不存在（REQ-32）。",
+      "quotes": {
+        "Absent": "没有密钥",
+        "Unreadable": "密钥存在，但暂时无法读取"
+      }
+    },
+    "state:Keychain": {
+      "version": "sha256:704c656e18ee912d",
+      "title": "本机的会话保护密钥",
+      "description": "这台电脑上保存的会话保护密钥。刚安装时没有任何密钥。"
+    },
+    "type:ProtectingKey": {
+      "version": "sha256:614b5888f77e3950",
+      "title": "会话保护密钥",
+      "description": "保护这台电脑上某个已保存会话的密钥。"
+    },
+    "type:SessionRef": {
+      "version": "sha256:50547822b88135ce",
+      "title": "已保存的会话",
+      "description": "这台电脑上某个已保存会话的标识。"
+    }
+  }
+}

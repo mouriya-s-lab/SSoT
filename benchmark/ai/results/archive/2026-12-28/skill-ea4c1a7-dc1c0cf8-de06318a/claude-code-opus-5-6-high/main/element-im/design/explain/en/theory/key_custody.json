@@ -1,0 +1,102 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "key_custody",
+  "items": {
+    "fn:law_sealOpensOnlyItsBackup": {
+      "version": "sha256:091584c58c6d5ce4",
+      "title": "A sealed key opens its own key backup and no other",
+      "description": "Whatever key backups the user has had, a sealed key made for one of them opens that one and none of the others."
+    },
+    "fn:opens": {
+      "version": "sha256:0b57257793fb0aac",
+      "title": "Does this sealed key open this key backup?",
+      "description": "Yes only if the sealed key was made for exactly this key backup. A sealed key left over from an earlier key backup does not open the current one, so the user would not get their history back. REQ-25"
+    },
+    "fn:seal": {
+      "version": "sha256:cda3b717f540116f",
+      "title": "Seal the key of a backup",
+      "description": "Locks the key of the given key backup with the user's recovery key. The result belongs to that key backup only."
+    },
+    "gherkin": {
+      "version": "sha256:fa4f8f29f155be9d",
+      "gherkin": {
+        "feature": "Opening a key backup with the sealed key",
+        "narrative": "The recovery key brings message history back only when the sealed key on the homeserver belongs to the key backup being opened.",
+        "rules": [
+          {
+            "title": "A sealed key opens only the key backup it was made for",
+            "description": "REQ-25",
+            "scenarios": [
+              {
+                "title": "The sealed key belongs to the key backup",
+                "kind": "law",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Alice's sealed key was made for their current key backup"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "they enter their recovery key on a new device"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the sealed key opens their current key backup"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:law_sealOpensOnlyItsBackup",
+                  "fn:seal",
+                  "fn:opens"
+                ]
+              },
+              {
+                "title": "The sealed key belongs to an earlier key backup",
+                "kind": "law",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Alice's sealed key was made for an earlier key backup"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "they now have a different key backup"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "they enter their recovery key on a new device"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the sealed key does not open their current key backup"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:law_sealOpensOnlyItsBackup",
+                  "fn:opens"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:e3bcff3abd68c134",
+      "title": "Which key backup a sealed key opens",
+      "summary": "A sealed key helps the user only if it was made for the key backup they want to open.",
+      "description": "A user's message history can be stored on the homeserver as a key backup. The key that opens this backup is itself stored on the homeserver, sealed so that only the user's recovery key can open it. These rules say when a sealed key and a key backup belong together. If they do not, the recovery key works but the history stays closed."
+    },
+    "type:BackupLabel": {
+      "version": "sha256:dfe1df71e27a2c2e",
+      "title": "Key backup label",
+      "description": "The public label that tells one backup key from another. It is safe to show to the homeserver, because it does not open anything."
+    },
+    "type:Envelope": {
+      "version": "sha256:ca5c26a6b862e4b4",
+      "title": "Sealed key",
+      "description": "The secret key of one key backup, locked with the user's recovery key. An account has one recovery key at a time, and only that key opens the sealed key. Each sealed key belongs to exactly one key backup. The rules can name that backup, but the homeserver cannot read what is inside."
+    }
+  }
+}

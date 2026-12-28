@@ -1,0 +1,30 @@
+-- @title: Client Sync
+-- Chooses the position up to which one answering process may serve a client.
+-- Precision stops at the promise carried by the position; answer content and waiting stay out.
+module elementIm_homeserver_clientSync
+imports
+  from stream_position
+    types Position
+    functions within; combine
+exports
+  operations
+    hear : stream_position`Position ==> ();
+    nextPosition : stream_position`Position ==> stream_position`Position
+definitions
+state Follower of
+  heard : stream_position`Position
+init f == f = mk_Follower(mk_stream_position`Position(0, {|->}))
+end
+
+operations
+  -- Late, repeated, or reordered notices are harmless: they never take back what was already heard.
+  hear(p : stream_position`Position)
+  ext wr heard
+  post heard = stream_position`combine(heard~, p);
+
+  -- REQ-17: the answer never claims more than the client had or this process has heard, and never goes back.
+  -- Any position in between is allowed, including the one the client already had.
+  nextPosition(since : stream_position`Position) r : stream_position`Position
+  ext rd heard
+  post stream_position`within(since, r) and stream_position`within(r, stream_position`combine(since, heard));
+end elementIm_homeserver_clientSync

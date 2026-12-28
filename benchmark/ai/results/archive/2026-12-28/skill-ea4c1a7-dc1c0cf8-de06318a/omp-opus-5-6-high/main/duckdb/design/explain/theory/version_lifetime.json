@@ -1,0 +1,263 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "version_lifetime",
+  "items": {
+    "fn:law_replacementLeavesNoGap": {
+      "version": "sha256:86a578e938539007",
+      "title": "替换前后没有空缺",
+      "description": "新数据项替换旧数据项时，从旧数据项的添加位置起，每个位置都恰好能看到两者之一。读取时不会同时看到两个版本，也不会一个都看不到。"
+    },
+    "fn:law_retainingMoreReleasesNothing": {
+      "version": "sha256:a4952007700b8d2f",
+      "title": "保留更多位置不会减少所需数据",
+      "description": "如果一个数据项因保留的某些位置而被需要，那么保留更多位置之后，它仍被需要。多保留快照或版本，不会使仍被需要的数据变得可以删除。"
+    },
+    "fn:neededBy": {
+      "version": "sha256:9cbdb145cb68ff59",
+      "title": "数据项是否仍被需要",
+      "description": "只要保留的位置中至少有一个还能看到该数据项，它就仍被需要。如果所有保留的位置都看不到它，它就不再被需要。"
+    },
+    "fn:visibleAt": {
+      "version": "sha256:513cecf545b28af5",
+      "title": "某个位置能否看到数据项",
+      "description": "从添加位置起，到失效位置之前，都能看到该数据项；在失效位置就已看不到。没有失效位置的数据项，在之后的所有位置都能看到。"
+    },
+    "gherkin": {
+      "version": "sha256:787aa2107647e378",
+      "gherkin": {
+        "feature": "版本有效期",
+        "narrative": "规定存储的数据项何时可见，以及需要保留多久。",
+        "rules": [
+          {
+            "title": "数据项的有效期",
+            "description": "数据项的失效位置晚于添加位置，或者尚未失效。",
+            "sourceKeys": [
+              "type:Lifetime"
+            ],
+            "scenarios": [
+              {
+                "title": "数据项不能在添加的位置就失效",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "一个数据项在位置 5 添加"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "它的失效位置记为位置 5 或更早"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "这样的有效期不允许出现，因为失效位置必须晚于添加位置"
+                  }
+                ],
+                "sourceKeys": [
+                  "type:Lifetime"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "某个位置能否看到数据项",
+            "description": "在添加位置能看到数据项，在失效位置已看不到。",
+            "sourceKeys": [
+              "fn:visibleAt"
+            ],
+            "scenarios": [
+              {
+                "title": "在添加之后、失效之前可以看到数据项",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "一个数据项在位置 3 添加，在位置 7 失效"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "分别在位置 3 和位置 6 读取该数据项"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "两次读取都能看到它"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:visibleAt"
+                ]
+              },
+              {
+                "title": "在有效期之外看不到数据项",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "一个数据项在位置 3 添加，在位置 7 失效"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "分别在位置 2 和位置 7 读取该数据项"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "两次读取都看不到它"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:visibleAt"
+                ]
+              },
+              {
+                "title": "尚未失效的数据项一直可见",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "一个数据项在位置 3 添加，之后没有被替换或移除"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "在位置 100 读取该数据项"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "能够看到它"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:visibleAt"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "数据项是否仍被需要",
+            "description": "只要有一个保留的位置能看到数据项，它就仍被需要。",
+            "sourceKeys": [
+              "fn:neededBy"
+            ],
+            "scenarios": [
+              {
+                "title": "仍有保留的位置能看到数据项",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "一个数据项在位置 3 添加，在位置 7 失效"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "保留位置 5 和位置 9"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "该数据项仍被需要，因为位置 5 能看到它"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:neededBy"
+                ]
+              },
+              {
+                "title": "所有保留的位置都看不到数据项",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "一个数据项在位置 3 添加，在位置 7 失效"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "只保留位置 8 和位置 9"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "该数据项不再被需要"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:neededBy"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "替换前后没有空缺",
+            "description": "从旧数据项的添加位置起，每个位置都恰好能看到新旧两项之一。",
+            "sourceKeys": [
+              "fn:law_replacementLeavesNoGap"
+            ],
+            "scenarios": [
+              {
+                "title": "在替换位置前后分别读取",
+                "kind": "law",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "旧数据项在位置 3 添加，在位置 7 被新数据项替换"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "分别在位置 6 和位置 7 读取"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "在位置 6 只能看到旧数据项"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "在位置 7 只能看到新数据项"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:law_replacementLeavesNoGap"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "保留更多位置不会减少所需数据",
+            "description": "保留更多位置之后，原本被需要的数据项仍被需要。",
+            "sourceKeys": [
+              "fn:law_retainingMoreReleasesNothing"
+            ],
+            "scenarios": [
+              {
+                "title": "额外保留一个位置",
+                "kind": "law",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "保留的位置 5 能看到某个数据项，因此它仍被需要"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "再额外保留位置 9"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "该数据项仍被需要"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:law_retainingMoreReleasesNothing"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:bae850889ad287cc",
+      "title": "版本有效期",
+      "summary": "规定存储的数据项在哪些位置可以看到。位置是指数据库中的提交位置，或数据湖的版本。快照能看到哪些数据，以及旧数据何时不再需要，都按同一套规则判断。本规则不涉及数据项的内容。"
+    },
+    "type:Lifetime": {
+      "version": "sha256:3039b2fc5973fe0d",
+      "title": "数据项的有效期",
+      "description": "记录添加数据项的位置；如果数据项已被替换或移除，还记录它失效的位置。没有失效位置的数据项目前仍然有效。失效位置总是晚于添加位置。"
+    }
+  }
+}

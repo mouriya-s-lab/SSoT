@@ -1,0 +1,112 @@
+-- @title: Database Attachment
+-- Which opened database a name stands for, which file it occupies, and which databases are out of use.
+-- Precision stops at writable attachments; read-only sharing of one file and other processes stay unspecified.
+module duckdb_engine_attachments
+exports
+  types
+    DatabaseId; Name; File; User; Cause; struct Refused; struct OutOfUse
+  operations
+    attach : Name * File ==> DatabaseId | Refused | OutOfUse;
+    use : Name * User ==> DatabaseId | OutOfUse;
+    leave : DatabaseId * User ==> ();
+    detach : Name ==> ();
+    undoAttach : Name * DatabaseId ==> ();
+    reportFailure : DatabaseId * User * Cause ==> ()
+definitions
+types
+  -- One opened database; attaching a file again later yields a DatabaseId never used before.
+  DatabaseId = token;
+  Name = token;
+  File = token;
+  -- A transaction or connection that still works with an opened database.
+  User = token;
+  Cause = token;
+  Refused = <Refused>;
+  -- cause: the failure that first took the database or the engine out of use.
+  OutOfUse ::
+    cause : Cause;
+
+  -- failure: the first fatal failure of this opened database, if any.
+  Opened ::
+    file : File
+    users : set of User
+    failure : [Cause];
+
+-- issued: every DatabaseId handed out so far.
+-- halted: the first failure that could not be confined and so put the whole engine out of use.
+state Attachments of
+  names : inmap Name to DatabaseId
+  opened : map DatabaseId to Opened
+  issued : set of DatabaseId
+  halted : [Cause]
+inv mk_Attachments(ns, os, ids, -) ==
+  rng ns subset dom os and dom os subset ids and
+  (forall d in set dom os & d in set rng ns or os(d).users <> {}) and
+  forall d, e in set dom os & os(d).file = os(e).file => d = e
+init s == s = mk_Attachments({|->}, {|->}, {}, nil)
+end
+
+functions
+  -- Whether a failure of this opened database can be confined to it.
+  confinable : DatabaseId +> bool
+  confinable(d) == is not yet specified;
+
+  -- A detached database is closed, and its file released, once nobody works with it.
+  withoutUnused : map DatabaseId to Opened * set of DatabaseId +> map DatabaseId to Opened
+  withoutUnused(os, named) ==
+    {d |-> os(d) | d in set dom os & d in set named or os(d).users <> {}};
+
+operations
+  -- REQ-22: a file that is still open, even under a detached database, is not opened a second time.
+  -- REQ-20: an engine that is out of use opens nothing.
+  attach(n : Name, f : File) r : DatabaseId | Refused | OutOfUse
+  ext rd halted
+      wr names, opened, issued
+  post if halted <> nil
+       then r = mk_OutOfUse(halted) and names = names~ and opened = opened~ and issued = issued~
+       elseif n in set dom names~ or exists o in set rng opened~ & o.file = f
+       then r = <Refused> and names = names~ and opened = opened~ and issued = issued~
+       else r not in set issued~ and issued = issued~ union {r} and
+            names = names~ munion {n |-> r} and
+            opened = opened~ munion {r |-> mk_Opened(f, {}, nil)};
+
+  -- REQ-20: a database with a fatal failure admits nobody and reports its original cause.
+  use(n : Name, u : User) r : DatabaseId | OutOfUse
+  ext rd names, halted
+      wr opened
+  pre n in set dom names
+  post let d = names(n) in
+       if opened~(d).failure <> nil
+       then r = mk_OutOfUse(opened~(d).failure) and opened = opened~
+       elseif halted <> nil
+       then r = mk_OutOfUse(halted) and opened = opened~
+       else r = d and opened = opened~ ++ {d |-> mu(opened~(d), users |-> opened~(d).users union {u})};
+
+  -- REQ-23: the last user to leave a detached database releases its file.
+  leave(d : DatabaseId, u : User)
+  ext rd names
+      wr opened
+  pre d in set dom opened and u in set opened(d).users
+  post opened = withoutUnused(opened~ ++ {d |-> mu(opened~(d), users |-> opened~(d).users \ {u})}, rng names);
+
+  -- REQ-23: the name is free at once; remaining users keep the database open.
+  detach(n : Name)
+  ext wr names, opened
+  pre n in set dom names
+  post names = {n} <-: names~ and opened = withoutUnused(opened~, rng names);
+
+  -- REQ-23: undoing an attach frees the name only while it still stands for the database that was attached.
+  undoAttach(n : Name, d : DatabaseId)
+  ext wr names, opened
+  post names = (if n in set dom names~ and names~(n) = d then {n} <-: names~ else names~) and
+       opened = withoutUnused(opened~, rng names);
+
+  -- REQ-20, REQ-21: a failure reported by a user marks the database that user worked with, whatever its name
+  -- stands for now, and keeps the first cause.
+  reportFailure(d : DatabaseId, u : User, c : Cause)
+  ext wr opened, halted
+  pre d in set dom opened and u in set opened(d).users
+  post opened = opened~ ++ {d |-> mu(opened~(d), failure |-> if opened~(d).failure = nil then c else opened~(d).failure)} and
+       halted = (if halted~ = nil and not confinable(d) then c else halted~);
+
+end duckdb_engine_attachments

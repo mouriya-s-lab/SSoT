@@ -1,0 +1,562 @@
+{
+  "schema": 1,
+  "carrier": "quint",
+  "module": "lake_publication",
+  "items": {
+    "action:answerCommit": {
+      "version": "sha256:3557e36571d3f272",
+      "title": "发布或拒绝提交",
+      "description": "目录把提交发布为下一个湖版本；如果提交所读版本之后发布的某个版本与它冲突，则拒绝提交（REQ-27）。假设：引擎停止等待之后，只有当 DuckLake 为提交写入的文件尚未超过宽限期时，提交才可能生效。用户提供的文件不受存在时间限制。",
+      "section": "写入与发布"
+    },
+    "action:beginCleanup": {
+      "version": "sha256:e4f455b2b79d5f26",
+      "title": "在存储中查找旧文件",
+      "description": "清理首先查看存储。它只考虑超过宽限期、并且不属于本引擎任何未结束事务的文件，绝不考虑用户带来的文件（REQ-37、REQ-38）。",
+      "section": "清理无用文件"
+    },
+    "action:chooseOrphans": {
+      "version": "sha256:a5d0f41e41382fdf",
+      "title": "与目录核对文件",
+      "description": "查看存储之后，清理才读取目录列出了哪些文件，并保留所有已列出的文件。因此，不会漏掉在两次检查之间发布的提交（REQ-37）。",
+      "section": "清理无用文件"
+    },
+    "action:crash": {
+      "version": "sha256:fdd42161e28f7dec",
+      "title": "引擎崩溃并重启",
+      "description": "引擎丢失未结束的事务、正在等待的答复，以及待删除文件的清单。目录记录、已存储的文件和正在传送的消息仍然保留。",
+      "section": "时间与崩溃"
+    },
+    "action:discardFile": {
+      "version": "sha256:5a56c48989bb7225",
+      "title": "删除未发布的文件",
+      "description": "引擎删除 DuckLake 为已回滚或被拒绝的事务写入的文件。这一步绝不删除用户提供的文件（REQ-39）。",
+      "section": "写入与发布"
+    },
+    "action:expireVersions": {
+      "version": "sha256:bdf411dd680c62a6",
+      "title": "使旧的湖版本过期",
+      "description": "使一个或多个旧版本不再可读，并标记剩余版本都不需要的文件。最新版本不能过期（REQ-36）。这一步不删除任何文件（REQ-34）。",
+      "section": "版本过期"
+    },
+    "action:forgetRetired": {
+      "version": "sha256:570b13bb70a03774",
+      "title": "从目录中移除已删除的文件",
+      "description": "文件从存储中删除之后，目录不再列出它。",
+      "section": "版本过期"
+    },
+    "action:giveUpWaiting": {
+      "version": "sha256:30fa6f194ee68a1e",
+      "title": "停止等待答复",
+      "description": "引擎没有收到答复，因此不知道提交是否已发布。引擎保留文件，也不再次发送提交（REQ-32、REQ-33）。",
+      "section": "写入与发布"
+    },
+    "action:graceElapses": {
+      "version": "sha256:10a89a83c2577e3e",
+      "title": "文件超过宽限期",
+      "description": "随着时间流逝，文件的存在时间足够长，清理可以考虑它（REQ-38）。",
+      "section": "时间与崩溃"
+    },
+    "action:receiveReply": {
+      "version": "sha256:b00f16f951acbb4d",
+      "title": "收到提交答复",
+      "description": "引擎得知结果。如果提交已发布，文件予以保留。如果提交被拒绝，DuckLake 写入的文件列为待删除，用户提供的文件予以保留（REQ-39）。",
+      "section": "写入与发布"
+    },
+    "action:removeOrphan": {
+      "version": "sha256:b4e2effa44833b5c",
+      "title": "删除无用文件",
+      "description": "删除一个已选定的、目录没有列出的文件（REQ-38）。",
+      "section": "清理无用文件"
+    },
+    "action:removeRetired": {
+      "version": "sha256:f6cd591bf884806a",
+      "title": "删除没有版本需要的文件",
+      "description": "过期操作提交并标记文件待删除之后，从存储中删除该文件（REQ-34）。如果崩溃之前文件已经删除，重复这一步不会改变存储。",
+      "section": "版本过期"
+    },
+    "action:rollBack": {
+      "version": "sha256:9be166f0423a859a",
+      "title": "发送之前回滚",
+      "description": "事务没有发送提交就结束。DuckLake 为它写入的文件列为待删除；用户登记的文件予以保留（REQ-39）。",
+      "section": "写入与发布"
+    },
+    "action:sendCommit": {
+      "version": "sha256:deddea2bcd31ec2c",
+      "title": "发送提交",
+      "description": "引擎把提交发给目录一次，然后开始等待答复。",
+      "section": "写入与发布"
+    },
+    "action:writeFile": {
+      "version": "sha256:fb7d70c8786f4244",
+      "title": "写入或登记文件",
+      "description": "事务写入一个新的数据文件，或者登记用户已有的文件。在任何提交引用该文件之前，它已完整存储。事务可以新增数据行、尝试删除，或者合并最新湖版本使用的文件。",
+      "section": "写入与发布"
+    },
+    "gherkin": {
+      "version": "sha256:af4ddafc77194511",
+      "gherkin": {
+        "feature": "湖发布与文件清理",
+        "narrative": "即使答复丢失、引擎崩溃，或者清理与提交同时进行，每个可读的湖版本仍然文件齐全，已发布的提交也不会再次执行（REQ-32、REQ-33、REQ-34、REQ-37）。",
+        "background": [
+          {
+            "keyword": "Given",
+            "text": "引擎负责写入文件和发送提交，目录负责发布或拒绝提交"
+          },
+          {
+            "keyword": "And",
+            "text": "引擎崩溃后，已发出的消息、已存储的文件和目录记录仍然保留"
+          }
+        ],
+        "rules": [
+          {
+            "id": "rule:property:readableVersionsAreComplete",
+            "title": "可读版本的文件齐全",
+            "description": "无论事件以什么顺序发生，这条规则始终成立（REQ-33、REQ-34、REQ-37）。",
+            "sourceKeys": [
+              "property:readableVersionsAreComplete"
+            ],
+            "scenarios": [
+              {
+                "id": "property:readableVersionsAreComplete:1",
+                "title": "可读版本绝不缺少文件",
+                "kind": "invariant",
+                "tags": [
+                  "业务红线"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "提交、版本过期、清理、答复丢失和引擎崩溃以任意顺序发生"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "任一参与者执行下一步"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "可读的湖版本需要的每个文件都在存储中"
+                  }
+                ],
+                "sourceKeys": [
+                  "property:readableVersionsAreComplete"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:property:publishedIsNotRunAgain",
+            "title": "已发布的提交绝不再次执行",
+            "description": "即使引擎始终没有收到答复，这条规则也成立（REQ-32）。",
+            "sourceKeys": [
+              "property:publishedIsNotRunAgain"
+            ],
+            "scenarios": [
+              {
+                "id": "property:publishedIsNotRunAgain:1",
+                "title": "没有已发布的提交仍在等待发送或处理",
+                "kind": "invariant",
+                "tags": [
+                  "业务红线"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "提交、答复丢失和引擎崩溃以任意顺序发生"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "任一参与者执行下一步"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "已发布的提交都不会仍在等待发送或处理"
+                  }
+                ],
+                "sourceKeys": [
+                  "property:publishedIsNotRunAgain"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:target:witnessPublishedWithoutReply",
+            "title": "关键情形",
+            "description": "以下情形都可能实际发生，并且上述两条规则在其中仍然成立。",
+            "sourceKeys": [
+              "target:witnessPublishedWithoutReply",
+              "target:witnessCommitOutlivesWriter",
+              "target:witnessOwnedFileMeetsCleanup",
+              "target:witnessPublishedDuringCleanup",
+              "target:witnessOrphanRemoved",
+              "target:witnessRemovalNotRecorded",
+              "target:witnessConflictRefused"
+            ],
+            "scenarios": [
+              {
+                "id": "target:witnessPublishedWithoutReply:1",
+                "title": "提交已发布，但引擎不知道",
+                "kind": "witness",
+                "tags": [
+                  "关键场景"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "引擎已写入文件，并发送了增加该文件的提交"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "目录发布该提交"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "引擎在答复到达之前停止等待"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "引擎不知道提交结果"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "引擎保留文件，也不再次发送提交（REQ-32、REQ-33）"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessPublishedWithoutReply"
+                ],
+                "traceTarget": "witnessPublishedWithoutReply"
+              },
+              {
+                "id": "target:witnessPublishedWithoutReply:2",
+                "title": "引擎崩溃后，提交仍在传送",
+                "kind": "witness",
+                "tags": [
+                  "关键场景"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "引擎已写入文件，并发送了增加该文件的提交"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "目录处理该提交之前，引擎崩溃"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "只要文件尚未超过宽限期，该提交仍可能发布"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "文件仍在存储中（REQ-33）"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessCommitOutlivesWriter"
+                ],
+                "traceTarget": "witnessCommitOutlivesWriter"
+              },
+              {
+                "id": "target:witnessPublishedWithoutReply:3",
+                "title": "事务未结束时进行清理",
+                "kind": "witness",
+                "tags": [
+                  "关键场景"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "某个未结束的事务拥有一个超过宽限期的文件"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "没有湖版本列出该文件"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "清理在存储中查找旧文件"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "清理不处理该文件，因为它属于同一引擎的未结束事务（REQ-37）"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessOwnedFileMeetsCleanup"
+                ],
+                "traceTarget": "witnessOwnedFileMeetsCleanup"
+              },
+              {
+                "id": "target:witnessPublishedWithoutReply:4",
+                "title": "在两次清理检查之间发布提交",
+                "kind": "witness",
+                "tags": [
+                  "关键场景"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "清理已在存储中查找旧文件，但尚未读取目录"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "目录发布一个提交，而它的文件已超过宽限期"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "清理保留该文件（REQ-37）"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessPublishedDuringCleanup"
+                ],
+                "traceTarget": "witnessPublishedDuringCleanup"
+              },
+              {
+                "id": "target:witnessPublishedWithoutReply:5",
+                "title": "崩溃之后删除无用文件",
+                "kind": "witness",
+                "tags": [
+                  "关键场景"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "引擎写入一个文件之后崩溃"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "目录没有列出该文件"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "文件超过宽限期，并且引擎重启后进行清理"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "清理从存储中删除该文件（REQ-38）"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessOrphanRemoved"
+                ],
+                "traceTarget": "witnessOrphanRemoved"
+              },
+              {
+                "id": "target:witnessPublishedWithoutReply:6",
+                "title": "在删除文件与更新目录之间崩溃",
+                "kind": "witness",
+                "tags": [
+                  "关键场景"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "过期操作已提交，并标记了一个没有可读版本需要的文件"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "引擎从存储中删除该文件，并在目录停止列出它之前崩溃"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "目录仍把该文件列为等待删除"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "可读版本都不缺少文件（REQ-34）"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessRemovalNotRecorded"
+                ],
+                "traceTarget": "witnessRemovalNotRecorded"
+              },
+              {
+                "id": "target:witnessPublishedWithoutReply:7",
+                "title": "冲突的提交被拒绝",
+                "kind": "witness",
+                "tags": [
+                  "关键场景"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "两个事务读取了同一个湖版本，并做了互相冲突的变更"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "第一个事务的提交已发布"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "目录处理第二个事务的提交"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "目录拒绝该提交，不发布其中的任何变更（REQ-27）"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessConflictRefused"
+                ],
+                "traceTarget": "witnessConflictRefused"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:898641f620c5d1fb",
+      "title": "湖发布与文件清理",
+      "summary": "说明文件从 DuckLake 写入或用户登记开始，经提交发布，直到被删除的全过程。期间答复可能丢失，引擎可能崩溃，清理也可能与提交同时进行。",
+      "concern": [
+        "写入方可能把答复丢失误认为提交被拒绝，从而删除文件，使可读的湖版本缺少文件（REQ-33）。",
+        "崩溃可能使引擎不再知道文件属于哪个事务，清理也可能在提交发布期间进行，使可读的湖版本缺少文件（REQ-34、REQ-37）。",
+        "已经发布的提交可能被再次执行（REQ-32）。"
+      ]
+    },
+    "participant:catalog": {
+      "version": "sha256:89f944cba60951f0",
+      "title": "DuckLake 目录",
+      "description": "接收提交，把每个提交发布为新的湖版本，或者因冲突而拒绝。"
+    },
+    "participant:clock": {
+      "version": "sha256:81d3807d80270e88",
+      "title": "时间流逝",
+      "description": "使文件的存在时间超过宽限期，此后清理才可以考虑它们（REQ-38）。"
+    },
+    "participant:crashEnv": {
+      "version": "sha256:9ef8a328bbe89323",
+      "title": "引擎崩溃",
+      "description": "引擎可能随时停止，并以空的内存重启。目录、已存储的文件和已发出的消息不受影响。"
+    },
+    "participant:engine": {
+      "version": "sha256:019289bd2d0d1fb9",
+      "title": "带 DuckLake 的 DuckDB 引擎",
+      "description": "写入文件、发送提交、使旧版本过期，并删除不再需要的文件。它可能崩溃并重启，此时只保存在内存中的内容全部丢失。"
+    },
+    "property:publishedIsNotRunAgain": {
+      "version": "sha256:2910581e19ef93b1",
+      "title": "已发布的提交绝不再次执行",
+      "description": "提交一旦发布，就不会再有发布它的请求等待发送或处理（REQ-32）。"
+    },
+    "property:readableVersionsAreComplete": {
+      "version": "sha256:0b53413eaafe56ca",
+      "title": "可读版本的文件齐全",
+      "description": "可读的湖版本需要的每个文件都在存储中，因此查询该版本时不会缺少文件（REQ-33、REQ-34、REQ-37）。"
+    },
+    "property:safety": {
+      "version": "sha256:56f2d7946dd49aaf",
+      "title": "不缺少文件，不重复提交",
+      "description": "可读版本需要的每个文件都保留在存储中（REQ-33、REQ-34、REQ-37），已发布的提交绝不再次执行（REQ-32）。即使答复丢失、引擎崩溃或正在清理，也是如此。"
+    },
+    "target:witnessCommitOutlivesWriter": {
+      "version": "sha256:161abb02125b9bd9",
+      "title": "引擎崩溃后，提交仍在传送",
+      "description": "发送提交的引擎已经崩溃，但只要文件尚未超过宽限期，目录仍可能发布该提交。文件仍在存储中（REQ-33）。"
+    },
+    "target:witnessConflictRefused": {
+      "version": "sha256:3f43516d926e762f",
+      "title": "冲突的提交被拒绝",
+      "description": "提交所读版本之后发布的某个版本与它冲突，因此目录拒绝了该提交（REQ-27）。"
+    },
+    "target:witnessOrphanRemoved": {
+      "version": "sha256:43540c37a5eb9faf",
+      "title": "崩溃之后删除无用文件",
+      "description": "写入文件的那次引擎运行已经崩溃，并且目录没有列出该文件。清理在之后的运行中删除了它（REQ-38）。"
+    },
+    "target:witnessOwnedFileMeetsCleanup": {
+      "version": "sha256:faab8801b5c66381",
+      "title": "事务未结束时进行清理",
+      "description": "清理正在进行，而某个未结束的事务仍拥有一个旧文件，并且没有湖版本列出该文件。清理不得删除它（REQ-37）。"
+    },
+    "target:witnessPublishedDuringCleanup": {
+      "version": "sha256:fceb55c75bae7205",
+      "title": "在两次清理检查之间发布提交",
+      "description": "清理已查看存储、尚未查看目录时，一个带有旧文件的提交发布了。该文件必须保留（REQ-37）。"
+    },
+    "target:witnessPublishedWithoutReply": {
+      "version": "sha256:bab91988d6f163b3",
+      "title": "提交已发布，但引擎不知道",
+      "description": "目录已发布提交，但引擎在答复到达之前停止了等待或发生了崩溃。引擎不知道结果，因此必须保留文件（REQ-33）。"
+    },
+    "target:witnessRemovalNotRecorded": {
+      "version": "sha256:f775fae51bd7fbf3",
+      "title": "在删除文件与更新目录之间崩溃",
+      "description": "没有可读版本需要的文件已从存储中删除，但目录停止列出它之前，引擎崩溃了（REQ-34）。之后的运行可以完成剩余工作。"
+    },
+    "type:Request": {
+      "version": "sha256:33db592a67ec745f",
+      "title": "提交请求",
+      "description": "引擎为一个事务发给目录的内容：增加的文件、事务读取的湖版本，以及要发布的变更。"
+    },
+    "var:aged": {
+      "version": "sha256:b7e21fef60aa2021",
+      "title": "超过宽限期的文件",
+      "description": "存在时间足够长、清理可以考虑的文件（REQ-38）。"
+    },
+    "var:awaiting": {
+      "version": "sha256:49509a236528f67f",
+      "title": "等待提交答复的文件",
+      "description": "提交已发送、引擎仍在等待答复的文件。引擎崩溃后丢失。"
+    },
+    "var:epoch": {
+      "version": "sha256:e874c475d8b837e0",
+      "title": "引擎运行序号",
+      "description": "记录引擎重启的次数。每次崩溃并重启后加 1。"
+    },
+    "var:files": {
+      "version": "sha256:12dd9398cce04c5a",
+      "title": "湖存储中的文件",
+      "description": "当前存储的文件，以及它们由 DuckLake 写入还是由用户提供。引擎崩溃后仍然保留。"
+    },
+    "var:lake": {
+      "version": "sha256:95d1e059af3da3e3",
+      "title": "目录记录",
+      "description": "已发布的湖版本、各版本需要的文件和变更记录。引擎崩溃后仍然保留。"
+    },
+    "var:replies": {
+      "version": "sha256:c079b8a77fe64400",
+      "title": "正在发往引擎的答复",
+      "description": "目录给出的、引擎尚未收到的答复，内容为已发布或已拒绝。答复到达时，可能已经没有人在等待。"
+    },
+    "var:requests": {
+      "version": "sha256:81c8b3ccc45eac3d",
+      "title": "正在发往目录的提交",
+      "description": "已发送但尚未处理的提交请求。引擎崩溃后仍然保留，因此发送提交的引擎停止之后，提交仍可能发布。"
+    },
+    "var:started": {
+      "version": "sha256:8e010c4d79aa7e3f",
+      "title": "创建文件的引擎运行",
+      "description": "记录每个文件是在引擎的第几次运行中写入或登记的，由此可知那次运行此后是否已经崩溃。"
+    },
+    "var:toCheck": {
+      "version": "sha256:bc9ef440e94c8502",
+      "title": "清理正在考虑的文件",
+      "description": "清理在存储中找到的、不属于本引擎任何未结束事务的旧文件，尚未与目录核对（REQ-37、REQ-38）。引擎崩溃后丢失。"
+    },
+    "var:toDiscard": {
+      "version": "sha256:5141af2c16e989ba",
+      "title": "待删除的未发布文件",
+      "description": "DuckLake 为已回滚或被拒绝的事务写入、引擎还需要删除的文件。引擎崩溃后丢失。"
+    },
+    "var:toForget": {
+      "version": "sha256:609587d585deb6ba",
+      "title": "已删除但目录仍列出的文件",
+      "description": "引擎已从存储中删除、但目录仍然列出的文件。引擎崩溃后丢失。"
+    },
+    "var:toRemove": {
+      "version": "sha256:cfaaac1bdcef3a75",
+      "title": "选定删除的无用文件",
+      "description": "清理确认目录没有列出、接下来要删除的文件。引擎崩溃后丢失。"
+    },
+    "var:toSend": {
+      "version": "sha256:eca5db9d88458b8a",
+      "title": "尚未发送的提交",
+      "description": "文件已经就绪、但尚未发送提交的事务。引擎崩溃后丢失。"
+    }
+  }
+}

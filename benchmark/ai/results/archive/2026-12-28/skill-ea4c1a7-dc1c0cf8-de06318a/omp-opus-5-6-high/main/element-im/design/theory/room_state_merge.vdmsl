@@ -1,0 +1,188 @@
+-- @title: Room State Merge
+-- Shared algebra for permitting room events and merging conflicting room states.
+-- Precision stops at membership standing and one agreed rank per event; which joined member may do what is out of scope.
+module room_state_merge
+exports
+  types
+    Person; EventId;
+    struct Standing; struct Setting; struct Content;
+    struct PersonSlot; struct Slot;
+    struct RoomEvent; struct RoomState
+  functions
+    comparable : set of RoomEvent -> bool;
+    applied : RoomEvent * RoomState -> RoomState;
+    permits : RoomEvent * RoomState * set of RoomEvent -> bool;
+    mergeStates : set of RoomState * set of EventId * set of RoomEvent -> RoomState;
+    law_agreedSlotsKept : set of RoomState * set of EventId +> bool;
+    law_rejectedNeverChosen : set of RoomState * set of EventId +> bool;
+    law_singleStateUnchanged : RoomState +> bool;
+    law_expelledCannotOverride : RoomState * RoomEvent * RoomEvent +> bool;
+    law_undisputedChangeSurvives : set of RoomState * set of EventId * RoomEvent +> bool
+definitions
+types
+  Person = token;
+  EventId = token;
+
+  -- A person is in the room (joined), or left it or was expelled from it.
+  Standing :: person : Person
+              joined : bool;
+  Setting :: name : token;
+  -- Messages never change room state.
+  Content = Standing | Setting | <Message>;
+
+  PersonSlot :: person : Person;
+  Slot = PersonSlot | Setting;
+
+  -- rank is the total precedence all servers derive identically from the event itself; an event outranks everything in front of it.
+  RoomEvent :: id : EventId
+               sender : Person
+               content : Content
+               authority : set of EventId
+               rank : nat1;
+
+  RoomState = map Slot to RoomEvent
+  inv s == forall sl in set dom s &
+    sl in set slotsOf(s(sl).content);
+
+functions
+  -- Distinct events never share an identifier or a rank, and an event ranks after the events it cites.
+  comparable : set of RoomEvent -> bool
+  comparable(es) ==
+    forall a, b in set es &
+      (a.id = b.id or a.rank = b.rank => a = b) and (a.id in set b.authority => a.rank < b.rank);
+
+  -- The slots a change replaces.
+  slotsOf : Content -> set of Slot
+  slotsOf(c) ==
+    cases c:
+      mk_Standing(p, -) -> {personSlot(p)},
+      mk_Setting(n) -> {settingSlot(n)},
+      <Message> -> {}
+    end;
+
+  personSlot : Person -> Slot
+  personSlot(p) == mk_PersonSlot(p);
+
+  settingSlot : token -> Slot
+  settingSlot(n) == mk_Setting(n);
+
+  admission : Person -> Content
+  admission(p) == mk_Standing(p, true);
+
+  applied : RoomEvent * RoomState -> RoomState
+  applied(e, s) ==
+    s ++ { sl |-> e | sl in set slotsOf(e.content) };
+
+  -- The standing of the sender is the one in s, or without one the latest it cites among known.
+  -- A joined sender may act; a sender who left alone or has no standing may only join; an expelled sender may do nothing.
+  permits : RoomEvent * RoomState * set of RoomEvent -> bool
+  permits(e, s, known) ==
+    let own = personSlot(e.sender), admitted = admission(e.sender),
+        cited = { a | a in set known & a.id in set e.authority and own in set slotsOf(a.content) },
+        basis = if own in set dom s then {s(own)}
+                else { a | a in set cited & forall b in set cited & b.rank <= a.rank }
+    in if basis = {} then e.content = admitted
+       else exists b in set basis & b.content = admitted or (b.sender = e.sender and e.content = admitted);
+
+  -- Slots on which every input state names the same event.
+  agreed : set of RoomState -> RoomState
+  agreed(ss) ==
+    merge { { sl |-> e | sl in set slotsOf(e.content) & forall s in set ss & sl in set dom s and s(sl) = e } |
+            e in set dunion { rng s | s in set ss } };
+
+  -- Expelling somebody else takes effect before ordinary changes.
+  expels : RoomEvent -> bool
+  expels(e) ==
+    cases e.content:
+      mk_Standing(p, j) -> not j and p <> e.sender,
+      mk_Setting(-) -> false,
+      <Message> -> false
+    end;
+
+  -- Adds the events of es that seeds cite, following citations up to n steps.
+  withCited : nat * set of RoomEvent * set of RoomEvent -> set of RoomEvent
+  withCited(n, seeds, es) ==
+    if n = 0 then seeds
+    else let reached = withCited(n - 1, seeds, es) in
+      reached union { d | d in set es & exists x in set reached & d.id in set x.authority }
+  measure n;
+
+  position : RoomEvent * set of RoomEvent -> nat
+  position(e, es) ==
+    card { d | d in set es & d.rank <= e.rank };
+
+  -- Whether e ranks after whatever holds its slot.
+  supersedes : RoomEvent * RoomState -> bool
+  supersedes(e, s) ==
+    forall sl in set slotsOf(e.content) & sl in set dom s => s(sl).rank < e.rank;
+
+  -- Applies the first n events of es in rank order, skipping each one that is outdated or not permitted by the state reached so far.
+  applyInRank : nat * set of RoomEvent * RoomState * set of RoomEvent -> RoomState
+  applyInRank(n, es, base, known) ==
+    if n = 0 then base
+    else let acc = applyInRank(n - 1, es, base, known) in
+      acc ++ merge { applied(e, {|->}) | e in set es & position(e, es) = n and supersedes(e, acc) and permits(e, acc, known) }
+  pre comparable(es)
+  measure n;
+
+  -- REQ-9, REQ-10: one state for all inputs; agreed slots stay, contested slots go to permitted, never rejected, events; expulsions and what they cite come first.
+  -- known supplies cited events that no input state holds any more. A contested slot whose candidates are all refused stays empty.
+  mergeStates : set of RoomState * set of EventId * set of RoomEvent -> RoomState
+  mergeStates(ss, rejected, known) ==
+    let kept = agreed(ss),
+        usable = { e | e in set dunion { rng s | s in set ss } & e.id not in set rejected },
+        contested = usable \ rng kept,
+        citable = usable union { e | e in set known & e.id not in set rejected },
+        expelling = withCited(card contested, { e | e in set contested & expels(e) }, contested),
+        ordinary = contested \ expelling
+    in applyInRank(card ordinary, ordinary,
+         applyInRank(card expelling, expelling, kept, citable), citable)
+  pre ss <> {} and comparable(dunion { rng s | s in set ss } union known);
+
+  law_agreedSlotsKept : set of RoomState * set of EventId +> bool
+  law_agreedSlotsKept(ss, rejected) ==
+    let m = mergeStates(ss, rejected, {}) in
+      forall s in set ss & forall sl in set dom s &
+        (forall t in set ss & sl in set dom t and t(sl) = s(sl)) => sl in set dom m and m(sl) = s(sl)
+  pre ss <> {} and comparable(dunion { rng s | s in set ss })
+  post RESULT;
+
+  -- REQ-10: a rejected event never wins a contested slot.
+  law_rejectedNeverChosen : set of RoomState * set of EventId +> bool
+  law_rejectedNeverChosen(ss, rejected) ==
+    forall e in set rng mergeStates(ss, rejected, {}) &
+      e.id in set rejected => forall s in set ss & e in set rng s
+  pre ss <> {} and comparable(dunion { rng s | s in set ss })
+  post RESULT;
+
+  law_singleStateUnchanged : RoomState +> bool
+  law_singleStateUnchanged(s) ==
+    mergeStates({s}, {}, {}) = s
+  pre comparable(rng s)
+  post RESULT;
+
+  -- A setting changed concurrently with the expulsion of its author does not survive the merge; concurrent means that nothing the expulsion rests on cites the change.
+  law_expelledCannotOverride : RoomState * RoomEvent * RoomEvent +> bool
+  law_expelledCannotOverride(s, expulsion, change) ==
+    change not in set rng mergeStates({applied(expulsion, s), applied(change, s)}, {}, {})
+  pre expels(expulsion) and permits(expulsion, s, {}) and supersedes(expulsion, s) and
+      is_Setting(change.content) and change.sender = expulsion.content.person and
+      change not in set rng s and expulsion not in set rng s and
+      comparable(rng s union {expulsion, change}) and
+      forall e in set rng s union {expulsion} & change.id not in set e.authority
+  post RESULT;
+
+  -- The latest change of a setting survives every merge while its author undisputedly stays joined.
+  law_undisputedChangeSurvives : set of RoomState * set of EventId * RoomEvent +> bool
+  law_undisputedChangeSurvives(ss, rejected, change) ==
+    let m = mergeStates(ss, rejected, {}) in
+      forall sl in set slotsOf(change.content) & sl in set dom m and m(sl) = change
+  pre is_Setting(change.content) and change.id not in set rejected and
+      comparable(dunion { rng s | s in set ss }) and
+      (exists s in set ss & change in set rng s) and
+      mk_PersonSlot(change.sender) in set dom agreed(ss) and permits(change, agreed(ss), {}) and
+      forall e in set dunion { rng s | s in set ss } &
+        slotsOf(e.content) = slotsOf(change.content) => e.id in set rejected or e.rank <= change.rank
+  post RESULT;
+
+end room_state_merge

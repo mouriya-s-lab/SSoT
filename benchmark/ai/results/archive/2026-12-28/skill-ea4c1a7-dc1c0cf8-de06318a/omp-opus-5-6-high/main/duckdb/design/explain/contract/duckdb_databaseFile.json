@@ -1,0 +1,484 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "duckdb_databaseFile",
+  "items": {
+    "field:content": {
+      "version": "sha256:252be7237c8e1cf7",
+      "title": "文件已包含的提交",
+      "description": "最新检查点包含的提交，不包括只存在于预写日志中的提交。"
+    },
+    "field:generation": {
+      "version": "sha256:c755f0430ec1d175",
+      "title": "当前检查点编号",
+      "description": "文件中最新已持久保存的检查点的编号。"
+    },
+    "field:space": {
+      "version": "sha256:34bb28678f9965da",
+      "title": "各数据块的用途",
+      "description": "逐一记录使用中的数据块是属于当前检查点、已预留还是待回收。未列出的数据块是空闲的。"
+    },
+    "gherkin": {
+      "version": "sha256:3241a4aa1fdb6398",
+      "gherkin": {
+        "feature": "数据库文件",
+        "narrative": "数据库文件始终保存一个完整的检查点（REQ-9）。只要检查点、写入方或较早的读取方仍依赖某个数据块，它就不会被重新使用（REQ-13）。",
+        "background": [
+          {
+            "keyword": "Given",
+            "text": "一个已附加的数据库，其文件保存着一个完整的检查点"
+          }
+        ],
+        "rules": [
+          {
+            "title": "只有无人依赖的空间才会被分配（REQ-13）",
+            "sourceKeys": [
+              "op:claim"
+            ],
+            "scenarios": [
+              {
+                "title": "为新数据预留数据块",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "When",
+                    "text": "引擎申请空间"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "引擎得到一个原本空闲的数据块"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "该数据块变为已预留"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "其他数据块的用途都不变"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:claim"
+                ]
+              },
+              {
+                "title": "使用中的数据块绝不会被分配",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "某个数据块属于当前检查点、已预留或待回收"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "引擎申请空间"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "引擎得到的是另一个数据块"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:claim"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "最终没有发生的工作，其空间立即空闲",
+            "sourceKeys": [
+              "op:abandon"
+            ],
+            "scenarios": [
+              {
+                "title": "提交没有发生时释放其数据块",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "某个数据块已为一个提交预留"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "该提交没有发生，其数据块被释放"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "该数据块恢复空闲"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:abandon"
+                ]
+              },
+              {
+                "title": "拒绝释放当前检查点的数据块",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "某个数据块属于当前检查点"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "引擎试图把它当作未用上的预留来释放"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "请求被拒绝"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:abandon"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "文件一步到位地从一个完整检查点切换到下一个（REQ-9）",
+            "sourceKeys": [
+              "op:publish"
+            ],
+            "scenarios": [
+              {
+                "title": "发布新检查点",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "文件处于 1 号检查点"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "新检查点包含文件已有的全部提交"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "发布新检查点"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "文件处于 2 号检查点"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "文件包含的提交与新检查点完全一致"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "新检查点引用的所有数据块都属于当前检查点"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "涵盖的数据块和上一个检查点的数据块中，未被引用的由 2 号检查点转为待回收"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:publish"
+                ]
+              },
+              {
+                "title": "拒绝会丢失提交的检查点",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "文件已包含某个提交"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "准备发布一个不含该提交的检查点"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "请求被拒绝"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:publish"
+                ]
+              },
+              {
+                "title": "拒绝涵盖未预留数据块的检查点",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "某个数据块是空闲的"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "准备发布一个涵盖该数据块的检查点"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "请求被拒绝"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:publish"
+                ]
+              },
+              {
+                "title": "拒绝引用无关数据块的检查点",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "某个数据块既不在新检查点的涵盖范围内，也不属于当前检查点"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "准备发布一个引用该数据块的检查点"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "请求被拒绝"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:publish"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "待回收数据块要等较早的读取方结束（REQ-13）",
+            "sourceKeys": [
+              "op:reclaim"
+            ],
+            "scenarios": [
+              {
+                "title": "释放不再有读取方需要的数据块",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "某个数据块由 2 号检查点转为待回收"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "运行最久的读取方从 2 号检查点开始读取"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "释放截至 2 号检查点的待回收数据块"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "该数据块恢复空闲"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:reclaim"
+                ]
+              },
+              {
+                "title": "保留较早读取方可能仍需要的数据块",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "某个数据块由 3 号检查点转为待回收"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "运行最久的读取方从 2 号检查点开始读取"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "释放截至 2 号检查点的待回收数据块"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "该数据块仍为待回收"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:reclaim"
+                ]
+              },
+              {
+                "title": "拒绝按尚不存在的检查点释放",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "文件处于 2 号检查点"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "准备释放截至 3 号检查点的待回收数据块"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "请求被拒绝"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:reclaim"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "重启后只保留仍然需要的空间（REQ-9）",
+            "sourceKeys": [
+              "op:reopen"
+            ],
+            "scenarios": [
+              {
+                "title": "重启后恢复数据块用途",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "已写入日志但尚未并入文件的提交，在一些数据块中存有数据"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "重新打开文件"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "当前检查点的数据块保持使用"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "这些提交的数据块变为已预留"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "其余数据块全部空闲"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:reopen"
+                ]
+              },
+              {
+                "title": "拒绝同时归属两方的数据块",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "日志中某个提交的数据块同时属于当前检查点"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "准备恢复数据块用途"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "请求被拒绝"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:reopen"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "文件中的各项记录始终一致",
+            "sourceKeys": [
+              "inv:state"
+            ],
+            "scenarios": [
+              {
+                "title": "待回收数据块对应已发布的检查点",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "存在一些待回收的数据块"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "引擎以任何允许的方式更改文件"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "每个待回收数据块记录的检查点都已经发布"
+                  }
+                ],
+                "sourceKeys": [
+                  "inv:state"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "inv:state": {
+      "version": "sha256:2f93d6234e69f84c",
+      "title": "待回收数据块只对应已发布的检查点",
+      "description": "待回收数据块记录的检查点一定已经发布，不会是尚未出现的检查点。"
+    },
+    "module": {
+      "version": "sha256:a2a8eebc30bb6273",
+      "title": "数据库文件",
+      "summary": "一个已附加数据库的文件：最新检查点包含哪些提交，以及文件中哪些数据块正在使用、由谁使用。文件始终保存一个完整的检查点（REQ-9）；只有确认无人再依赖时，空间才会被重新使用（REQ-13）。编码方式、数据块内容和文件大小不作规定。"
+    },
+    "op:abandon": {
+      "version": "sha256:1c0a382af387c97b",
+      "title": "释放未用上的预留",
+      "description": "如果提交或检查点最终没有发生，为它预留的数据块立即恢复空闲。只有已预留的数据块才能这样释放。"
+    },
+    "op:claim": {
+      "version": "sha256:5f4aba0864b7c7d4",
+      "title": "预留空闲数据块",
+      "description": "返回一个原本空闲的数据块，并标记为已预留。检查点、写入方或较早读取方仍依赖的数据块绝不会被分配出去（REQ-13）。"
+    },
+    "op:publish": {
+      "version": "sha256:e5510bbb7a46dfe0",
+      "title": "发布检查点",
+      "description": "文件一步到位地从一个完整检查点切换到下一个（REQ-9）。新检查点必须包含文件已有的全部提交，只能涵盖已预留的数据块，并且只能引用自己涵盖的数据块或上一个检查点的数据块。涵盖的数据块和上一个检查点的数据块中，未被新检查点引用的转为待回收而不是立即释放，因为较早的读取方可能仍需要它们（REQ-13）。"
+    },
+    "op:reclaim": {
+      "version": "sha256:b458489dc6b788c9",
+      "title": "释放待回收数据块",
+      "description": "以运行最久的读取方开始时的检查点为界，释放由该检查点或更早检查点放弃的数据块；之后才放弃的数据块继续保留（REQ-13）。给定的检查点编号不能高于当前编号。"
+    },
+    "op:reopen": {
+      "version": "sha256:a8f46db2076ae63d",
+      "title": "重启后恢复数据块用途",
+      "description": "重启后不再有读取方，也不再有未完成的写入方。当前检查点的数据块保持使用；已写入日志但尚未并入文件的提交，其数据块标记为已预留；其余数据块全部空闲。这些提交的数据块不得同时属于当前检查点（REQ-9）。"
+    },
+    "state:DatabaseFile": {
+      "version": "sha256:be8edfc1ad514b57",
+      "title": "数据库文件内容",
+      "description": "数据库文件保存的信息：最新检查点的编号、该检查点包含的提交，以及每个数据块的用途。新文件的检查点编号为 0，不含任何提交，所有空间都空闲。"
+    },
+    "type:BlockId": {
+      "version": "sha256:028e4cbf2f6dcea0",
+      "title": "数据块编号",
+      "description": "标识数据库文件中的一块空间，格式不作规定。"
+    },
+    "type:CommitId": {
+      "version": "sha256:9c582b195820cba0",
+      "title": "提交编号",
+      "description": "标识一个已提交的事务，格式不作规定。"
+    },
+    "type:Generation": {
+      "version": "sha256:ecffd07333d988a8",
+      "title": "检查点编号",
+      "description": "最新已持久保存的检查点的编号。从 0 开始，每发布一个检查点加 1。"
+    },
+    "type:Retired": {
+      "version": "sha256:0c2fb555a5efc56d",
+      "title": "待回收数据块",
+      "description": "最新检查点不引用、但较早开始的读取方可能仍需要的数据块，并记下是哪个检查点放弃了它（REQ-13）。"
+    },
+    "type:SpaceUse": {
+      "version": "sha256:367b0f135058dbff",
+      "title": "数据块用途",
+      "description": "说明谁在依赖一个数据块：当前检查点、尚未并入文件的提交或检查点，或者可能仍在读取的较早读取方（待回收）。没有用途记录的数据块是空闲的。",
+      "quotes": {
+        "Current": "当前检查点使用中",
+        "Reserved": "已预留"
+      }
+    }
+  }
+}

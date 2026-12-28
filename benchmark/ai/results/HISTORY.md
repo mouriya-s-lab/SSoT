@@ -1,12 +1,14 @@
 # SSoT Benchmark Longitudinal Registry (Date × Skill Version × Model)
 
-- **Generated**: 2026-12-28T14:07:44.455Z
-- **Total Archived Evaluations**: 6
+- **Generated**: 2026-12-28T17:54:37.920Z
+- **Total Archived Evaluations**: 8
 
 ## 1. All Archived Evaluations
 
 | Date | Skill Version | Skills Commit | Candidate | Harness | Main Final /100 | Main Peer /100 | DuckDB /100 | Element IM /100 | Reviewer /100 | Reader /100 | Archive |
 | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| 2026-12-28 | `skill-ea4c1a7-dc1c0cf8-de06318a` | `ea4c1a7` | Claude Opus 5.6 (High) @ claude-code (default) | claude-code | — | — | — | — | — | — | `archive/2026-12-28/skill-ea4c1a7-dc1c0cf8-de06318a/claude-code-opus-5-6-high` |
+| 2026-12-28 | `skill-ea4c1a7-dc1c0cf8-de06318a` | `ea4c1a7` | Claude Opus 5.6 (High) @ omp | omp | — | — | — | — | — | — | `archive/2026-12-28/skill-ea4c1a7-dc1c0cf8-de06318a/omp-opus-5-6-high` |
 | 2026-12-26 | `skill-8a681aa-9584dbb5-6759673e` | `8a681aa` | Claude Sonnet 5.6 (Low) @ autolith | autolith | — | — | — | — | — | — | `archive/2026-12-26/skill-8a681aa-9584dbb5-6759673e/autolith-sonnet-5-6-low` |
 | 2026-12-26 | `skill-8a681aa-9584dbb5-6759673e` | `8a681aa` | Claude Sonnet 5.6 (Low) @ claude-code (default) | claude-code | — | — | — | — | — | — | `archive/2026-12-26/skill-8a681aa-9584dbb5-6759673e/claude-code-sonnet-5-6-low` |
 | 2026-12-26 | `skill-8a681aa-9584dbb5-6759673e` | `8a681aa` | Claude Sonnet 5.6 (Low) @ dim | dim | — | — | — | — | — | — | `archive/2026-12-26/skill-8a681aa-9584dbb5-6759673e/dim-sonnet-5-6-low` |
@@ -26,3 +28,5 @@ _Baseline skill version established. After modifying `skills/ssot*`, run a new b
 | `skill-8a681aa-9584dbb5-6759673e` | `claude-sonnet-5-6` | `low` | `claude-code` | 2026-12-26 | — | — | — | — | `claude-code-sonnet-5-6-low` |
 | `skill-8a681aa-9584dbb5-6759673e` | `claude-sonnet-5-6` | `low` | `dim` | 2026-12-26 | — | — | — | — | `dim-sonnet-5-6-low` |
 | `skill-8a681aa-9584dbb5-6759673e` | `claude-sonnet-5-6` | `low` | `omp` | 2026-12-26 | — | — | — | — | `omp-sonnet-5-6-low` |
+| `skill-ea4c1a7-dc1c0cf8-de06318a` | `claude-opus-5-6` | `high` | `claude-code` | 2026-12-28 | — | — | — | — | `claude-code-opus-5-6-high` |
+| `skill-ea4c1a7-dc1c0cf8-de06318a` | `claude-opus-5-6` | `high` | `omp` | 2026-12-28 | — | — | — | — | `omp-opus-5-6-high` |

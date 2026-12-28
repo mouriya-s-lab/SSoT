@@ -1,0 +1,125 @@
+-- @title: Table and Index Storage
+-- Versioned rows of one table, their pending writers, and the indexes over one key that must agree with them.
+-- Precision stops at row identity, key, and lifetime; other columns, NULL keys, and index structure stay unspecified.
+module duckdb_engine_tableStorage
+imports
+  from version_lifetime
+    types Lifetime
+    functions visibleAt,
+  from duckdb_engine_transactions
+    types TxnId
+exports
+  types
+    RowId; Key; IndexId; struct Enforcement; struct ClaimResult; struct PublishResult; struct BuildResult
+  operations
+    claimRow : duckdb_engine_transactions`TxnId * RowId * nat ==> ClaimResult;
+    publish : duckdb_engine_transactions`TxnId * nat * map RowId to Key ==> PublishResult;
+    revert : duckdb_engine_transactions`TxnId ==> ();
+    buildIndex : IndexId * Enforcement ==> BuildResult;
+    lookup : IndexId * Key * nat ==> set of RowId
+definitions
+types
+  RowId = token;
+  Key = token;
+  IndexId = token;
+  -- <Unique>: at most one current row holds each key.
+  Enforcement = <Unique> | <NonUnique>;
+
+  -- An open transaction has deleted or updated the row.
+  Claimed ::
+    writer : duckdb_engine_transactions`TxnId;
+  -- The commit at this position deleted or updated the row.
+  Ended ::
+    position : nat;
+  Row ::
+    key : Key
+    born : nat
+    fate : <Current> | Claimed | Ended
+  inv mk_Row(-, b, f) == is_Ended(f) => b < f.position;
+
+  ClaimResult = <Claimed> | <Conflict>;
+  PublishResult = <Published> | <DuplicateKey>;
+  BuildResult = <Ready> | <DuplicatesFound> | <Failed>;
+
+-- ready: indexes that answer lookups.
+state Table of
+  rows : map RowId to Row
+  ready : map IndexId to Enforcement
+inv mk_Table(rs, ix) ==
+  <Unique> in set rng ix => distinctKeys(live(rs) <: rs)
+init s == s = mk_Table({|->}, {|->})
+end
+
+functions
+  live : map RowId to Row +> set of RowId
+  live(rs) == {r | r in set dom rs & not is_Ended(rs(r).fate)};
+
+  claimedBy : map RowId to Row * duckdb_engine_transactions`TxnId +> set of RowId
+  claimedBy(rs, t) == {r | r in set dom rs & rs(r).fate = mk_Claimed(t)};
+
+  distinctKeys : map RowId to Row +> bool
+  distinctKeys(rs) == forall r, q in set dom rs & rs(r).key = rs(q).key => r = q;
+
+  seenAt : Row * nat +> bool
+  seenAt(r, p) ==
+    version_lifetime`visibleAt(
+      mk_version_lifetime`Lifetime(r.born, if is_Ended(r.fate) then r.fate.position else nil), p);
+
+  -- The table after a commit at position p that ends the claimed rows and adds new ones.
+  committed : map RowId to Row * set of RowId * nat * map RowId to Key +> map RowId to Row
+  committed(rs, claimed, p, added) ==
+    rs ++ {r |-> mu(rs(r), fate |-> mk_Ended(p)) | r in set claimed}
+       ++ {r |-> mk_Row(added(r), p, <Current>) | r in set dom added}
+  pre claimed subset dom rs and forall r in set claimed & rs(r).born < p;
+
+  withoutClaims : map RowId to Row * set of RowId +> map RowId to Row
+  withoutClaims(rs, claimed) == rs ++ {r |-> mu(rs(r), fate |-> <Current>) | r in set claimed}
+  pre claimed subset dom rs;
+
+operations
+  -- REQ-15: of two transactions that delete or update one row, the later one conflicts,
+  -- whether the earlier one is still open or committed after the later one's snapshot.
+  claimRow(t : duckdb_engine_transactions`TxnId, r : RowId, snapshot : nat) res : ClaimResult
+  ext wr rows
+  pre r in set dom rows and seenAt(rows(r), snapshot)
+  post if rows~(r).fate = <Current> or rows~(r).fate = mk_Claimed(t)
+       then res = <Claimed> and rows = rows~ ++ {r |-> mu(rows~(r), fate |-> mk_Claimed(t))}
+       else res = <Conflict> and rows = rows~;
+
+  -- REQ-16, REQ-19: a commit at a position later than any before it ends the rows it claimed and adds its new rows
+  -- in one step, for every index alike and without regard to indexes still being built.
+  -- REQ-18, REQ-40: a commit that would duplicate an enforced key leaves no row, key, or claim behind; this is an
+  -- ordinary result, after which the table stays usable.
+  publish(t : duckdb_engine_transactions`TxnId, p : nat, added : map RowId to Key) res : PublishResult
+  ext wr rows
+      rd ready
+  pre dom added inter dom rows = {} and
+      forall r in set rng rows & r.born < p and (is_Ended(r.fate) => r.fate.position < p)
+  post let mine = claimedBy(rows~, t), next = committed(rows~, mine, p, added) in
+       if <Unique> in set rng ready and not distinctKeys(live(next) <: next)
+       then res = <DuplicateKey> and rows = withoutClaims(rows~, mine)
+       else res = <Published> and rows = next;
+
+  -- REQ-18: a transaction that gives up frees the rows it claimed.
+  revert(t : duckdb_engine_transactions`TxnId)
+  ext wr rows
+  post rows = withoutClaims(rows~, claimedBy(rows~, t));
+
+  -- REQ-41: a unique index is refused while current rows share a key.
+  -- REQ-19: any error fails the build and changes nothing else.
+  buildIndex(ix : IndexId, e : Enforcement) res : BuildResult
+  ext rd rows
+      wr ready
+  pre ix not in set dom ready
+  post (res = <Ready> and (e = <Unique> => distinctKeys(live(rows) <: rows)) and ready = ready~ munion {ix |-> e}) or
+       (res = <DuplicatesFound> and e = <Unique> and not distinctKeys(live(rows) <: rows) and ready = ready~) or
+       (res = <Failed> and ready = ready~);
+
+  -- REQ-16, REQ-17: an index gives the same answer as reading the whole table at that snapshot,
+  -- no matter when the rows were committed relative to the build.
+  lookup(ix : IndexId, k : Key, snapshot : nat) rs : set of RowId
+  ext rd rows, ready
+  pre ix in set dom ready
+  post rs = {r | r in set dom rows & rows(r).key = k and seenAt(rows(r), snapshot)};
+
+end duckdb_engine_tableStorage

@@ -1,0 +1,113 @@
+-- @title: Transaction Management
+-- Fixes what each transaction sees of one local database, refuses conflicting writes, and orders commits.
+-- Precision stops at whole rows; unique keys, foreign keys, and reclaiming old row versions stay unspecified.
+module duckdb_engine_transactions
+imports
+  from duckdb_log
+    types TxId,
+  from version_visibility
+    types Committed; Standing
+    functions sees
+exports
+  types
+    RowId; struct Author; struct Running; struct Activity; struct WriteResult; struct Observer
+  functions
+    standing : duckdb_log`TxId * Author +> version_visibility`Standing
+  operations
+    openView : () ==> duckdb_log`TxId;
+    read : duckdb_log`TxId * RowId ==> [Author];
+    write : duckdb_log`TxId * RowId ==> WriteResult;
+    publish : duckdb_log`TxId ==> ();
+    settle : nat1 ==> ();
+    rollback : duckdb_log`TxId ==> ()
+definitions
+types
+  RowId = token;
+  -- A change belongs to a running transaction until its commit gives it a place in the commit order.
+  Author = duckdb_log`TxId | version_visibility`Committed;
+  -- A transaction sees commits 1..asOf; one that lost a write conflict can only roll back.
+  Running :: asOf : nat;
+  Activity = Running | <Refused>;
+  WriteResult = <Written> | <Conflict>;
+  -- A transaction together with the last commit it sees.
+  Observer ::
+    self : duckdb_log`TxId
+    asOf : nat;
+
+state Versions of
+  active : map duckdb_log`TxId to Activity
+  commits : seq of duckdb_log`TxId
+  settled : nat
+  changes : map RowId to seq1 of Author
+inv mk_Versions(act, cs, n, chg) ==
+  n <= len cs and
+  dom act inter elems cs = {} and
+  (forall t in set dom act & is_Running(act(t)) => act(t).asOf <= n) and
+  forall i in set dom chg &
+    (forall k in set inds chg(i) &
+       if is_version_visibility`Committed(chg(i)(k)) then chg(i)(k).at <= len cs
+       else k = len chg(i) and chg(i)(k) in set dom act) and
+    forall j, k in set inds chg(i) &
+      j < k and is_version_visibility`Committed(chg(i)(k)) => chg(i)(j).at < chg(i)(k).at
+init s == s = mk_Versions({|->}, [], 0, {|->})
+end
+
+functions
+  standing : duckdb_log`TxId * Author +> version_visibility`Standing
+  standing(self, a) ==
+    cases a:
+      mk_version_visibility`Committed(n) -> mk_version_visibility`Committed(n),
+      others -> if a = self then <Own> else <Foreign>
+    end;
+
+operations
+  -- REQ-1: a new view holds exactly the settled commits, never one whose durability is still open.
+  openView() t : duckdb_log`TxId
+  ext rd commits, settled
+      wr active
+  post t not in set dom active~ and t not in set elems commits and
+       active = active~ munion {t |-> mk_Running(settled)};
+
+  -- REQ-1: a read returns the newest change its view holds.
+  read(t : duckdb_log`TxId, i : RowId) r : [Author]
+  ext rd active, changes
+  pre t in set dom active and active(t) <> <Refused>
+  post let h = if i in set dom changes then changes(i) else [],
+           held = {k | k in set inds h & version_visibility`sees(standing(t, h(k)), active(t).asOf)}
+       in if held = {} then r = nil
+          else exists k in set held & r = h(k) and forall j in set held & j <= k;
+
+  -- REQ-2: a write is refused exactly when the newest change of the row lies outside the view.
+  write(t : duckdb_log`TxId, i : RowId) r : WriteResult
+  ext wr active, changes
+  pre t in set dom active and active(t) <> <Refused>
+  post let h = if i in set dom changes~ then changes~(i) else []
+       in if h = [] or version_visibility`sees(standing(t, h(len h)), active~(t).asOf)
+          then r = <Written> and active = active~ and
+               changes = changes~ ++ {i |-> if h <> [] and h(len h) = t then h else h ^ [t]}
+          else r = <Conflict> and active = active~ ++ {t |-> <Refused>} and changes = changes~;
+
+  -- REQ-1: every change of the transaction takes the same place in the commit order in one step.
+  publish(t : duckdb_log`TxId)
+  ext wr active, commits, changes
+  pre t in set dom active and active(t) <> <Refused>
+  post active = {t} <-: active~ and commits = commits~ ^ [t] and
+       changes = {i |-> [if a = t then mk_version_visibility`Committed(len commits) else a
+                         | a in seq changes~(i)] | i in set dom changes~};
+
+  -- Commits up to n are durable and may be seen by views opened from now on.
+  settle(n : nat1)
+  ext rd commits
+      wr settled
+  pre n > settled and n <= len commits
+  post settled = n;
+
+  -- REQ-1: a rolled back transaction leaves no change behind.
+  rollback(t : duckdb_log`TxId)
+  ext wr active, changes
+  pre t in set dom active
+  post active = {t} <-: active~ and
+       changes = {i |-> [a | a in seq changes~(i) & a <> t]
+                  | i in set dom changes~ & changes~(i) <> [t]};
+
+end duckdb_engine_transactions

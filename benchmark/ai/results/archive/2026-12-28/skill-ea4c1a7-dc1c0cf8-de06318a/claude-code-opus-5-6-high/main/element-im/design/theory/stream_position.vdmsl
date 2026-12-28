@@ -1,0 +1,75 @@
+-- @title: Stream Position Order
+-- Value algebra comparing and joining read positions over several concurrent writers.
+-- A writer missing from ahead is read up to base; positions are partially ordered.
+module stream_position
+exports
+  types
+    WriterId; struct Position
+  functions
+    reaches : Position * WriterId * nat +> bool;
+    within : Position * Position +> bool;
+    combine : Position * Position +> Position;
+    law_reachFollowsWithin : Position * Position * WriterId * nat +> bool;
+    law_combineReachesExactlyBoth : Position * Position * WriterId * nat +> bool;
+    law_combineReachesBoth : Position * Position +> bool;
+    law_combineIsLeast : Position * Position * Position +> bool;
+    law_withinIsAntisymmetric : Position * Position +> bool
+definitions
+types
+  WriterId = token;
+  Position ::
+    base  : nat
+    ahead : map WriterId to nat
+  inv p == forall w in set dom p.ahead & p.ahead(w) > p.base;
+
+functions
+  -- The highest number of writer w that lies at or below p.
+  limit : Position * WriterId +> nat
+  limit(p, w) ==
+    if w in set dom p.ahead then p.ahead(w) else p.base;
+
+  -- True when number n of writer w lies at or below p.
+  reaches : Position * WriterId * nat +> bool
+  reaches(p, w, n) == n <= limit(p, w);
+
+  -- True when q reaches everything p reaches.
+  within : Position * Position +> bool
+  within(p, q) ==
+    p.base <= q.base and forall w in set dom p.ahead & p.ahead(w) <= limit(q, w);
+
+  larger : nat * nat +> nat
+  larger(a, b) == if a >= b then a else b;
+
+  -- The least position reaching everything that p or q reaches.
+  combine : Position * Position +> Position
+  combine(p, q) ==
+    let b = larger(p.base, q.base) in
+      mk_Position(b, {w |-> larger(limit(p, w), limit(q, w)) | w in set dom p.ahead union dom q.ahead
+        & larger(limit(p, w), limit(q, w)) > b});
+
+  law_reachFollowsWithin : Position * Position * WriterId * nat +> bool
+  law_reachFollowsWithin(p, q, w, n) ==
+    (within(p, q) and reaches(p, w, n)) => reaches(q, w, n)
+  post RESULT;
+
+  -- REQ-16: joining two positions never claims a number that neither of them had reached.
+  law_combineReachesExactlyBoth : Position * Position * WriterId * nat +> bool
+  law_combineReachesExactlyBoth(p, q, w, n) ==
+    reaches(combine(p, q), w, n) <=> (reaches(p, w, n) or reaches(q, w, n))
+  post RESULT;
+
+  law_combineReachesBoth : Position * Position +> bool
+  law_combineReachesBoth(p, q) ==
+    within(p, combine(p, q)) and within(q, combine(p, q))
+  post RESULT;
+
+  law_combineIsLeast : Position * Position * Position +> bool
+  law_combineIsLeast(p, q, r) ==
+    (within(p, r) and within(q, r)) => within(combine(p, q), r)
+  post RESULT;
+
+  law_withinIsAntisymmetric : Position * Position +> bool
+  law_withinIsAntisymmetric(p, q) ==
+    (within(p, q) and within(q, p)) => p = q
+  post RESULT;
+end stream_position

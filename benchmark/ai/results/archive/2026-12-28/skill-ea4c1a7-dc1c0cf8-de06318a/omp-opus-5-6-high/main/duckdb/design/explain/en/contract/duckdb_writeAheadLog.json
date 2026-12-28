@@ -1,0 +1,670 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "duckdb_writeAheadLog",
+  "items": {
+    "field:announced": {
+      "version": "sha256:1f41402ee2be9251",
+      "title": "Checkpoint Announced",
+      "description": "Yes when a checkpoint covering the main part has been announced. From then on, new commits go to the follow-up part (REQ-11)."
+    },
+    "field:base": {
+      "version": "sha256:a4ca72cf11ca2dcf",
+      "title": "Starting Checkpoint",
+      "description": "Number of the checkpoint that the main part of the log builds on. It decides whether the log fits the database file (REQ-12)."
+    },
+    "field:followUp": {
+      "version": "sha256:0ea2eae49daf6e37",
+      "title": "Follow-Up Part",
+      "description": "Commits recorded after a checkpoint was announced, in order (REQ-11). Without an announced checkpoint, any commits here are leftover copies that the main part already holds."
+    },
+    "field:main": {
+      "version": "sha256:1d929e52129ef720",
+      "title": "Main Part",
+      "description": "Commits recorded on top of the starting checkpoint, in order. An announced checkpoint covers exactly these commits."
+    },
+    "field:syncFailed": {
+      "version": "sha256:15963853c2e609a1",
+      "title": "Sync Has Failed",
+      "description": "Yes after a failed sync. The log then accepts no commit, sync, or checkpoint announcement until it is reopened (REQ-6)."
+    },
+    "field:unsynced": {
+      "version": "sha256:99ef2e99f4f7bfb6",
+      "title": "Commits Not Yet Synced",
+      "description": "Recorded commits that a crash can still lose because no successful sync has covered them."
+    },
+    "fn:belongsTo": {
+      "version": "sha256:9a82ba9aff816f04",
+      "title": "Log Fits Database File",
+      "description": "Checks whether a log and a database file belong together (REQ-12). The file must be at the log's starting checkpoint, or exactly one checkpoint further because the announced checkpoint was completed."
+    },
+    "fn:commitsIn": {
+      "version": "sha256:b302b204f0278e86",
+      "title": "Commits in a Log Part",
+      "description": "Lists which commits a series of log entries contains."
+    },
+    "fn:distinctCommits": {
+      "version": "sha256:ea003e37be66fbe2",
+      "title": "No Commit Listed Twice",
+      "description": "Checks that a series of log entries contains each commit at most once."
+    },
+    "fn:isCut": {
+      "version": "sha256:bce0f7fdf5e8d75a",
+      "title": "Only the End Is Missing",
+      "description": "Checks that the remaining log entries are the original ones in the same order, with nothing removed except at the end, and that every removed commit was one a crash was allowed to lose."
+    },
+    "fn:replay": {
+      "version": "sha256:c9e8d6df4a680a7a",
+      "title": "Commits to Apply at Startup",
+      "description": "Determines which logged commits to apply on top of the database file, and in which order. If the announced checkpoint was completed, only the follow-up part is applied (REQ-10). If it was not completed, the main part is applied first and then the follow-up part (REQ-11). Without an announced checkpoint, only the main part is applied. The log must fit the file."
+    },
+    "gherkin": {
+      "version": "sha256:f7ce94f68ab306d1",
+      "gherkin": {
+        "feature": "Write-Ahead Log",
+        "narrative": "The log keeps every commit that the database file does not hold yet, so that startup after a crash can apply it again (REQ-2).",
+        "rules": [
+          {
+            "title": "A commit is recorded whole and is at risk until it is synced (REQ-2, REQ-3)",
+            "sourceKeys": [
+              "op:record",
+              "op:sync"
+            ],
+            "scenarios": [
+              {
+                "title": "Record a commit",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "no checkpoint is announced"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a commit is recorded"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it is added to the end of the main part of the log"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "a crash can still lose it"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:record"
+                ]
+              },
+              {
+                "title": "Record a commit while a checkpoint is announced (REQ-11)",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a checkpoint is announced"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a commit is recorded"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it is added to the end of the follow-up part"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the commits covered by the checkpoint stay unchanged"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:record"
+                ]
+              },
+              {
+                "title": "Refuse a commit that the log already holds",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the log holds a commit"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the same commit is to be recorded again"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the request is rejected"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:record"
+                ]
+              },
+              {
+                "title": "Sync succeeds (REQ-3)",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "recorded commits are waiting for a sync"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the log is synced successfully"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "a crash can no longer lose any recorded commit"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:sync"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "A failed sync takes the log out of use (REQ-6)",
+            "sourceKeys": [
+              "op:sync",
+              "op:record"
+            ],
+            "scenarios": [
+              {
+                "title": "Sync fails",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "recorded commits are waiting for a sync"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the sync fails"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "these commits can still be lost"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the log accepts no commit, sync, or checkpoint announcement until it is reopened"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:sync"
+                ]
+              },
+              {
+                "title": "Refuse a commit after a failed sync",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "an earlier sync failed"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the log has not been reopened"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "another commit is to be recorded"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the request is rejected"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:record"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "A checkpoint is announced only over commits that are safely on disk (REQ-11)",
+            "sourceKeys": [
+              "op:announce"
+            ],
+            "scenarios": [
+              {
+                "title": "Announce a checkpoint",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "every recorded commit is safely on disk"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "no leftover follow-up part remains"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "no other checkpoint is announced"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "no sync has failed"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a checkpoint is announced"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it covers all commits of the main part"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:announce"
+                ]
+              },
+              {
+                "title": "Refuse a checkpoint while a commit is not yet synced",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a recorded commit is waiting for a sync"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a checkpoint is to be announced"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the request is rejected"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:announce"
+                ]
+              },
+              {
+                "title": "Refuse a checkpoint while leftover copies remain",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the follow-up part still holds leftover copies"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a checkpoint is to be announced"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the request is rejected"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:announce"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "No commit is lost, whether or not the checkpoint completes (REQ-10, REQ-11)",
+            "sourceKeys": [
+              "op:rotate",
+              "op:mergeFollowUp",
+              "op:dropFollowUp"
+            ],
+            "scenarios": [
+              {
+                "title": "The announced checkpoint is published (REQ-10)",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a checkpoint was announced and published"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the log drops the commits that the checkpoint holds"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the follow-up part becomes the new main part"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the log builds on the new checkpoint"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:rotate"
+                ]
+              },
+              {
+                "title": "The announced checkpoint is never completed (REQ-11)",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a checkpoint was announced but not completed"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "every recorded commit is safely on disk"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the follow-up commits rejoin the main part"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the main part holds its earlier commits followed by the follow-up commits"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "no checkpoint is announced any more"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:mergeFollowUp"
+                ]
+              },
+              {
+                "title": "Remove leftover copies",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "no checkpoint is announced"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the follow-up part holds copies of commits in the main part"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the leftover copies are removed"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the follow-up part is empty"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the main part is unchanged"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:dropFollowUp"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Startup applies exactly the commits that the file lacks (REQ-10, REQ-11, REQ-12)",
+            "sourceKeys": [
+              "fn:replay",
+              "fn:belongsTo"
+            ],
+            "scenarios": [
+              {
+                "title": "Start after a completed checkpoint (REQ-10)",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a checkpoint was announced"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the file is one checkpoint ahead of the log's starting checkpoint"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the commits to apply are determined"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "only the follow-up part is applied"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:replay"
+                ]
+              },
+              {
+                "title": "Start after an unfinished checkpoint (REQ-11)",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a checkpoint was announced"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the file is still at the log's starting checkpoint"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the commits to apply are determined"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the main part is applied first"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the follow-up part is applied next"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:replay"
+                ]
+              },
+              {
+                "title": "Refuse a log that does not fit the file (REQ-12)",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the file is two checkpoints ahead of the log's starting checkpoint"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the log is checked against the file"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "they do not belong together"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "no logged commit is applied"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:belongsTo",
+                  "fn:replay"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "A crash can only remove unsynced commits from the end of the log (REQ-7, REQ-8)",
+            "sourceKeys": [
+              "op:reopen",
+              "fn:isCut"
+            ],
+            "scenarios": [
+              {
+                "title": "Reopen after a crash",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the log ends with commits that no sync had covered"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the log is reopened"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "some, all, or none of these commits may be missing"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "every commit that was safely on disk is still there"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "no commit is missing from before a remaining one"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:reopen",
+                  "fn:isCut"
+                ]
+              },
+              {
+                "title": "Refuse to open when a synced commit is unreadable (REQ-8)",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a commit that was safely on disk cannot be read back"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the log is to be reopened"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "opening does not succeed"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:reopen"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "The two parts of the log always fit together",
+            "sourceKeys": [
+              "inv:state"
+            ],
+            "scenarios": [
+              {
+                "title": "No commit is listed twice within a part",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the log holds commits"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the log changes in any allowed way"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "neither part of the log lists a commit twice"
+                  }
+                ],
+                "sourceKeys": [
+                  "inv:state"
+                ]
+              },
+              {
+                "title": "The two parts share no commit while a checkpoint is announced",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a checkpoint is announced"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a commit is recorded"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "no commit is in both parts of the log"
+                  }
+                ],
+                "sourceKeys": [
+                  "inv:state"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "inv:state": {
+      "version": "sha256:efacbbb63157d2e0",
+      "title": "Log Parts Stay Consistent",
+      "description": "Neither part lists a commit twice. Commits that are not yet synced are always in the part that is currently being written. While a checkpoint is announced, the two parts share no commit. Otherwise, the follow-up part holds only copies of commits that are safely on disk in the main part."
+    },
+    "module": {
+      "version": "sha256:76c6c337511571cb",
+      "title": "Write-Ahead Log",
+      "summary": "The commits of one attached database that its file does not hold yet, and which of them survive a crash. Every commit is logged before it counts as done, and the log is applied again at startup (REQ-2). Rules cover whole commits only. Record layout, checksums, and who triggers a sync are left open."
+    },
+    "op:announce": {
+      "version": "sha256:7ba9e2c8c14b7b32",
+      "title": "Announce a Checkpoint",
+      "description": "Declares a checkpoint that covers the main part of the log. This is allowed only when every recorded commit is safely on disk, no other checkpoint is announced, no leftover follow-up part remains, and no sync has failed (REQ-11)."
+    },
+    "op:dropFollowUp": {
+      "version": "sha256:bf84ef2567facfcd",
+      "title": "Remove Leftover Copies",
+      "description": "Empties a leftover follow-up part whose commits the main part already holds. This is not allowed while a checkpoint is announced."
+    },
+    "op:mergeFollowUp": {
+      "version": "sha256:0814e89290bf3960",
+      "title": "Rejoin Commits After an Unfinished Checkpoint",
+      "description": "When the announced checkpoint was never completed, commits recorded in the meantime are added to the end of the main part, so none is lost (REQ-11). This requires that no commit is waiting for a sync. The copies in the follow-up part remain until they are removed."
+    },
+    "op:record": {
+      "version": "sha256:372a051f0437039c",
+      "title": "Record a Commit",
+      "description": "Adds a whole commit to the end of the log (REQ-2). A crash can still lose it until the next successful sync. While a checkpoint is announced, the commit goes to the follow-up part, separate from the commits the checkpoint covers (REQ-11). The log refuses a commit it already holds, and any commit after a failed sync."
+    },
+    "op:reopen": {
+      "version": "sha256:a68c40c8c8587dbd",
+      "title": "Reopen the Log After a Crash",
+      "description": "Opening the log may remove commits from its end, but only commits that no sync had covered, and never one that a remaining commit follows (REQ-7). If a commit that was safely on disk cannot be read back, opening does not succeed instead of silently dropping it and everything after it (REQ-8). Once open, all remaining commits are safely on disk and the log accepts work again."
+    },
+    "op:rotate": {
+      "version": "sha256:429a81e43c15f3fe",
+      "title": "Drop Commits Held by the New Checkpoint",
+      "description": "After the announced checkpoint is published, the file holds every commit of the main part. The follow-up part becomes the new main part, and the log builds on the new checkpoint (REQ-10)."
+    },
+    "op:sync": {
+      "version": "sha256:31f67b455bada4b0",
+      "title": "Sync the Log to Disk",
+      "description": "Allowed outcome 1: the sync succeeds, and no recorded commit can be lost any more (REQ-3). Allowed outcome 2: the sync fails, its commits remain at risk, and the log accepts no commit, sync, or checkpoint announcement until it is reopened (REQ-6). Both outcomes can occur on any call."
+    },
+    "state:Log": {
+      "version": "sha256:c11a31889c9c21f1",
+      "title": "Write-Ahead Log Contents",
+      "description": "What is stored for the log: the checkpoint it builds on, its main and follow-up parts, whether a checkpoint is announced, which commits a crash can still lose, and whether a sync has failed. A new log is empty and builds on checkpoint 0."
+    },
+    "type:Entry": {
+      "version": "sha256:a34e5f7837d6ccca",
+      "title": "Logged Commit",
+      "description": "One commit in the log: its commit ID and the blocks of the database file that already hold rows of this commit."
+    },
+    "type:SyncResult": {
+      "version": "sha256:518d949b00157910",
+      "title": "Sync Result",
+      "description": "Whether a sync to disk succeeded. After a success, no recorded commit can be lost (REQ-3). After a failure, the log is out of use until it is reopened (REQ-6).",
+      "quotes": {
+        "Durable": "Safely on disk",
+        "Failed": "Sync failed"
+      }
+    }
+  }
+}

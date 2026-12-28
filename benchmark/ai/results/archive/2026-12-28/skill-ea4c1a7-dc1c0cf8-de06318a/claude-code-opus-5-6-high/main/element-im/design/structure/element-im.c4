@@ -1,0 +1,193 @@
+model {
+  user = actor 'User' {
+    description 'Chats in rooms, approves new devices, and keeps the recovery key'
+  }
+  admin = actor 'Server Administrator' {
+    description 'Runs a homeserver, moderates it, and purges old room history'
+  }
+
+  elementIm = system 'Element IM' {
+    description 'Lets people on independently run servers share rooms while only the participants can read encrypted messages'
+
+    webApp = container 'Element Web App' {
+      technology 'Browser application'
+      description 'Runs the user session, encrypts and decrypts messages, and decides which devices to trust'
+      metadata {
+        group 'On the user device'
+      }
+    }
+    desktopShell = container 'Desktop Shell' {
+      #contract
+      technology 'Electron process'
+      description 'Optional desktop host giving the web app protected secrets, local search, and guarded camera and microphone access'
+      metadata {
+        group 'On the user device'
+      }
+    }
+    sessionStore = store 'Session Store' {
+      technology 'Browser storage'
+      description 'Keeps the login credentials of this device'
+      metadata {
+        group 'On the user device'
+      }
+    }
+    cryptoStore = store 'Crypto Store' {
+      technology 'Browser database'
+      description 'Keeps the private keys of this device, received message keys, and trust decisions'
+      metadata {
+        group 'On the user device'
+      }
+    }
+    desktopSecrets = store 'Desktop Secret Store' {
+      technology 'Sealed local file'
+      description 'Keeps desktop secrets and remembered media permissions'
+      metadata {
+        group 'On the user device'
+      }
+    }
+    searchIndex = store 'Encrypted Search Index' {
+      technology 'Encrypted local database'
+      description 'Keeps decrypted message history searchable on this device only'
+      metadata {
+        group 'On the user device'
+      }
+    }
+
+    homeserver = container 'Synapse Homeserver' {
+      technology 'Python service'
+      description 'Authorises and stores room events, serves clients, relays encrypted payloads, and federates with other servers'
+      metadata {
+        group 'Run by the homeserver operator'
+      }
+    }
+    workers = container 'Worker Pool' {
+      technology 'Python service processes'
+      description 'Optional extra processes taking over selected homeserver duties to share load'
+      metadata {
+        group 'Run by the homeserver operator'
+      }
+    }
+    replication = container 'Replication Channel' {
+      technology 'Redis publish and subscribe'
+      description 'Relays change notices between homeserver processes without keeping them'
+      metadata {
+        group 'Run by the homeserver operator'
+      }
+    }
+    database = store 'Primary Database' {
+      technology 'PostgreSQL'
+      description 'Authoritative record of room events, room state, accounts, public device keys, and encrypted backups and secrets'
+      metadata {
+        group 'Run by the homeserver operator'
+      }
+    }
+    media = store 'Media Storage' {
+      technology 'File or object storage'
+      description 'Keeps uploaded files and copies of remote files'
+      metadata {
+        group 'Run by the homeserver operator'
+      }
+    }
+  }
+
+  remoteServers = system 'Remote Homeservers' {
+    #external
+    description 'Independently run Matrix servers sharing rooms with this one, whose input is never trusted by default'
+  }
+  authService = system 'Authentication Service' {
+    #external
+    description 'Signs users in and issues or revokes their access'
+  }
+  identityServer = system 'Identity Server' {
+    #external
+    description 'Optional service linking email addresses and phone numbers to accounts'
+  }
+  appServices = system 'Application Services' {
+    #external
+    description 'Bridges and bots acting on behalf of users they manage'
+  }
+  pushGateway = system 'Push Gateway' {
+    #external
+    description 'Delivers notifications to mobile and desktop devices'
+  }
+  widgets = system 'Embedded Widgets' {
+    #external
+    description 'Third-party web apps embedded in rooms and the service offering them'
+  }
+  callServices = system 'Call Services' {
+    #external
+    description 'Relay voice and video media between call participants'
+  }
+
+  user -> elementIm 'Chats and manages devices'
+  admin -> elementIm 'Operates the homeserver'
+  elementIm -> remoteServers 'Sends events and requests history or keys'
+  remoteServers -> elementIm 'Submits events and asks for history or keys'
+  elementIm -> authService 'Signs users in'
+  elementIm -> identityServer 'Looks up and invites by email or phone'
+  elementIm -> appServices 'Pushes room events'
+  appServices -> elementIm 'Acts for managed users'
+  elementIm -> pushGateway 'Sends notifications'
+  elementIm -> widgets 'Embeds approved web apps'
+  widgets -> elementIm 'Requests room and identity access'
+  elementIm -> callServices 'Joins calls'
+
+  user -> elementIm.webApp 'Chats and manages devices'
+  admin -> elementIm.homeserver 'Operates and purges'
+
+  elementIm.webApp -> elementIm.sessionStore 'Saves login credentials'
+  elementIm.webApp -> elementIm.cryptoStore 'Saves keys and trust decisions'
+  elementIm.webApp -> elementIm.desktopShell 'Requests secrets, search, and media access'
+  elementIm.desktopShell -> elementIm.desktopSecrets 'Seals and unseals secrets'
+  elementIm.desktopShell -> elementIm.searchIndex 'Indexes and searches messages'
+  elementIm.webApp -> elementIm.homeserver 'Syncs, sends events, and exchanges keys'
+  elementIm.webApp -> elementIm.workers 'Syncs and sends through assigned workers'
+  elementIm.webApp -> authService 'Signs the user in'
+  elementIm.webApp -> identityServer 'Looks up contacts'
+  elementIm.webApp -> widgets 'Embeds approved web apps'
+  widgets -> elementIm.webApp 'Requests room and identity access'
+  elementIm.webApp -> callServices 'Joins calls'
+
+  elementIm.homeserver -> elementIm.workers 'Hands over work assigned to a worker'
+  elementIm.workers -> elementIm.homeserver 'Hands back requests it cannot decide'
+  elementIm.homeserver -> elementIm.replication 'Publishes and follows change notices'
+  elementIm.workers -> elementIm.replication 'Publishes and follows change notices'
+  elementIm.homeserver -> elementIm.database 'Reads and writes room and account records'
+  elementIm.workers -> elementIm.database 'Reads and writes assigned records'
+  elementIm.homeserver -> elementIm.media 'Stores and serves files'
+  elementIm.homeserver -> remoteServers 'Sends events and requests history or keys'
+  elementIm.workers -> remoteServers 'Sends events when given that duty'
+  remoteServers -> elementIm.homeserver 'Submits events and asks for history or keys'
+  elementIm.homeserver -> authService 'Checks user access'
+  elementIm.homeserver -> identityServer 'Invites by email or phone'
+  elementIm.homeserver -> appServices 'Pushes room events'
+  appServices -> elementIm.homeserver 'Acts for managed users'
+  elementIm.homeserver -> pushGateway 'Sends notifications'
+}
+
+views {
+  view index {
+    title 'Element IM System Context'
+    description 'Who uses Element IM and which independent systems it exchanges messages, access, and media with'
+    include *
+  }
+
+  view elementImClientView of elementIm {
+    title 'Element IM Containers on the User Device'
+    description 'What runs and what is kept on the user device, and which services the client talks to'
+    include *
+    exclude elementIm.workers, elementIm.replication, elementIm.database, elementIm.media
+    exclude admin, remoteServers, appServices, pushGateway
+    exclude elementIm.homeserver -> *
+  }
+
+  view elementImServerView of elementIm {
+    title 'Element IM Containers at the Homeserver'
+    description 'How homeserver processes share authoritative records and exchange events with independent servers'
+    include *
+    exclude elementIm.desktopShell, elementIm.sessionStore, elementIm.cryptoStore, elementIm.desktopSecrets, elementIm.searchIndex
+    exclude user, widgets, callServices
+    exclude elementIm.webApp -> authService
+    exclude elementIm.webApp -> identityServer
+  }
+}

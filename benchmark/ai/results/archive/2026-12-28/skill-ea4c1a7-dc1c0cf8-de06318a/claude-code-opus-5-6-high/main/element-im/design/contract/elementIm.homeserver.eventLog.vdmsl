@@ -1,0 +1,77 @@
+-- @title: Event Log
+-- Numbers events for several concurrent writers and says how far reading is safe.
+-- Precision stops at which numbers are finished; event content and storage layout stay out.
+module elementIm_homeserver_eventLog
+imports
+  from stream_position
+    types WriterId; Position
+    functions reaches
+exports
+  types
+    StreamNo
+  operations
+    reserve : stream_position`WriterId ==> StreamNo;
+    record : StreamNo ==> ();
+    abandon : StreamNo ==> ();
+    recoverWriter : stream_position`WriterId ==> ();
+    publish : () ==> stream_position`Position;
+    readBetween : stream_position`Position * stream_position`Position ==> set of StreamNo
+definitions
+types
+  StreamNo = nat1;
+  Entry ::
+    writer : stream_position`WriterId
+    fate   : <Open> | <Recorded> | <Abandoned>;
+
+state Log of
+  entries : map StreamNo to Entry
+init l == l = mk_Log({|->})
+end
+
+functions
+  isFinished : map StreamNo to Entry * StreamNo +> bool
+  isFinished(es, n) == es(n).fate <> <Open>
+  pre n in set dom es;
+
+operations
+  -- REQ-15: a number is never handed out again, not even an abandoned one.
+  reserve(w : stream_position`WriterId) n : StreamNo
+  ext wr entries
+  post (forall m in set dom entries~ & m < n) and
+       entries = entries~ munion {n |-> mk_Entry(w, <Open>)};
+
+  record(n : StreamNo)
+  ext wr entries
+  pre n in set dom entries and entries(n).fate = <Open>
+  post entries = entries~ ++ {n |-> mu(entries~(n), fate |-> <Recorded>)};
+
+  -- REQ-15: giving up a write finishes its number without leaving an event behind.
+  abandon(n : StreamNo)
+  ext wr entries
+  pre n in set dom entries and entries(n).fate = <Open>
+  post entries = entries~ ++ {n |-> mu(entries~(n), fate |-> <Abandoned>)};
+
+  -- REQ-15: a restarted writer gives up everything it had not finished before it stopped.
+  recoverWriter(w : stream_position`WriterId)
+  ext wr entries
+  post entries = entries~ ++ {n |-> mk_Entry(w, <Abandoned>) | n in set dom entries~ &
+         entries~(n) = mk_Entry(w, <Open>)};
+
+  -- REQ-14: no unfinished number lies at or below the published position, and none can still appear there.
+  -- REQ-14: a number is reached as soon as its writer has finished it and all its earlier ones, so a slow writer never holds back the others.
+  -- REQ-15: a write that was given up counts as finished.
+  publish() p : stream_position`Position
+  ext rd entries
+  post (forall n in set dom entries & stream_position`reaches(p, entries(n).writer, n) => isFinished(entries, n)) and
+       (forall n in set dom entries &
+          (forall m in set dom entries & m <= n and entries(m).writer = entries(n).writer => isFinished(entries, m)) => stream_position`reaches(p, entries(n).writer, n)) and
+       forall k in set {p.base} union rng p.ahead & k = 0 or exists n in set dom entries & k <= n;
+
+  -- REQ-16: reading is only allowed up to a position below which no number is unfinished or still to come.
+  readBetween(since : stream_position`Position, upto : stream_position`Position) r : set of StreamNo
+  ext rd entries
+  pre (forall n in set dom entries & stream_position`reaches(upto, entries(n).writer, n) => isFinished(entries, n)) and
+      forall k in set {upto.base} union rng upto.ahead & k = 0 or exists n in set dom entries & k <= n
+  post r = {n | n in set dom entries & entries(n).fate = <Recorded> and
+              stream_position`reaches(upto, entries(n).writer, n) and not stream_position`reaches(since, entries(n).writer, n)};
+end elementIm_homeserver_eventLog

@@ -1,0 +1,164 @@
+-- @title: Key & Device Directory
+-- Authoritative pools of session setup keys for local devices and tracked device rosters of remote people.
+-- Precision stops at which key is handed out and when a roster may be served; key material, limits, and refetch timing stay outside.
+-- Assumption behind REQ-15: a publishing device never offers one key both for single use and as its fallback key.
+module elementIm_homeserver_deviceDirectory
+imports
+  from room_state_merge
+    types Person
+exports
+  types
+    DeviceId; SetupKey;
+    struct FallbackOffer; struct PoolReport;
+    struct Current; struct Doubted; struct Listing; struct Change; struct DeviceChange; struct Known; struct Ask; struct Lookup
+  functions
+    afterChange : Listing * Change * nat1 -> Listing;
+    afterRoster : Listing * nat1 * Current -> Listing;
+    served : Listing -> Lookup
+  operations
+    publishKeys : DeviceId * seq of SetupKey * FallbackOffer ==> ();
+    claimKey : DeviceId ==> SetupKey | <NoneLeft>;
+    reportPool : DeviceId ==> PoolReport;
+    startContact : room_state_merge`Person ==> ();
+    endContact : room_state_merge`Person ==> ();
+    noteChange : room_state_merge`Person * Change ==> ();
+    recordRoster : room_state_merge`Person * nat1 * Current ==> ();
+    lookUp : room_state_merge`Person ==> Lookup
+definitions
+types
+  -- Names a device together with its long-term keys; a device presented with other keys is another device.
+  DeviceId = token;
+  SetupKey = token;
+
+  Fallback :: key : SetupKey
+              used : bool;
+  Spare = Fallback | <NoFallback>;
+  FallbackOffer = SetupKey | <NoFallback>;
+  -- oneTime holds unclaimed keys, earliest upload first; issued holds every one-time key ever handed out.
+  KeyPool :: oneTime : seq of SetupKey
+             issued : set of SetupKey
+             spare : Spare
+  inv p == card elems p.oneTime = len p.oneTime and elems p.oneTime inter p.issued = {};
+  PoolReport :: remaining : nat
+                spareUnused : bool;
+
+  -- A current roster was complete at that version; a doubted one needs a roster requested at or after the numbered doubt.
+  Current :: version : nat
+             devices : set of DeviceId;
+  Doubted :: since : nat1;
+  Listing = Current | Doubted;
+  -- One entry of the sequence: the version it follows, the one it leads to, and what it changes.
+  Change :: previous : nat
+            version : nat
+            devices : map DeviceId to DeviceChange
+  inv c == c.previous < c.version;
+  DeviceChange = <Added> | <Removed>;
+  Known :: devices : set of DeviceId;
+  -- The roster is in doubt; an answer must be requested for this doubt.
+  Ask :: doubt : nat1;
+  Lookup = Known | Ask | <NotTracked>;
+
+state Directory of
+  pools : map DeviceId to KeyPool
+  listings : map room_state_merge`Person to Listing
+  doubts : nat
+inv mk_Directory(-, ls, n) ==
+  forall l in set rng ls & is_Doubted(l) => l.since <= n
+init s == s = mk_Directory({|->}, {|->}, 0)
+end
+
+functions
+  poolOf : DeviceId * map DeviceId to KeyPool -> KeyPool
+  poolOf(d, ps) ==
+    if d in set dom ps then ps(d) else mk_KeyPool([], {}, <NoFallback>);
+
+  -- REQ-20: a notice that directly follows the current version is applied, one already covered changes nothing, and any other shows a missed entry and leaves the roster in doubt.
+  afterChange : Listing * Change * nat1 -> Listing
+  afterChange(l, c, doubt) ==
+    cases l:
+      mk_Current(v, ds) -> if c.previous = v then mk_Current(c.version, (ds \ dom c.devices) union { d | d in set dom c.devices & c.devices(d) = <Added> })
+                           elseif c.version <= v then l
+                           else mk_Doubted(doubt),
+      mk_Doubted(-) -> mk_Doubted(doubt)
+    end;
+
+  -- A roster requested before the latest doubt cannot clear it.
+  afterRoster : Listing * nat1 * Current -> Listing
+  afterRoster(l, askedFor, roster) ==
+    cases l:
+      mk_Doubted(n) -> if n = askedFor then roster else l,
+      mk_Current(-, -) -> l
+    end;
+
+  served : Listing -> Lookup
+  served(l) ==
+    cases l:
+      mk_Current(-, ds) -> mk_Known(ds),
+      mk_Doubted(n) -> mk_Ask(n)
+    end;
+
+operations
+  -- REQ-16: newly published keys queue behind the ones already waiting.
+  -- REQ-15: a one-time key already waiting or issued is not queued again, however often it is published.
+  -- REQ-18: publishing the present fallback key again keeps its used mark.
+  publishKeys(d : DeviceId, ks : seq of SetupKey, offered : FallbackOffer)
+  ext wr pools
+  pre card elems ks = len ks
+  post let was = poolOf(d, pools~) in
+    pools = pools~ ++ {d |-> mk_KeyPool(
+      was.oneTime ^ [k | k in seq ks & k not in set elems was.oneTime union was.issued],
+      was.issued,
+      if offered = <NoFallback> or (is_Fallback(was.spare) and was.spare.key = offered)
+      then was.spare else mk_Fallback(offered, false))};
+
+  -- REQ-16: the earliest waiting key is handed out once and leaves the pool.
+  -- REQ-17: the fallback key answers only when no one-time key is left; it stays available and is marked used.
+  claimKey(d : DeviceId) r : SetupKey | <NoneLeft>
+  ext wr pools
+  post let was = poolOf(d, pools~) in
+    if was.oneTime <> [] then
+      r = hd was.oneTime and pools = pools~ ++ {d |-> mk_KeyPool(tl was.oneTime, was.issued union {r}, was.spare)}
+    elseif is_Fallback(was.spare) then
+      r = was.spare.key and pools = pools~ ++ {d |-> mu(was, spare |-> mk_Fallback(was.spare.key, true))}
+    else r = <NoneLeft> and pools = pools~;
+
+  -- REQ-17, REQ-19: the device always learns how many keys wait, zero included, and whether an unused fallback key exists.
+  reportPool(d : DeviceId) r : PoolReport
+  ext rd pools
+  post let was = poolOf(d, pools) in
+    r = mk_PoolReport(len was.oneTime, is_Fallback(was.spare) and not was.spare.used);
+
+  -- REQ-21: tracking starts in doubt with the first shared room.
+  startContact(p : room_state_merge`Person)
+  ext wr listings, doubts
+  pre p not in set dom listings
+  post doubts = doubts~ + 1 and
+       listings = listings~ munion {p |-> mk_Doubted(doubts)};
+
+  -- REQ-21: without a shared room nothing is served from the record any more.
+  endContact(p : room_state_merge`Person)
+  ext wr listings
+  post listings = {p} <-: listings~;
+
+  -- REQ-20: a missed entry, or any notice while the roster is in doubt, raises a new doubt; notices about untracked people change nothing.
+  noteChange(p : room_state_merge`Person, c : Change)
+  ext wr listings, doubts
+  post if p in set dom listings~ then
+         listings = listings~ ++ {p |-> afterChange(listings~(p), c, doubts~ + 1)} and
+         doubts = (if is_Doubted(listings(p)) then doubts~ + 1 else doubts~)
+       else listings = listings~ and doubts = doubts~;
+
+  -- REQ-20: a full roster clears only the doubt it was requested for.
+  recordRoster(p : room_state_merge`Person, askedFor : nat1, roster : Current)
+  ext wr listings
+  post listings =
+    if p in set dom listings~
+    then listings~ ++ {p |-> afterRoster(listings~(p), askedFor, roster)}
+    else listings~;
+
+  -- REQ-20, REQ-21: the record answers only for tracked people whose roster is not in doubt, and otherwise names the doubt to resolve.
+  lookUp(p : room_state_merge`Person) r : Lookup
+  ext rd listings
+  post r = if p in set dom listings then served(listings(p)) else <NotTracked>;
+
+end elementIm_homeserver_deviceDirectory

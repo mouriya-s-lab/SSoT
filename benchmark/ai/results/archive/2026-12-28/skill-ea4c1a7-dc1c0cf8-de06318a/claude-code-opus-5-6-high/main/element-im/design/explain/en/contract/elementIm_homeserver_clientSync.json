@@ -1,0 +1,178 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "elementIm_homeserver_clientSync",
+  "items": {
+    "field:heard": {
+      "version": "sha256:ed1bc732209b718d",
+      "title": "Read Position Heard So Far",
+      "description": "The furthest read position this process has learned about, combined from all notices it has received."
+    },
+    "gherkin": {
+      "version": "sha256:629969ae38308867",
+      "title": "Client Sync",
+      "gherkin": {
+        "feature": "Client Sync",
+        "background": [
+          {
+            "keyword": "Given",
+            "text": "a homeserver process that answers clients and learns from notices how far events can be read"
+          }
+        ],
+        "rules": [
+          {
+            "title": "Notices only add progress",
+            "description": "Notices can be late, repeated or out of order without doing harm.",
+            "sourceKeys": [
+              "op:hear"
+            ],
+            "scenarios": [
+              {
+                "title": "A new notice arrives",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the process knows events are readable up to number 5"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a notice announces that events are readable up to number 8"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the process knows events are readable up to number 8"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:hear"
+                ]
+              },
+              {
+                "title": "An old notice arrives late",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the process knows events are readable up to number 8"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "an older notice for number 5 arrives"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the process still knows events are readable up to number 8"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:hear"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "A client is never promised more than is known",
+            "description": "The next read position lies between what the client had and what the client and the process know together (REQ-17).",
+            "sourceKeys": [
+              "op:nextPosition"
+            ],
+            "scenarios": [
+              {
+                "title": "The process is ahead of the client",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a client that has read up to number 5"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "a process that knows events are readable up to number 8"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the client asks for new events"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "its next read position is at least 5 and at most 8"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:nextPosition"
+                ]
+              },
+              {
+                "title": "The process lags behind the client",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a client that has read up to number 8"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "a process that only knows about events up to number 5"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the client asks for new events"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the client keeps its read position at 8"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:nextPosition"
+                ]
+              },
+              {
+                "title": "The process does not claim events it has not heard of",
+                "kind": "forbidden",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "neither the client nor the process knows about events beyond number 8"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the client asks for new events"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "its next read position does not go beyond number 8"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:nextPosition"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:daebb3b62f5ec50c",
+      "title": "Client Sync",
+      "summary": "Several homeserver processes answer clients, and each may lag behind the others. This decides up to which read position one process may answer, so a client is never told it is up to date with events the process does not know about yet (REQ-17). What an answer contains and how long a client waits are not covered."
+    },
+    "op:hear": {
+      "version": "sha256:1f1a07ae47e9a145",
+      "title": "Take In a Position Notice",
+      "description": "The process adds a newly announced read position to what it already knows. Late, repeated or out-of-order notices do no harm, because they never take back earlier progress."
+    },
+    "op:nextPosition": {
+      "version": "sha256:f9c36fbeef527201",
+      "title": "Choose the Next Read Position for a Client",
+      "description": "Chooses the read position handed to a client with its next answer. It never goes back behind the client's own position and never goes beyond what the client and this process know together (REQ-17). Any position in between is allowed, including the one the client already has."
+    },
+    "state:Follower": {
+      "version": "sha256:1c2a18bd3ffa31a8",
+      "title": "Answering Process's Knowledge",
+      "description": "What one answering process knows about how far events can be read. It starts out knowing nothing."
+    }
+  }
+}

@@ -1,0 +1,396 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "elementIm_homeserver_keyVault",
+  "items": {
+    "field:backups": {
+      "version": "sha256:3190d9d43a0ec053",
+      "title": "Existing key backups",
+      "description": "All key backups that have not been deleted, by number."
+    },
+    "field:envelope": {
+      "version": "sha256:342cd439482b84af",
+      "title": "Sealed key",
+      "description": "The sealed key currently stored for the account, or none. Only one is kept. A new one replaces the old one."
+    },
+    "field:newest": {
+      "version": "sha256:c586beb09f5edc2b",
+      "title": "Highest number used so far",
+      "description": "The number of the newest key backup ever made. It stays the same when that key backup is deleted."
+    },
+    "fn:activeIn": {
+      "version": "sha256:bbd17796c484b291",
+      "title": "Which key backup is active?",
+      "description": "The newest key backup ever made is the active one. If it was deleted, no key backup is active, even if earlier ones still exist. REQ-24"
+    },
+    "gherkin": {
+      "version": "sha256:e3c57c553411fbc1",
+      "gherkin": {
+        "feature": "Keeping key backups on the homeserver",
+        "narrative": "Devices of one account share its key backups. Only the newest one is in use.",
+        "rules": [
+          {
+            "title": "A new key backup takes over from earlier ones",
+            "description": "REQ-24",
+            "scenarios": [
+              {
+                "title": "Creating the first key backup",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Alice has no key backup"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "their phone creates a key backup"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "this key backup is the active one"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:createBackup",
+                  "fn:activeIn"
+                ]
+              },
+              {
+                "title": "Replacing a key backup",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Alice has an active key backup"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "their laptop creates a new key backup"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the new key backup is the active one"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the earlier key backup no longer accepts message keys"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:createBackup",
+                  "op:uploadKeys"
+                ]
+              },
+              {
+                "title": "Creating a key backup after deleting one",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Alice deleted their newest key backup"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "their phone creates a new key backup"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it receives a higher number than any earlier key backup"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:createBackup"
+                ]
+              },
+              {
+                "title": "Reusing an old number",
+                "kind": "forbidden",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Alice's newest key backup so far had number 3"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "their phone creates a new key backup"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it must never receive number 3 or a lower one"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:createBackup",
+                  "inv:state"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Only the active key backup accepts message keys",
+            "description": "REQ-24",
+            "scenarios": [
+              {
+                "title": "Uploading to the active key backup",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Alice's phone uses the active key backup"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the phone uploads message keys to it"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the homeserver confirms that they are stored"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:uploadKeys"
+                ]
+              },
+              {
+                "title": "Uploading to an earlier key backup",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Alice's phone still uses a key backup that has been replaced"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the phone uploads message keys to it"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the homeserver refuses them"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "it tells the phone that this key backup is no longer active"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:uploadKeys"
+                ]
+              },
+              {
+                "title": "Uploading to a missing key backup",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Alice's phone still uses a key backup that has been deleted"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the phone uploads message keys to it"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the homeserver refuses them"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "it tells the phone that this key backup does not exist"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:uploadKeys"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Deleting never brings an earlier key backup back into use",
+            "description": "REQ-24, REQ-26",
+            "scenarios": [
+              {
+                "title": "Deleting the active key backup",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Alice has an active key backup and an earlier one"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "they delete the active key backup"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "they have no active key backup"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the earlier one still does not accept message keys"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:deleteBackup",
+                  "fn:activeIn"
+                ]
+              },
+              {
+                "title": "Trying an interrupted removal again",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a key backup was already deleted, but the device did not get the answer"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the device deletes it again"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "nothing further changes and the removal is complete"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:deleteBackup"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "All devices of the account see the same key backup and sealed key",
+            "scenarios": [
+              {
+                "title": "Storing a sealed key",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a sealed key is already stored for Alice"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "their laptop stores a new sealed key"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the new sealed key replaces the old one"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:storeEnvelope"
+                ]
+              },
+              {
+                "title": "Looking at what is stored",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Alice has an active key backup and a sealed key"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a new device asks what is stored"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it learns which key backup is active"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "it receives the sealed key"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:describe"
+                ]
+              },
+              {
+                "title": "Nothing is stored",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Alice has never set up a key backup or a sealed key"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a device asks what is stored"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it learns that there is no active key backup and no sealed key"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:describe"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "inv:state": {
+      "version": "sha256:4903cc05832b74bd",
+      "title": "No key backup is newer than the recorded newest one",
+      "description": "The number of every stored key backup is at most the highest number used so far. This is how the homeserver can always tell which key backup came last."
+    },
+    "module": {
+      "version": "sha256:ec875be3bfb2b7c5",
+      "title": "Key backups stored on the homeserver",
+      "summary": "Keeps one account's key backups and its sealed key. Only the newest key backup accepts message keys.",
+      "description": "The homeserver keeps a user's key backups and the sealed key that belongs with them, so that the user can get their message history back on a new device. The homeserver cannot open any of it. Only the newest key backup takes new message keys."
+    },
+    "op:createBackup": {
+      "version": "sha256:39dde365ced24b60",
+      "title": "Create a key backup",
+      "description": "A new key backup becomes the active one at once and receives a number that was never used before. Earlier key backups stay stored but no longer accept message keys. The sealed key is not replaced by this step, so it has to be stored separately. REQ-24"
+    },
+    "op:deleteBackup": {
+      "version": "sha256:712cf087a44680e2",
+      "title": "Delete a key backup",
+      "description": "Removes one key backup. Deleting the active one does not make an earlier one active again. Deleting a key backup that is already gone changes nothing, so an interrupted removal can simply be tried again. The sealed key stays stored. REQ-24, REQ-26"
+    },
+    "op:describe": {
+      "version": "sha256:5c51bdbad5e2332a",
+      "title": "Show what is stored",
+      "description": "Tells a device which key backup is active and which sealed key is stored. Either can be missing."
+    },
+    "op:storeEnvelope": {
+      "version": "sha256:0c7b954333b2a1e6",
+      "title": "Store the sealed key",
+      "description": "Stores a sealed key for the account and replaces the previous one. The homeserver cannot check whether it fits the active key backup."
+    },
+    "op:uploadKeys": {
+      "version": "sha256:469cb2fa06160a98",
+      "title": "Add message keys to a key backup",
+      "description": "A device adds message keys to the key backup it names. Only the active key backup accepts them. For an older or a missing key backup, the device is told why the upload was refused. REQ-24"
+    },
+    "state:Vault": {
+      "version": "sha256:2f636962c3c13613",
+      "title": "Stored key backups and sealed key",
+      "description": "What the homeserver keeps for one account. It starts with no key backup and no sealed key."
+    },
+    "type:BackupNo": {
+      "version": "sha256:a05a9182244172ce",
+      "title": "Key backup number",
+      "description": "The number the homeserver gives to a key backup. Later key backups always have higher numbers, and no number is used twice."
+    },
+    "type:Holdings": {
+      "version": "sha256:96c5e69d28f36941",
+      "title": "What the account has stored",
+      "description": "What every device of the account can see: which key backup is active, if any, and the sealed key, if there is one."
+    },
+    "type:UploadOutcome": {
+      "version": "sha256:10d3038ea38d4576",
+      "title": "Result of an upload",
+      "description": "What the homeserver answers when a device adds message keys to a key backup.",
+      "quotes": {
+        "Stored": "Message keys stored",
+        "Superseded": "Refused, this key backup is no longer active",
+        "Unknown": "Refused, this key backup does not exist"
+      }
+    }
+  }
+}

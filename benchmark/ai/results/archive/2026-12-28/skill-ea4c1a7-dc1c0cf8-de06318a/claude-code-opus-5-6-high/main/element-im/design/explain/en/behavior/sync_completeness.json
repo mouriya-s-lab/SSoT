@@ -1,0 +1,410 @@
+{
+  "schema": 1,
+  "carrier": "quint",
+  "module": "sync_completeness",
+  "items": {
+    "action:announcePosition": {
+      "version": "sha256:ae1bb44a2a422c1f",
+      "title": "Announce the Read Position",
+      "description": "The homeserver announces how far events can be read. Each writer counts as far as its own writes are finished, so a slow writer does not hold back the other.",
+      "section": "Storing Events"
+    },
+    "action:ask": {
+      "version": "sha256:d5546770c1590831",
+      "title": "Ask for New Events",
+      "description": "The client asks for events after its read position. If an answer gets lost, it simply asks again from the same position.",
+      "section": "Client"
+    },
+    "action:choosePosition": {
+      "version": "sha256:bada49ec30ebb091",
+      "title": "Choose the Next Read Position",
+      "description": "For a waiting request, the answering process either moves the client on to everything it has heard of or leaves the client where it is.",
+      "section": "Answering Clients"
+    },
+    "action:finishWrite": {
+      "version": "sha256:c0fdd3891dc4bd93",
+      "title": "Store the Event",
+      "description": "The writer finishes an event it is writing, and the event is stored.",
+      "section": "Storing Events"
+    },
+    "action:giveUpWrite": {
+      "version": "sha256:1017c2cef59182ca",
+      "title": "Give Up an Event",
+      "description": "The writer gives up an event it is writing. Its number is finished but no event exists.",
+      "section": "Storing Events"
+    },
+    "action:hearNotice": {
+      "version": "sha256:faa65177b021928f",
+      "title": "Receive a Position Notice",
+      "description": "The answering process takes in an announced read position. Old or repeated notices do no harm.",
+      "section": "Answering Clients"
+    },
+    "action:readAnswer": {
+      "version": "sha256:0fb0f909e11628d3",
+      "title": "Read Events for the Answer",
+      "description": "The answering process collects all stored events between the client's position and the chosen position and sends the answer.",
+      "section": "Answering Clients"
+    },
+    "action:restartWriter": {
+      "version": "sha256:dd0cc089a0720502",
+      "title": "Writer Comes Back",
+      "description": "A stopped writer restarts and gives up every write it had left unfinished.",
+      "section": "Storing Events"
+    },
+    "action:startWrite": {
+      "version": "sha256:094195bf9361220f",
+      "title": "Start Writing an Event",
+      "description": "A running writer receives a new, higher event number and starts writing. A number may be skipped.",
+      "section": "Storing Events"
+    },
+    "action:stopWriter": {
+      "version": "sha256:2750336ce149e1df",
+      "title": "Writer Stops Without Warning",
+      "description": "A writer stops and forgets the events it was writing. Their numbers stay unfinished until it comes back.",
+      "section": "Outages"
+    },
+    "action:takeAnswer": {
+      "version": "sha256:68cbe3dc12b200f5",
+      "title": "Take In an Answer",
+      "description": "If the answer starts from the read position the client still has, the client adds the events and moves to the new position. An outdated answer is ignored.",
+      "section": "Client"
+    },
+    "gherkin": {
+      "version": "sha256:7d2274da5ba36632",
+      "title": "No Missed Events While Several Writers Work",
+      "gherkin": {
+        "feature": "No Missed Events While Several Writers Work",
+        "background": [
+          {
+            "keyword": "Given",
+            "text": "two homeserver writers that store events at the same time"
+          },
+          {
+            "keyword": "And",
+            "text": "an answering process that learns through notices how far events can be read"
+          },
+          {
+            "keyword": "And",
+            "text": "a client that asks for new events from its read position"
+          }
+        ],
+        "rules": [
+          {
+            "title": "The client never misses an event",
+            "description": "These rules hold at every moment, even when notices or answers are late, repeated or lost and when writers stop (REQ-16).",
+            "sourceKeys": [
+              "property:safety",
+              "property:nothingMissed",
+              "property:nothingPromisedEarly"
+            ],
+            "scenarios": [
+              {
+                "title": "The client has every event behind its read position",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "writers, the answering process and the client working in any order"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "any of them takes its next step or a writer stops"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "every stored event covered by the client's read position has reached the client"
+                  }
+                ],
+                "sourceKeys": [
+                  "property:nothingMissed"
+                ]
+              },
+              {
+                "title": "The read position never covers an unfinished event",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "an event that is still being written"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the client moves to a new read position"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "that position does not cover the unfinished event"
+                  }
+                ],
+                "sourceKeys": [
+                  "property:nothingPromisedEarly"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Slow or stopped writers do not hold up the client",
+            "description": "The client keeps receiving events of the other writer.",
+            "sourceKeys": [
+              "target:witnessReadPastSlowWriter",
+              "target:witnessReadPastStoppedWriter"
+            ],
+            "scenarios": [
+              {
+                "title": "An earlier event is still being written",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the first writer is still writing event 1"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the second writer has stored event 2"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the homeserver announces the read position and the answering process hears of it"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the client asks for new events and takes in the answer"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the client has event 2 while event 1 is still being written"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the client's read position does not cover event 1"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessReadPastSlowWriter"
+                ]
+              },
+              {
+                "title": "A writer stopped half-way",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the first writer started event 1 and stopped before finishing it"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the second writer has stored event 2"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the homeserver announces the read position and the answering process hears of it"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the client asks for new events and takes in the answer"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the client has event 2 although the first writer has not come back"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the client's read position does not cover event 1"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessReadPastStoppedWriter"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Late and given-up events are handled",
+            "description": "A late event is still delivered, and a given-up event does not stop reading.",
+            "sourceKeys": [
+              "target:witnessLateEventDelivered",
+              "target:witnessProgressPastAbandoned"
+            ],
+            "scenarios": [
+              {
+                "title": "An earlier event is finished late",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the client already has event 2 of the second writer"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the first writer was still writing event 1 at that time"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the first writer stores event 1 and the homeserver announces the new read position"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the answering process hears of it and answers the next request of the client"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the answer on its way to the client contains event 1"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessLateEventDelivered"
+                ]
+              },
+              {
+                "title": "A writer gave up an event",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a writer gave up event 1 and then stored event 2"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the homeserver announces the read position and the answering process hears of it"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the client asks for new events and takes in the answer"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the client has event 2"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "there is no event 1 for the client to wait for"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessProgressPastAbandoned"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:7ca835c95ae5205d",
+      "title": "No Missed Events While Several Writers Work",
+      "concern": [
+        "A client could be given a read position that covers an event it never received, because another writer finished that event late or stopped half-way. The client would never ask for that event again, and the user would never see it (REQ-16)."
+      ]
+    },
+    "participant:answering": {
+      "version": "sha256:4f3e5050e0269e18",
+      "title": "Answering Process",
+      "description": "The homeserver process that answers clients. It learns from notices how far events can be read and may lag behind."
+    },
+    "participant:client": {
+      "version": "sha256:3e126e9c7cbc2621",
+      "title": "Client",
+      "description": "The user's Element client. It asks for new events from its read position and takes in the answers."
+    },
+    "participant:crashEnv": {
+      "version": "sha256:a1723b1827569aff",
+      "title": "Writer Outages",
+      "description": "Stops a writer without warning, possibly while it is still writing an event."
+    },
+    "participant:writers": {
+      "version": "sha256:aa98034217aba34c",
+      "title": "Homeserver Writers",
+      "description": "Two homeserver processes that number and store events at the same time. They also announce how far events can be read."
+    },
+    "property:nothingMissed": {
+      "version": "sha256:50f5ceb2dca49feb",
+      "title": "The Client Has Every Event Behind Its Position",
+      "description": "Every stored event at or below the client's read position has reached the client (REQ-16)."
+    },
+    "property:nothingPromisedEarly": {
+      "version": "sha256:0e738f04359a1a47",
+      "title": "The Position Never Covers an Unfinished Event",
+      "description": "The client's read position never covers an event that is still being written (REQ-16)."
+    },
+    "property:safety": {
+      "version": "sha256:70818117fecb82d5",
+      "title": "No Event Is Ever Missed",
+      "description": "The client has every stored event its read position covers, and that position never covers an event still being written (REQ-16)."
+    },
+    "target:witnessLateEventDelivered": {
+      "version": "sha256:4635c5478c0aa231",
+      "title": "An Event Finished Late Still Reaches the Client",
+      "description": "An answer the client is about to accept contains an event with a lower number than one it already has."
+    },
+    "target:witnessProgressPastAbandoned": {
+      "version": "sha256:93e6ea43041ec68b",
+      "title": "Reading Continues After a Given-Up Event",
+      "description": "The client receives a later event of a writer although one of that writer's earlier events was given up."
+    },
+    "target:witnessReadPastSlowWriter": {
+      "version": "sha256:6ecb416bd96bd9d0",
+      "title": "A Slow Writer Does Not Hold Up the Client",
+      "description": "The client receives a later event of one writer while an earlier event of the other writer is still being written."
+    },
+    "target:witnessReadPastStoppedWriter": {
+      "version": "sha256:30ea69a08f87a0c2",
+      "title": "A Stopped Writer Does Not Hold Up the Client",
+      "description": "The client has received a later event although a stopped writer left an earlier one unfinished and has not come back yet."
+    },
+    "var:asks": {
+      "version": "sha256:8d3facf26d67f937",
+      "title": "Client Requests on the Way",
+      "description": "Requests for new events that the answering process has not handled yet, each with the read position the client had."
+    },
+    "var:chosen": {
+      "version": "sha256:ef0e09e51df34bac",
+      "title": "Answers Being Prepared",
+      "description": "Requests for which the next read position is chosen but the events have not been read yet."
+    },
+    "var:crashes": {
+      "version": "sha256:b2b3e8a42570ed6d",
+      "title": "Number of Outages",
+      "description": "How many times a writer has stopped so far. The automated exploration covers up to two outages."
+    },
+    "var:follower": {
+      "version": "sha256:fedd5dc9818b7a57",
+      "title": "What the Answering Process Knows",
+      "description": "The furthest read position the answering process has heard of."
+    },
+    "var:log": {
+      "version": "sha256:2eb8ba40fc17f514",
+      "title": "Numbered Events",
+      "description": "All event numbers handed out so far, with their writer and whether the event is still being written, stored or given up."
+    },
+    "var:notices": {
+      "version": "sha256:3634a41f722c2331",
+      "title": "Position Notices",
+      "description": "Announced read positions on their way to the answering process. They may arrive late, repeatedly or never."
+    },
+    "var:received": {
+      "version": "sha256:b94adc02ff591986",
+      "title": "Events the Client Has",
+      "description": "All events the client has received so far."
+    },
+    "var:replies": {
+      "version": "sha256:bb372676a98b9a81",
+      "title": "Answers on the Way",
+      "description": "Answers that have not reached the client yet. Each holds the position it starts from, the new read position and the events in between."
+    },
+    "var:stopped": {
+      "version": "sha256:e41f65cdcb8736e3",
+      "title": "Stopped Writers",
+      "description": "Writers that stopped and have not come back yet. Their unfinished writes have not been given up."
+    },
+    "var:token": {
+      "version": "sha256:e9db7e6b290f0860",
+      "title": "Client's Read Position",
+      "description": "How far the client believes it has received all events. It sends this position with its next request."
+    },
+    "var:writing": {
+      "version": "sha256:793e7cb63b25d0c7",
+      "title": "Writes in Progress",
+      "description": "Events that a running writer is still writing. A writer forgets its own when it stops."
+    }
+  }
+}

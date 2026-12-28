@@ -1,0 +1,487 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "lake_conflict",
+  "items": {
+    "fn:conflicts": {
+      "version": "sha256:4de6e1be23f5612b",
+      "title": "后提交的变更是否冲突",
+      "description": "把准备提交的事务，与在它的快照之后已提交的另一个事务比较。有三种冲突情况：（1）两者都从同一个数据文件中删除了数据行或合并了该文件（REQ-28、REQ-31）；（2）后提交的事务尝试过删除，而先提交的事务新增了数据行（REQ-29）；（3）后提交的事务新增了数据行，而先提交的事务删除了数据行（REQ-30）。因为键不存在才插入，不构成冲突的理由，所以两个并发事务插入同一个原本不存在的键时，两者都可以提交（REQ-27）。"
+    },
+    "fn:law_absenceCheckIsPlainAppend": {
+      "version": "sha256:f2ae20ab34d813b8",
+      "title": "是否查过键不存在，不影响判断",
+      "description": "无论插入之前是否查询过键不存在，判断结果都相同（REQ-27）。因此，两个并发事务可以都插入同一个原本不存在的键。"
+    },
+    "fn:law_appendSeesConcurrentDeletion": {
+      "version": "sha256:ae2d71eae0eab826",
+      "title": "新增数据行与期间的删除冲突",
+      "description": "新增了数据行的事务，会与先提交并从同一张表删除数据行的事务冲突，无论被删除的数据行在哪个数据文件中（REQ-30）。没有匹配到任何数据行的删除在这里不计入。"
+    },
+    "fn:law_deleteSeesConcurrentAppend": {
+      "version": "sha256:83eda035742f2a81",
+      "title": "删除与期间新增的数据行冲突",
+      "description": "尝试过删除的事务，会与先提交并向同一张表新增数据行的事务冲突，即使删除没有匹配到任何数据行（REQ-29）。"
+    },
+    "fn:law_deletesInOtherFilesCommute": {
+      "version": "sha256:ef94d39ba3b4edd2",
+      "title": "在不同数据文件中删除可以都提交",
+      "description": "两个只删除数据行的事务，如果没有改动过相同的数据文件，就不会互相阻碍（REQ-28）。"
+    },
+    "fn:law_plainAppendsCommute": {
+      "version": "sha256:c548e0309d9dd5e7",
+      "title": "普通插入可以都提交",
+      "description": "两个只新增数据行的事务不会互相阻碍（REQ-27）。在本设计选项中，因为键不存在才执行的插入也是如此。"
+    },
+    "fn:law_sameFileConflicts": {
+      "version": "sha256:24683098caa2a920",
+      "title": "改动同一数据文件即冲突",
+      "description": "如果两个事务都改动了同一个数据文件（从中删除数据行或合并它），则其中一个提交之后，另一个不能再提交（REQ-28、REQ-31）。"
+    },
+    "fn:touched": {
+      "version": "sha256:7cffe2dbb8f5bfe4",
+      "title": "改动过的数据文件",
+      "description": "列出事务从中删除过数据行或合并过的数据文件。两者都算作对同一文件的改动（REQ-28、REQ-31）。"
+    },
+    "gherkin": {
+      "version": "sha256:5f6446d74573e2af",
+      "gherkin": {
+        "feature": "湖变更冲突",
+        "narrative": "说明事务在什么情况下会与另一个事务已提交到同一张表的变更冲突。设计选项（absenceignored）：因为键不存在才执行的插入，与其他插入同样处理。",
+        "rules": [
+          {
+            "id": "rule:type:TableChange",
+            "title": "单张表的变更",
+            "description": "记录的操作类型始终与记录的数据文件相符。",
+            "sourceKeys": [
+              "type:TableChange"
+            ],
+            "scenarios": [
+              {
+                "id": "type:TableChange:1",
+                "title": "从数据文件中删除数据行，记为尝试过删除",
+                "kind": "invariant",
+                "tags": [
+                  "取值规则"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "某个事务从一个数据文件中删除了数据行"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "记录它对该表的变更"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "记录表明它尝试过删除"
+                  }
+                ],
+                "sourceKeys": [
+                  "type:TableChange"
+                ]
+              },
+              {
+                "id": "type:TableChange:2",
+                "title": "因数据行不存在而插入，记为新增过数据行",
+                "kind": "invariant",
+                "tags": [
+                  "取值规则"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "某个事务因为查询发现数据行不存在而插入了它们"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "记录它对该表的变更"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "记录表明它新增过数据行"
+                  }
+                ],
+                "sourceKeys": [
+                  "type:TableChange"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:fn:law_sameFileConflicts",
+            "title": "改动同一数据文件即冲突",
+            "description": "对同一个数据文件的两项并发改动，不能都提交（REQ-28、REQ-31）。",
+            "sourceKeys": [
+              "fn:law_sameFileConflicts"
+            ],
+            "scenarios": [
+              {
+                "id": "fn:law_sameFileConflicts:1",
+                "title": "两个事务从同一个数据文件中删除数据行",
+                "kind": "law",
+                "tags": [
+                  "通用规则"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "事务 A 和事务 B 读取了同一个湖版本"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "两者都从同一个数据文件中删除了数据行"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "事务 A 已提交"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "事务 B 尝试提交"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "事务 B 与事务 A 冲突"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:law_sameFileConflicts"
+                ]
+              },
+              {
+                "id": "fn:law_sameFileConflicts:2",
+                "title": "合并的数据文件已被另一个事务删除过数据行",
+                "kind": "law",
+                "tags": [
+                  "通用规则"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "事务 A 和事务 B 读取了同一个湖版本"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "事务 A 从一个数据文件中删除了数据行，并已提交"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "事务 B 合并了同一个数据文件"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "事务 B 尝试提交"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "事务 B 与事务 A 冲突"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:law_sameFileConflicts"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:fn:law_deletesInOtherFilesCommute",
+            "title": "在不同数据文件中删除可以都提交",
+            "description": "只做删除的事务，除非改动了同一个数据文件，否则不会互相阻碍（REQ-28）。",
+            "sourceKeys": [
+              "fn:law_deletesInOtherFilesCommute"
+            ],
+            "scenarios": [
+              {
+                "id": "fn:law_deletesInOtherFilesCommute:1",
+                "title": "两个事务从不同的数据文件中删除数据行",
+                "kind": "law",
+                "tags": [
+                  "通用规则"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "事务 A 和事务 B 都只从表中删除了数据行"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "两者没有改动过相同的数据文件"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "事务 A 已提交"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "事务 B 尝试提交"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "事务 B 不与事务 A 冲突"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:law_deletesInOtherFilesCommute"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:fn:law_deleteSeesConcurrentAppend",
+            "title": "删除与期间新增的数据行冲突",
+            "description": "即使没有匹配到任何数据行，删除也计入（REQ-29）。",
+            "sourceKeys": [
+              "fn:law_deleteSeesConcurrentAppend"
+            ],
+            "scenarios": [
+              {
+                "id": "fn:law_deleteSeesConcurrentAppend:1",
+                "title": "没有匹配到数据行的删除遇到新增的数据行",
+                "kind": "law",
+                "tags": [
+                  "通用规则"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "事务 B 尝试删除一个表中不存在的键"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "事务 A 在此期间向该表新增了数据行，并已提交"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "事务 B 尝试提交"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "事务 B 与事务 A 冲突"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:law_deleteSeesConcurrentAppend"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:fn:law_appendSeesConcurrentDeletion",
+            "title": "新增数据行与期间的删除冲突",
+            "description": "无论被删除的数据行在哪个数据文件中，都是如此（REQ-30）。",
+            "sourceKeys": [
+              "fn:law_appendSeesConcurrentDeletion"
+            ],
+            "scenarios": [
+              {
+                "id": "fn:law_appendSeesConcurrentDeletion:1",
+                "title": "插入遇到其他事务删除的数据行",
+                "kind": "law",
+                "tags": [
+                  "通用规则"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "事务 B 向表中插入了数据行"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "事务 A 在此期间从该表删除了数据行，并已提交"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "事务 B 尝试提交"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "事务 B 与事务 A 冲突"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:law_appendSeesConcurrentDeletion"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:fn:law_plainAppendsCommute",
+            "title": "普通插入可以都提交",
+            "description": "只新增数据行的事务不会互相阻碍（REQ-27）。",
+            "sourceKeys": [
+              "fn:law_plainAppendsCommute"
+            ],
+            "scenarios": [
+              {
+                "id": "fn:law_plainAppendsCommute:1",
+                "title": "两个事务都只插入数据行",
+                "kind": "law",
+                "tags": [
+                  "通用规则"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "事务 A 和事务 B 都只向表中新增了数据行"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "事务 A 已提交"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "事务 B 尝试提交"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "事务 B 不与事务 A 冲突"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:law_plainAppendsCommute"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:fn:law_absenceCheckIsPlainAppend",
+            "title": "是否查过键不存在，不影响判断",
+            "description": "无论插入之前是否查询过键不存在，判断结果都相同（REQ-27）。",
+            "sourceKeys": [
+              "fn:law_absenceCheckIsPlainAppend"
+            ],
+            "scenarios": [
+              {
+                "id": "fn:law_absenceCheckIsPlainAppend:1",
+                "title": "期间有其他数据行写入该表",
+                "kind": "law",
+                "tags": [
+                  "通用规则"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "事务 B 查到某个键不存在并插入了它，没有做其他操作"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "事务 A 在此期间只向该表新增了数据行，并已提交"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "事务 B 尝试提交"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "事务 B 不与事务 A 冲突，结果与没有查询过该键时相同"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:law_absenceCheckIsPlainAppend"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:fn:conflicts",
+            "title": "后提交的变更是否冲突",
+            "description": "提交的先后顺序会影响结果，因为只检查后提交的事务。",
+            "sourceKeys": [
+              "fn:conflicts"
+            ],
+            "scenarios": [
+              {
+                "id": "fn:conflicts:1",
+                "title": "两个事务插入同一个原本不存在的键",
+                "kind": "behavior",
+                "tags": [
+                  "冲突判断"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "事务 A 和事务 B 都查到同一个键不存在，并插入了它，没有做其他操作"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "事务 A 已提交"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "事务 B 尝试提交"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "事务 B 不与事务 A 冲突"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "表中有两个相同的键"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:conflicts"
+                ]
+              },
+              {
+                "id": "fn:conflicts:2",
+                "title": "插入发生在没有匹配到数据行的删除之后",
+                "kind": "behavior",
+                "tags": [
+                  "冲突判断"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "事务 A 尝试了删除，但没有匹配到任何数据行，并已提交"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "事务 A 没有新增数据行"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "事务 B 只插入了数据行"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "事务 B 尝试提交"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "事务 B 不与事务 A 冲突"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:conflicts"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:44ff87b9cade1ae4",
+      "title": "湖变更冲突",
+      "summary": "判断在另一个事务改动同一张表之后，DuckLake 事务是否仍可提交（REQ-27、REQ-28、REQ-29、REQ-30、REQ-31）。被删除的数据行记录在删除文件中还是记录在目录中，不影响判断（REQ-28）。从未写入数据文件的数据行不在说明范围内。设计选项（absenceignored）：因为键不存在才执行的插入，与其他插入同样处理。两个并发事务都查到同一个键不存在并插入它时，两者都可以提交，因此表中可能出现两个相同的键（REQ-27）。"
+    },
+    "type:Activity": {
+      "version": "sha256:43cc6775d135fc46",
+      "title": "表操作类型",
+      "description": "事务在表中做过的、与冲突判断有关的操作。即使没有匹配到任何数据行，删除也计入（REQ-29）。因为键不存在才执行的插入，与普通插入分开记录（REQ-27）。",
+      "quotes": {
+        "Append": "新增数据行",
+        "Delete": "尝试删除数据行",
+        "AbsenceCheck": "查询确认不存在后新增数据行"
+      }
+    },
+    "type:TableChange": {
+      "version": "sha256:360b2cf2fae2f03f",
+      "title": "单张表的变更",
+      "description": "一个事务对一张表做了什么：操作类型、从哪些数据文件中删除了数据行，以及合并了哪些数据文件。从文件中删除了数据行的事务，一定记为尝试过删除。因为数据行不存在才插入的事务，一定记为新增过数据行。"
+    }
+  }
+}

@@ -1,0 +1,73 @@
+model {
+  extend elementIm.webApp {
+    session = component 'Session & Login Gate' {
+      description 'Restores, starts, and ends the signed-in session and holds new sign-ins until the device is confirmed'
+    }
+    messaging = component 'Rooms & Messaging' {
+      description 'Shows rooms and messages, sends what the user writes, and joins calls'
+    }
+    deviceTrust = component 'Device & Identity Trust' {
+      #contract
+      description 'Tracks which contacts and devices the user can rely on and warns when that changes'
+      metadata {
+        group 'Encryption'
+      }
+    }
+    keyRecovery = component 'Key Storage & Recovery' {
+      #contract
+      description 'Keeps message history recoverable and reports whether recovery would work'
+      metadata {
+        group 'Encryption'
+      }
+    }
+    cryptoEngine = component 'Crypto Engine' {
+      description 'Encrypts and decrypts messages with keys that never leave the device unprotected'
+      metadata {
+        group 'Encryption'
+      }
+    }
+    widgetHost = component 'Widget Host' {
+      #contract
+      description 'Embeds third-party web apps and enforces what the user approved for each'
+    }
+    search = component 'Message Search' {
+      description 'Keeps encrypted history searchable on this device and says when results are partial'
+    }
+  }
+
+  user -> elementIm.webApp.session 'Signs in and out'
+  user -> elementIm.webApp.messaging 'Reads and writes messages'
+  user -> elementIm.webApp.deviceTrust 'Confirms contacts and devices'
+  user -> elementIm.webApp.keyRecovery 'Enters the recovery key'
+  elementIm.webApp.session -> authService 'Signs the user in'
+  elementIm.webApp.session -> elementIm.sessionStore 'Saves login credentials'
+  elementIm.webApp.session -> elementIm.desktopShell 'Requests the key protecting the session'
+  elementIm.webApp.session -> elementIm.homeserver 'Starts and ends the session'
+  elementIm.webApp.session -> elementIm.webApp.deviceTrust 'Asks whether this device is confirmed'
+  elementIm.webApp.messaging -> elementIm.homeserver 'Syncs and sends events'
+  elementIm.webApp.messaging -> elementIm.workers 'Syncs and sends through assigned workers'
+  elementIm.webApp.messaging -> elementIm.webApp.cryptoEngine 'Encrypts and decrypts messages'
+  elementIm.webApp.messaging -> elementIm.webApp.deviceTrust 'Asks who may read and what to warn about'
+  elementIm.webApp.messaging -> identityServer 'Looks up contacts'
+  elementIm.webApp.messaging -> callServices 'Joins calls'
+  elementIm.webApp.messaging -> elementIm.desktopShell 'Requests camera and microphone'
+  elementIm.webApp.messaging -> elementIm.webApp.search 'Searches messages'
+  elementIm.webApp.messaging -> elementIm.webApp.widgetHost 'Opens room widgets'
+  elementIm.webApp.deviceTrust -> elementIm.webApp.cryptoEngine 'Requests signature checks'
+  elementIm.webApp.keyRecovery -> elementIm.webApp.cryptoEngine 'Requests and restores private keys'
+  elementIm.webApp.keyRecovery -> elementIm.homeserver 'Manages encrypted backups'
+  elementIm.webApp.cryptoEngine -> elementIm.cryptoStore 'Saves keys and trust decisions'
+  elementIm.webApp.cryptoEngine -> elementIm.homeserver 'Publishes and requests device keys'
+  elementIm.webApp.widgetHost -> widgets 'Embeds approved web apps'
+  widgets -> elementIm.webApp.widgetHost 'Requests room and identity access'
+  elementIm.webApp.widgetHost -> elementIm.homeserver 'Carries out approved room changes'
+  elementIm.webApp.search -> elementIm.desktopShell 'Indexes and searches messages'
+}
+
+views {
+  view webAppView of elementIm.webApp {
+    title 'Element Web App Components'
+    description 'How the client separates sessions, messaging, encryption trust, and third-party web apps'
+    include *
+  }
+}

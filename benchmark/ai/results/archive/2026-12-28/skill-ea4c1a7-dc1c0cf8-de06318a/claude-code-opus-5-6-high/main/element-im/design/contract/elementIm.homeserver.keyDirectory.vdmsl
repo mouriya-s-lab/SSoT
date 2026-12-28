@@ -1,0 +1,73 @@
+-- @title: Key Directory
+-- Publishes public identities and devices, as an honest homeserver would.
+-- Clients must not rely on it for who a device belongs to; precision stops at ownership and announcement order.
+module elementIm_homeserver_keyDirectory
+exports
+  types
+    UserId; DeviceKey; IdentityKey; struct Listed; struct Listing
+  operations
+    publishIdentity : UserId * IdentityKey ==> ();
+    publishDevice : UserId * DeviceKey * set of IdentityKey ==> ();
+    storeKeys : DeviceKey ==> ();
+    owedAnnouncements : () ==> set of DeviceKey;
+    announce : DeviceKey ==> ();
+    lookUp : UserId ==> Listing
+definitions
+types
+  UserId = token;
+  -- The public half identifying one device.
+  DeviceKey = token;
+  -- The public half identifying one person across devices.
+  IdentityKey = token;
+
+  -- vouchedBy holds the identities whose signature on the device verifies.
+  Listed ::
+    device    : DeviceKey
+    vouchedBy : set of IdentityKey;
+  Listing ::
+    identity : IdentityKey
+    devices  : set of Listed;
+
+  Published ::
+    owner     : UserId
+    vouchedBy : set of IdentityKey
+    stage     : <NoKeys> | <KeysStored> | <Announced>;
+
+state Directory of
+  identities : map UserId to IdentityKey
+  devices    : map DeviceKey to Published
+init d == d = mk_Directory({|->}, {|->})
+end
+
+operations
+  publishIdentity(u : UserId, k : IdentityKey)
+  ext wr identities
+  post identities = identities~ ++ {u |-> k};
+
+  publishDevice(u : UserId, d : DeviceKey, signers : set of IdentityKey)
+  ext wr devices
+  pre d not in set dom devices
+  post devices = devices~ munion {d |-> mk_Published(u, signers, <NoKeys>)};
+
+  storeKeys(d : DeviceKey)
+  ext wr devices
+  pre d in set dom devices
+  post devices = devices~ ++ {d |-> mu(devices~(d), stage |-> if devices~(d).stage = <NoKeys> then <KeysStored> else devices~(d).stage)};
+
+  -- REQ-23: devices whose keys are stored but whose arrival nobody was told about, also after a restart.
+  owedAnnouncements() r : set of DeviceKey
+  ext rd devices
+  post r = {d | d in set dom devices & devices(d).stage = <KeysStored>};
+
+  -- REQ-23: a device is announced only once keys for it are stored.
+  announce(d : DeviceKey)
+  ext wr devices
+  pre d in set dom devices and devices(d).stage <> <NoKeys>
+  post devices = devices~ ++ {d |-> mu(devices~(d), stage |-> <Announced>)};
+
+  lookUp(u : UserId) r : Listing
+  ext rd identities, devices
+  pre u in set dom identities
+  post r = mk_Listing(identities(u),
+         {mk_Listed(d, devices(d).vouchedBy) | d in set dom devices & devices(d).owner = u});
+end elementIm_homeserver_keyDirectory

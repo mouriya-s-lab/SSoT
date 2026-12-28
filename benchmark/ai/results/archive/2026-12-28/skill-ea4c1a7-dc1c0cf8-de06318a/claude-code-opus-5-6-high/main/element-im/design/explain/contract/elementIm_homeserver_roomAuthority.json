@@ -1,0 +1,644 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "elementIm_homeserver_roomAuthority",
+  "items": {
+    "field:current": {
+      "version": "sha256:32364bea2093bbdf",
+      "title": "当前房间状态",
+      "description": "目前生效的房间状态，例如话题和成员。其中只包含有效事件（REQ-6、REQ-7）。"
+    },
+    "field:judged": {
+      "version": "sha256:cf3a7d6e7562519b",
+      "title": "已记录的事件",
+      "description": "主服务器为该房间记录的所有事件，以及它们目前的效力。暂缓的事件不在其中（REQ-5）。"
+    },
+    "fn:allowed": {
+      "version": "sha256:a716ab932c495173",
+      "title": "事件是否通过检查",
+      "description": "事件要通过检查，它引用的授权依据中不能有已被拒绝的事件，并且这些依据和事件之前的房间状态都要允许它（REQ-4）。直接送达的邀请，只有在事件之前的房间状态允许该邀请时，才能作为授权依据（REQ-8）。"
+    },
+    "fn:dependants": {
+      "version": "sha256:d16d570a339d80c3",
+      "title": "依赖某些事件的事件",
+      "description": "给定的事件，加上所有直接或间接以它们为授权依据的有效事件。"
+    },
+    "fn:holdsSlot": {
+      "version": "sha256:ae0cced337488f03",
+      "title": "事件是否有效设定某个条目",
+      "description": "判断一个已记录的事件是否有效，并且正是用来设定该条目的。"
+    },
+    "fn:isSettled": {
+      "version": "sha256:262ea81bcca2bc74",
+      "title": "房间状态是否只含有效事件",
+      "description": "判断房间状态的每个条目是否都由专门设定它的有效事件设定。"
+    },
+    "fn:keepsUsable": {
+      "version": "sha256:1c4262ee97d7e331",
+      "title": "保留仍然有效的状态条目",
+      "description": "事件失去效力后，由它设定的条目会被移除或替换。其他条目保持不变，也不会出现新条目（REQ-7）。"
+    },
+    "fn:loseStanding": {
+      "version": "sha256:a65edb309e30d46a",
+      "title": "撤销事件及依赖它的事件",
+      "description": "把某个事件改为已拒绝，同时拒绝所有直接或间接以它为授权依据的有效事件（REQ-4）。"
+    },
+    "fn:permitted": {
+      "version": "sha256:302a63073e5ae58c",
+      "title": "房间版本的权限规则",
+      "description": "只以给定的事件作为授权依据时，房间版本是否允许某个事件。谁可以邀请、谁可以改话题等细则由房间版本决定，这里不作说明。"
+    },
+    "fn:usableIn": {
+      "version": "sha256:07d7c9674ba52778",
+      "title": "房间的有效事件",
+      "description": "目前有效的所有已记录事件。"
+    },
+    "gherkin": {
+      "version": "sha256:9458a2c47d3a371e",
+      "title": "房间事件的裁定",
+      "gherkin": {
+        "feature": "房间事件的裁定",
+        "background": [
+          {
+            "keyword": "Given",
+            "text": "主服务器保存着某个房间的事件和当前房间状态"
+          }
+        ],
+        "rules": [
+          {
+            "title": "事件必须同时得到授权依据和房间状态的允许",
+            "description": "主服务器会检查事件引用的授权依据、事件之前的房间状态和当前房间状态（REQ-4）。",
+            "sourceKeys": [
+              "op:judge",
+              "fn:allowed",
+              "fn:permitted",
+              "type:Verdict"
+            ],
+            "scenarios": [
+              {
+                "title": "各项检查都允许该事件",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "一个新事件引用的授权依据全部已知"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "这些依据、事件之前的房间状态和当前房间状态都允许该事件"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "主服务器裁定该事件"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "事件被接受，并成为有效事件"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:judge",
+                  "fn:allowed"
+                ]
+              },
+              {
+                "title": "当前房间状态已不再允许该事件",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "一个新事件得到了授权依据和事件之前的房间状态的允许"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "发送者后来失去了发送这类事件的权限"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "主服务器裁定该事件"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "事件被记为有效，但不向客户端展示"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:judge"
+                ]
+              },
+              {
+                "title": "事件发送时就没有得到允许",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "一个新事件引用的授权依据全部已知"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "事件之前的房间状态不允许该事件"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "主服务器裁定该事件"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "事件被拒绝"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:judge",
+                  "fn:allowed"
+                ]
+              },
+              {
+                "title": "事件以自己为授权依据",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "某个事件把自己列为授权依据"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "该事件被提交裁定"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "主服务器不对它进行裁定"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:judge"
+                ]
+              },
+              {
+                "title": "事件之前的房间状态含有被拒绝的事件",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "某份房间状态中有一个条目由已被拒绝的事件设定"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "这份房间状态被当作新事件之前的状态提交"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "主服务器不会据此裁定新事件"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:judge",
+                  "fn:isSettled"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "授权依据未知时暂缓裁定",
+            "description": "找不到某个授权依据，不代表它不存在，因此不能仅凭这一点就拒绝（REQ-5）。",
+            "sourceKeys": [
+              "op:judge"
+            ],
+            "scenarios": [
+              {
+                "title": "有一个授权依据未知",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "一个新事件引用了主服务器不知道的事件"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "其余已知的授权依据都没有被拒绝"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "主服务器裁定该新事件"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "裁定暂缓"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "不留下关于该新事件的任何记录"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:judge"
+                ]
+              },
+              {
+                "title": "一个授权依据未知，另一个已被拒绝",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "一个新事件引用了一个未知事件和一个已被拒绝的事件"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "主服务器裁定该新事件"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "主服务器要么暂缓裁定且不留记录，要么直接拒绝该事件"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "两种结果都允许，由具体实现选择"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:judge"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "直接送达的邀请要得到房间状态的允许才算数",
+            "description": "直接送达的邀请还没有与房间状态核对过（REQ-8）。",
+            "sourceKeys": [
+              "op:recordDirectInvite",
+              "op:judge",
+              "fn:allowed"
+            ],
+            "scenarios": [
+              {
+                "title": "收到直接送达的邀请",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "主服务器还没有记录过某份邀请"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "另一个主服务器直接送来这份邀请"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "这份邀请被记下，并标为尚未检查"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:recordDirectInvite"
+                ]
+              },
+              {
+                "title": "邀请已有记录",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "主服务器已经记录过某份邀请"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "同一份邀请再次直接送达"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "不会重复记录"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:recordDirectInvite"
+                ]
+              },
+              {
+                "title": "加入事件依赖的邀请不被房间状态允许",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "一个加入事件以先前记下的邀请为授权依据"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "加入之前的房间状态不允许这份邀请"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "主服务器裁定该加入事件"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "加入事件被拒绝"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:judge",
+                  "fn:allowed"
+                ]
+              },
+              {
+                "title": "先前记下的邀请后来被拒绝",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "有一份先前记下的邀请，以及一个依赖它的有效加入事件"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "主服务器裁定并拒绝了这份邀请"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "该加入事件也被拒绝"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:judge",
+                  "fn:loseStanding"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "事件之后可能失去效力",
+            "description": "得知真实的房间状态后，事件会被再次检查（REQ-9）。",
+            "sourceKeys": [
+              "op:reconsider",
+              "fn:loseStanding",
+              "fn:dependants",
+              "fn:keepsUsable"
+            ],
+            "scenarios": [
+              {
+                "title": "客户端已看到的事件没有通过复查",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "某个已接受的事件已经展示给客户端"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "另有一些事件以它为授权依据"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "主服务器发现事件之前的真实房间状态并不允许它"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "该事件被拒绝"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "所有依赖它的事件也被拒绝"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "当前房间状态中由这些事件设定的条目被移除或替换"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:reconsider",
+                  "fn:loseStanding",
+                  "fn:dependants"
+                ]
+              },
+              {
+                "title": "事件通过复查",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "某个已记录事件引用的授权依据全部已知"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "事件之前的真实房间状态允许它"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "该事件为有效事件"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "当前房间状态不变"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:reconsider"
+                ]
+              },
+              {
+                "title": "从未检查过的邀请不能重新裁定",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "有一份先前记下、但从未检查过的邀请"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "有人要求重新裁定它"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "该请求不被允许，因为这份邀请还没有经过首次裁定"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:reconsider"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "当前房间状态由所有分支合并而来",
+            "description": "历史各分支末端的状态合并成一份（REQ-6）。",
+            "sourceKeys": [
+              "op:settle"
+            ],
+            "scenarios": [
+              {
+                "title": "历史有两个末端",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "某个房间的历史分成了两条分支"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "两条分支都只包含有效事件"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "主服务器合并出当前房间状态"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "两条分支一致的条目得到保留"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "有分歧的条目如果保留下来，一定由其中一条分支上的有效事件设定"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:settle"
+                ]
+              },
+              {
+                "title": "某条分支含有被拒绝的事件",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "某条分支中有一个条目由已被拒绝的事件设定"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "这条分支被提交合并"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "主服务器不会用它来合并房间状态"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:settle",
+                  "fn:isSettled"
+                ]
+              },
+              {
+                "title": "没有提供任何分支",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "没有提供房间历史的任何分支"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "要求主服务器合并房间状态"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "该请求不被允许"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:settle"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "房间档案始终不依赖被拒绝的事件",
+            "description": "这一点在任何时候都成立（REQ-4、REQ-7）。",
+            "sourceKeys": [
+              "inv:state",
+              "fn:holdsSlot"
+            ],
+            "scenarios": [
+              {
+                "title": "有效事件和状态条目都有可靠依据",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "房间存续期间的任意时刻"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "查看该房间的档案"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "没有任何有效事件以未知或已被拒绝的事件为授权依据"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "当前房间状态的每个条目都由专门设定它的有效事件设定"
+                  }
+                ],
+                "sourceKeys": [
+                  "inv:state",
+                  "fn:holdsSlot"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "inv:state": {
+      "version": "sha256:8a7b42ef3619a796",
+      "title": "房间只依赖有效事件",
+      "description": "有效事件的授权依据中，不会有未知或已被拒绝的事件（REQ-4）。当前房间状态的每个条目，都由专门设定该条目的有效事件设定（REQ-7）。"
+    },
+    "module": {
+      "version": "sha256:e2dbf3f9fa25c8f7",
+      "title": "房间事件的裁定",
+      "summary": "主服务器在采信房间里的事件之前，会先逐个裁定，并确保被拒绝的事件不进入当前房间状态。这里规定裁定结果如何取决于事件引用的授权依据和房间状态（REQ-4、REQ-5、REQ-6、REQ-7、REQ-8、REQ-9）。具体的权限规则由房间版本决定。"
+    },
+    "op:judge": {
+      "version": "sha256:b5ce029116e11139",
+      "title": "裁定事件",
+      "description": "根据事件引用的授权依据和事件之前的房间状态给出裁定。任何一方不允许，事件就被拒绝。双方都允许时，事件被接受；如果只是当前房间状态已不再允许，则接受但不向客户端展示（REQ-4）。如果某个授权依据未知，就暂缓裁定，不作任何记录；只有在另一个授权依据已被拒绝时，才可以直接拒绝（REQ-5）。先前记下的邀请一旦被拒绝，依赖它的事件也全部失效（REQ-8）。事件之前的房间状态只能包含有效事件（REQ-7）。除先前记下的邀请外，已有记录的事件不会再走这一步；事件也不能以自己为授权依据。"
+    },
+    "op:reconsider": {
+      "version": "sha256:f1672f3b5d4239d5",
+      "title": "重新裁定事件",
+      "description": "主服务器得知事件之前的真实房间状态后，会再次检查该事件。通过则为有效；不通过则被拒绝，依赖它的事件也一并被拒绝，即使客户端已经看到过它们（REQ-9）。从未检查过的邀请不在此处理。事件引用的授权依据必须全部已知，事件之前的房间状态也不能包含该事件本身。"
+    },
+    "op:recordDirectInvite": {
+      "version": "sha256:d445a89367340fe7",
+      "title": "记下直接送达的邀请",
+      "description": "记录其他主服务器直接送达的邀请，但不与房间状态核对。单凭这份邀请还不能作为授权依据（REQ-8）。同一事件不能已有记录。"
+    },
+    "op:settle": {
+      "version": "sha256:4a9b720c4ef90c03",
+      "title": "合并出当前房间状态",
+      "description": "把历史各分支末端的状态合并，作为当前房间状态（REQ-6）。每条分支的每个条目都必须由有效事件设定，否则不进行合并（REQ-7）。"
+    },
+    "state:Room": {
+      "version": "sha256:c561781f071320b3",
+      "title": "房间档案",
+      "description": "主服务器为一个房间保存的信息：已记录的事件及其效力，以及当前房间状态。新房间的这两项都是空的。"
+    },
+    "type:Judged": {
+      "version": "sha256:0144a80669369272",
+      "title": "已记录的事件",
+      "description": "主服务器记录下来的一个事件，以及它目前的效力。"
+    },
+    "type:RoomEvent": {
+      "version": "sha256:5a77a8ab4bca76d2",
+      "title": "房间事件",
+      "description": "房间里的一个事件。它有自己的标识，并列出作为授权依据的其他事件；如果它会改变房间状态，还会说明设定哪个条目。普通消息不设定任何条目。"
+    },
+    "type:Standing": {
+      "version": "sha256:7b00331d57d1653c",
+      "title": "已记录事件的效力",
+      "description": "主服务器对已记录事件的采信程度。有效：已通过检查。已拒绝：不被采信。尚未检查：由其他主服务器直接送达（例如邀请），还没有与房间状态核对过（REQ-8）。",
+      "quotes": {
+        "Usable": "有效",
+        "Rejected": "已拒绝",
+        "Unplaced": "尚未检查"
+      }
+    },
+    "type:Verdict": {
+      "version": "sha256:e58e84faafa03953",
+      "title": "裁定结果",
+      "description": "主服务器裁定事件后给出的结果（REQ-4、REQ-5）。接受：事件有效。接受但不展示：发送时符合权限，但当前房间状态已不允许，因此客户端看不到它，后续事件仍可用它作为授权依据。拒绝：事件不被采信。暂缓：它依赖的某个事件还不为人知，暂时不作任何记录。",
+      "quotes": {
+        "Accepted": "接受",
+        "SoftFailed": "接受但不向客户端展示",
+        "Rejected": "拒绝",
+        "Deferred": "暂缓"
+      }
+    }
+  }
+}

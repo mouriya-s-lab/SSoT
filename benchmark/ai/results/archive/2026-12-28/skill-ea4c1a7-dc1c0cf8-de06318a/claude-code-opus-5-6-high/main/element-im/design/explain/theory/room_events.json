@@ -1,0 +1,215 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "room_events",
+  "items": {
+    "fn:agreed": {
+      "version": "sha256:f6bbdb6a79f624da",
+      "title": "各分支一致的条目",
+      "description": "在每条分支中都存在、并且由同一个事件设定的条目。只要有一条分支缺少该条目，就不算一致。"
+    },
+    "fn:law_cleanBranchesStayClean": {
+      "version": "sha256:59ed920d8d09ec7e",
+      "title": "合并不会带入被拒绝的事件",
+      "description": "如果每条分支都只包含有效事件，得出的房间状态也只包含有效事件（REQ-7）。"
+    },
+    "fn:law_singleBranchIsKept": {
+      "version": "sha256:963e1df45f113a36",
+      "title": "没有分支时状态不变",
+      "description": "如果房间历史只有一个末端，得出的房间状态就与该末端的状态完全相同（REQ-6）。"
+    },
+    "fn:resolve": {
+      "version": "sha256:7b27c80fe7d05478",
+      "title": "得出唯一的房间状态",
+      "description": "根据各分支末端的房间状态和当前有效的事件，得出一份房间状态。各分支一致的条目原样保留（REQ-1、REQ-6）。有分歧的条目可以不出现在结果中；如果出现，必须取自其中一条分支，并且由有效事件设定（REQ-7）。哪个有效事件胜出由房间版本决定。至少要有一条分支。"
+    },
+    "gherkin": {
+      "version": "sha256:ad124be2eccb93ab",
+      "title": "房间状态的合并",
+      "gherkin": {
+        "feature": "房间状态的合并",
+        "rules": [
+          {
+            "title": "一致的条目原样保留",
+            "description": "所有分支都相同的条目，不作改动地进入最终房间状态（REQ-1、REQ-6）。",
+            "sourceKeys": [
+              "fn:resolve",
+              "fn:agreed"
+            ],
+            "scenarios": [
+              {
+                "title": "各分支的话题相同",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "某个房间的历史分成了两条分支"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "两条分支的话题相同，并且由同一个事件设定"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "主服务器合并房间状态"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "最终房间状态保留这个话题"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:resolve",
+                  "fn:agreed"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "有分歧的条目只能由有效事件胜出",
+            "description": "各分支对某个条目不一致时，只有来自其中一条分支的有效事件才能胜出，该条目也可以不保留（REQ-7）。",
+            "sourceKeys": [
+              "fn:resolve"
+            ],
+            "scenarios": [
+              {
+                "title": "两条分支的话题不同",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "一条分支的话题是“规划”，另一条分支的话题是“发布”"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "两次话题修改都是有效事件"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "主服务器合并房间状态"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "最终房间状态如果有话题，只会是“规划”或“发布”"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "两者谁优先由房间版本决定"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:resolve"
+                ]
+              },
+              {
+                "title": "被拒绝的话题修改不能胜出",
+                "kind": "forbidden",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "两条分支的话题不同"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "其中一条分支上的话题修改已被拒绝"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "主服务器合并房间状态"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "最终房间状态中不会出现这次被拒绝的话题修改"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:resolve"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "没有分支时状态不变",
+            "description": "历史只有一个末端时，不需要合并（REQ-6）。",
+            "sourceKeys": [
+              "fn:law_singleBranchIsKept"
+            ],
+            "scenarios": [
+              {
+                "title": "历史只有一个末端",
+                "kind": "law",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "某个房间的历史只有一个末端"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "主服务器合并房间状态"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "最终房间状态与该末端的状态完全相同"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:law_singleBranchIsKept"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "合并不会带入被拒绝的事件",
+            "description": "各分支都有效，结果就一定有效（REQ-7）。",
+            "sourceKeys": [
+              "fn:law_cleanBranchesStayClean"
+            ],
+            "scenarios": [
+              {
+                "title": "每条分支都只包含有效事件",
+                "kind": "law",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "房间的每条分支都只包含有效事件"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "主服务器合并房间状态"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "最终房间状态的每个条目都由有效事件设定"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:law_cleanBranchesStayClean"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:98e7b789ef2be3df",
+      "title": "房间状态的合并",
+      "summary": "同一房间里的多个主服务器同时操作时，房间历史可能分成几条分支，各分支的状态互不一致。这里规定如何根据各分支末端的状态得出唯一的房间状态（REQ-1、REQ-6），并保证被拒绝的事件不会在有分歧的条目上胜出（REQ-7）。多个有效事件之间谁优先，由房间版本决定，这里不作规定。版本 1 的房间不在范围内。"
+    },
+    "type:EventRef": {
+      "version": "sha256:c5e82d44e6629331",
+      "title": "事件标识",
+      "description": "指向房间里的某一个事件，例如一条消息、一次话题修改或一次成员加入。"
+    },
+    "type:RoomState": {
+      "version": "sha256:d2f586f2d5abb973",
+      "title": "房间状态",
+      "description": "记录每个条目（例如话题或某位成员）目前由哪个事件设定。每个条目最多对应一个事件（REQ-6）。"
+    },
+    "type:Slot": {
+      "version": "sha256:cc5ec229f75d24ab",
+      "title": "房间状态条目名",
+      "description": "房间状态中某一项的名称，例如话题，或某位用户的成员身份。"
+    }
+  }
+}

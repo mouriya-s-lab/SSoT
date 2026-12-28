@@ -1,0 +1,49 @@
+-- @title: Widget Host
+-- Remembers on this device what the user allowed a third-party web app to do, and where.
+-- Precision stops at what an answer is bound to; prompts, layout, and message exchange stay out.
+module elementIm_webApp_widgetHost
+exports
+  types
+    Place; Address; struct Access; struct Use; struct Answer; struct Decision
+  operations
+    remember : Use * Answer ==> ();
+    request : Use ==> Decision
+definitions
+types
+  -- The room or account the web app is used in.
+  Place = token;
+  -- The full destination the web app loads from, after its own data is filled in.
+  Address = token;
+  Access = <Load> | <RoomAccess> | <Identity>;
+  -- REQ-34: the place and the destination are what an answer is about; the name a web app carries is not part of it.
+  Use ::
+    access  : Access
+    place   : Place
+    address : Address;
+  Answer = <Allow> | <Deny>;
+  Decision = <Granted> | <Refused> | <AskUser>;
+
+state Approvals of
+  answers : map Use to Answer
+init a == a = mk_Approvals({|->})
+end
+
+functions
+  -- Open question: whether any destination may load without an answer of the user; answering no for all of them is allowed.
+  loadsUnasked : Address +> bool
+  loadsUnasked(a) == is not yet specified;
+
+operations
+  remember(u : Use, a : Answer)
+  ext wr answers
+  post answers = answers~ ++ {u |-> a};
+
+  -- REQ-33: access to the room or the identity is granted only from an answer given on this device.
+  -- REQ-34, REQ-35: an answer for another place or destination does not count, so an edited web app is asked about again.
+  request(u : Use) r : Decision
+  ext rd answers
+  post r = (if u in set dom answers
+            then (if answers(u) = <Allow> then <Granted> else <Refused>)
+            elseif u.access = <Load> and loadsUnasked(u.address) then <Granted>
+            else <AskUser>);
+end elementIm_webApp_widgetHost

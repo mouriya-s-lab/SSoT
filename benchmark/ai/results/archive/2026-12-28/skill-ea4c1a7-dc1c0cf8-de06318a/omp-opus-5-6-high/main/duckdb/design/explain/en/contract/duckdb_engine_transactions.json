@@ -1,0 +1,388 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "duckdb_engine_transactions",
+  "items": {
+    "field:confirmed": {
+      "version": "sha256:ef5c10515bd6d6b0",
+      "title": "Number of Confirmed Commits",
+      "description": "How many commits, counted from the start of the commit order, are known to survive a crash. New transactions see exactly these commits (REQ-4, REQ-5)."
+    },
+    "field:order": {
+      "version": "sha256:8b432f73b1f7b937",
+      "title": "Commit Order",
+      "description": "Commits in the order in which they took effect, including those not yet confirmed to survive a crash."
+    },
+    "field:snapshots": {
+      "version": "sha256:1263ab8d28379d53",
+      "title": "What Each Open Transaction Sees",
+      "description": "For each open transaction, how many commits it sees, counted from the start of the commit order."
+    },
+    "gherkin": {
+      "version": "sha256:f895db741e4a48f5",
+      "gherkin": {
+        "feature": "Transaction Coordination",
+        "narrative": "Every transaction sees a fixed series of commits, and all of them are confirmed to survive a crash (REQ-4, REQ-5).",
+        "rules": [
+          {
+            "title": "A new transaction sees every confirmed commit and nothing beyond (REQ-4, REQ-5)",
+            "sourceKeys": [
+              "op:begin"
+            ],
+            "scenarios": [
+              {
+                "title": "Start a transaction while a commit is not yet confirmed",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "three commits are in the commit order"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the first two are confirmed"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a transaction starts"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it sees the first two commits"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "it does not see the third commit"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:begin"
+                ]
+              },
+              {
+                "title": "Refuse to start a transaction that is already open",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a transaction is open"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the same transaction is to be started again"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the request is rejected"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:begin"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "A commit gets its place in the order before anyone else can see it",
+            "sourceKeys": [
+              "op:enter",
+              "op:finish"
+            ],
+            "scenarios": [
+              {
+                "title": "Commit a transaction",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a transaction is open"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it commits"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "its commit is placed at the end of the commit order"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the transaction is closed"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the commit is not yet visible to new transactions"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:enter"
+                ]
+              },
+              {
+                "title": "Refuse a commit that is already in the order",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a commit is in the commit order"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "an open transaction is to commit with the same commit ID"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the request is rejected"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:enter"
+                ]
+              },
+              {
+                "title": "End a transaction without committing",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a transaction is open"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it ends without committing"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the transaction is closed"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the commit order stays the same"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:finish"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Commits become visible once they are confirmed (REQ-4)",
+            "sourceKeys": [
+              "op:confirm"
+            ],
+            "scenarios": [
+              {
+                "title": "Confirm further commits",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "three commits are in the commit order"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "only the first one is confirmed"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the first three commits are confirmed"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "new transactions see all three commits"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "transactions that are already open see the same commits as before"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:confirm"
+                ]
+              },
+              {
+                "title": "Refuse to confirm more commits than exist",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "three commits are in the commit order"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "four commits are to be confirmed"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the request is rejected"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:confirm"
+                ]
+              },
+              {
+                "title": "Refuse to withdraw a confirmation",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "two commits are confirmed"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the number of confirmed commits is to be lowered to one"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the request is rejected"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:confirm"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "A restart keeps every confirmed commit (REQ-5)",
+            "sourceKeys": [
+              "op:reopen"
+            ],
+            "scenarios": [
+              {
+                "title": "Restore the commit order after a restart",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the recovered commits include every commit that was confirmed before"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the commit order is restored"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "all recovered commits are confirmed and visible to new transactions"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "no transaction is open"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:reopen"
+                ]
+              },
+              {
+                "title": "Refuse a recovery that misses a confirmed commit",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a commit was confirmed before the restart"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "it is missing from the recovered commits"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the commit order is to be restored"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the request is rejected"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:reopen"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Open transactions never see unconfirmed commits (REQ-4)",
+            "sourceKeys": [
+              "inv:state"
+            ],
+            "scenarios": [
+              {
+                "title": "What open transactions see stays within the confirmed commits",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "some transactions are open"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a transaction starts, commits, or ends, or further commits are confirmed"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "no open transaction sees more commits than are confirmed"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "no commit appears twice in the commit order"
+                  }
+                ],
+                "sourceKeys": [
+                  "inv:state"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "inv:state": {
+      "version": "sha256:31f45e737f7ab891",
+      "title": "Transactions See Only Confirmed Commits",
+      "description": "No commit appears twice in the order. The number of confirmed commits never exceeds the number of commits, and no open transaction sees more commits than are confirmed."
+    },
+    "module": {
+      "version": "sha256:d8d81fee7c234895",
+      "title": "Transaction Coordination",
+      "summary": "The order in which commits of one attached database take effect, and which of them each transaction sees. New transactions see exactly the commits that are confirmed to survive a crash (REQ-4, REQ-5). Rules cover whole commits. How a transaction sees its own writes is not covered here."
+    },
+    "op:begin": {
+      "version": "sha256:68f9f2ab81c9446e",
+      "title": "Start a Transaction",
+      "description": "Opens a new transaction and returns how many commits it sees: every confirmed commit and nothing beyond (REQ-4, REQ-5). The transaction must not already be open."
+    },
+    "op:confirm": {
+      "version": "sha256:7f7b24fe5408c5ca",
+      "title": "Confirm Commits as Durable",
+      "description": "Raises the number of confirmed commits once those commits are safely on disk, so that new transactions may see them (REQ-4). The number can only rise and cannot exceed the number of commits in the order."
+    },
+    "op:enter": {
+      "version": "sha256:6d7d5d2fdc70ba91",
+      "title": "Commit a Transaction",
+      "description": "Places the transaction's commit at the end of the commit order and closes the transaction. Its place is fixed before any other transaction can see it. The transaction must be open, and the commit must not already be in the order."
+    },
+    "op:finish": {
+      "version": "sha256:4a54b638d3db4352",
+      "title": "End a Transaction Without Committing",
+      "description": "Closes an open transaction. The commit order does not change."
+    },
+    "op:reopen": {
+      "version": "sha256:92e9d4a16db1bb5f",
+      "title": "Restore the Commit Order After a Restart",
+      "description": "After a restart, the recovered commits become the commit order. All of them are confirmed and visible, and no transaction is open (REQ-5). The recovered commits must include every commit that was confirmed before the restart and must not contain any commit twice."
+    },
+    "state:Transactions": {
+      "version": "sha256:89c6d78320c54e10",
+      "title": "Commit Order and Open Transactions",
+      "description": "What the engine keeps track of: the order of commits, how many of them are confirmed to survive a crash, and what each open transaction sees. It starts with no commits and no open transactions."
+    },
+    "type:TxnId": {
+      "version": "sha256:ccd6e5730aaadc07",
+      "title": "Transaction ID",
+      "description": "Identifies one transaction while it is open. Its format is left open."
+    }
+  }
+}

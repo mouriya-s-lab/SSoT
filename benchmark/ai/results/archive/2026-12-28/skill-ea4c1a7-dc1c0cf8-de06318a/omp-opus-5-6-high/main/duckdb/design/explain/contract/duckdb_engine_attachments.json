@@ -1,0 +1,830 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "duckdb_engine_attachments",
+  "items": {
+    "field:halted": {
+      "version": "sha256:921a29c78c6918e6",
+      "title": "引擎级故障",
+      "description": "第一个无法限制在单个数据库之内、因而导致整个引擎停用的故障。引擎可用时为空（REQ-20）。"
+    },
+    "field:issued": {
+      "version": "sha256:fdb72864e545bbea",
+      "title": "已发放的数据库编号",
+      "description": "曾经发放过的全部数据库编号，任何编号都不会重复发放。"
+    },
+    "field:names": {
+      "version": "sha256:8ace0693eaef65eb",
+      "title": "使用中的名称",
+      "description": "每个名称对应的已打开数据库。一个名称只对应一个数据库，一个数据库最多有一个名称；已分离的数据库没有名称。"
+    },
+    "field:opened": {
+      "version": "sha256:b578b30d0b974727",
+      "title": "当前打开的数据库",
+      "description": "所有仍处于打开状态的数据库，包括已经分离但仍有事务或连接在使用的数据库。"
+    },
+    "fn:confinable": {
+      "version": "sha256:2ae88b69aab4df2e",
+      "title": "故障能否限制在单个数据库内",
+      "description": "判断某个数据库的致命故障能否只影响它自己。如果不能，整个引擎随之停用（REQ-20）。具体如何判断，本规则不作规定。"
+    },
+    "fn:withoutUnused": {
+      "version": "sha256:90514ee0883c0c22",
+      "title": "关闭不再需要的数据库",
+      "description": "保留有名称的，或仍有事务或连接在使用的数据库；其余数据库全部关闭，并释放所占文件（REQ-23）。"
+    },
+    "gherkin": {
+      "version": "sha256:affa6d3ca5bf641a",
+      "gherkin": {
+        "feature": "数据库附加",
+        "narrative": "已附加数据库的名称、文件和致命故障处理（REQ-20、REQ-21、REQ-22、REQ-23）。",
+        "rules": [
+          {
+            "title": "附加关系保持一致",
+            "description": "每个名称都对应一个打开的数据库，任何文件都不会同时打开两次（REQ-22）。",
+            "sourceKeys": [
+              "inv:state"
+            ],
+            "scenarios": [
+              {
+                "title": "同一个文件不会同时由两个数据库打开",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "文件 sales.db 已作为附加数据库打开"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "另一个打开的数据库也要同时占用 sales.db"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "这种情况不允许出现，因为一个文件同一时间只能打开一次"
+                  }
+                ],
+                "sourceKeys": [
+                  "inv:state"
+                ]
+              },
+              {
+                "title": "名称不会对应已关闭的数据库",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "名称 sales 正在使用"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "它对应的数据库已不再打开"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "这种情况不允许出现，因为每个名称都必须对应一个打开的数据库"
+                  }
+                ],
+                "sourceKeys": [
+                  "inv:state"
+                ]
+              },
+              {
+                "title": "打开的数据库要么有名称，要么有使用者",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "一个已分离的数据库没有任何事务或连接在使用"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "它仍被记为打开状态"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "这种情况不允许出现，因为它的文件会在无人使用时一直被占用"
+                  }
+                ],
+                "sourceKeys": [
+                  "inv:state"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "附加数据库",
+            "description": "名称和文件都必须空闲（REQ-22），引擎也必须可用（REQ-20）。",
+            "sourceKeys": [
+              "op:attach"
+            ],
+            "scenarios": [
+              {
+                "title": "用空闲名称附加文件",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "引擎可用"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "名称 sales 空闲，文件 sales.db 未打开"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "用 SQL 将 sales.db 附加为 sales"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "返回一个新的数据库编号"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "名称 sales 对应这个刚打开的数据库"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:attach"
+                ]
+              },
+              {
+                "title": "名称已被占用时拒绝附加",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "引擎可用"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "名称 sales 已对应一个附加的数据库"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "用 SQL 将另一个文件附加为 sales"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "附加被拒绝"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "所有数据保持不变"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:attach"
+                ]
+              },
+              {
+                "title": "文件仍被已分离的数据库占用时拒绝附加",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "引擎可用"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "使用 sales.db 的数据库已分离，但仍有一个事务在使用它"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "用 SQL 以空闲名称附加 sales.db"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "附加被拒绝，因为该文件仍处于打开状态"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "所有数据保持不变"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:attach"
+                ]
+              },
+              {
+                "title": "整个引擎停用后不再打开任何文件",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "一个无法限制在单个数据库内的故障已导致引擎停用"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "用 SQL 附加任意文件"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "答复为「已停用」，并附上最初的故障原因"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "没有打开任何文件"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:attach"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "开始使用数据库",
+            "description": "受损的数据库不接受任何使用者，并报告最初的故障原因（REQ-20）。",
+            "sourceKeys": [
+              "op:use"
+            ],
+            "scenarios": [
+              {
+                "title": "事务开始使用可用的数据库",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "引擎可用"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "名称 sales 对应的数据库没有发生过致命故障"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "一个事务请求使用 sales"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "返回该数据库的编号"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "该事务登记为数据库的使用者"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:use"
+                ]
+              },
+              {
+                "title": "受损的数据库拒绝所有新的使用者",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "名为 sales 的数据库因磁盘写入错误而停用"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "一个新事务请求使用 sales"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "答复为「已停用」，原因是磁盘写入错误"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "该事务没有登记为数据库的使用者"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:use"
+                ]
+              },
+              {
+                "title": "引擎停用后，未发生故障的数据库也不能使用",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "名为 sales 的数据库没有发生过故障"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "另一个数据库的故障已导致整个引擎停用"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "一个事务请求使用 sales"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "答复为「已停用」，并附上导致引擎停用的故障原因"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:use"
+                ]
+              },
+              {
+                "title": "不能使用不存在的名称",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "没有数据库以 sales 为名附加"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "一个事务请求使用 sales"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "该请求无效，因为名称必须先附加"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:use"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "结束使用数据库",
+            "description": "最后一个使用者离开已分离的数据库时，文件随之释放（REQ-23）。",
+            "sourceKeys": [
+              "op:leave"
+            ],
+            "scenarios": [
+              {
+                "title": "最后一个事务结束后释放已分离数据库的文件",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "使用 sales.db 的数据库已分离"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "只剩一个事务在使用它"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "该事务结束使用"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "数据库关闭"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "文件 sales.db 可以重新附加"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:leave"
+                ]
+              },
+              {
+                "title": "仍处于附加状态的数据库在无人使用时保持打开",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "名称 sales 对应一个打开的数据库"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "只有一个事务在使用它"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "该事务结束使用"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "数据库仍以 sales 为名保持打开"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:leave"
+                ]
+              },
+              {
+                "title": "只有已登记的使用者才能结束使用",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "一个事务没有在使用该数据库"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "它请求结束使用该数据库"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "该请求无效，因为没有可以结束的使用"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:leave"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "分离数据库",
+            "description": "名称立即释放，文件保留到最后一个使用者结束（REQ-23）。",
+            "sourceKeys": [
+              "op:detach"
+            ],
+            "scenarios": [
+              {
+                "title": "分离仍在使用的数据库",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "名称 sales 对应使用 sales.db 的数据库"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "有一个事务正在使用该数据库"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "用 SQL 分离 sales"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "名称 sales 立即释放"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "在该事务结束之前，数据库保持打开，sales.db 仍被占用"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:detach"
+                ]
+              },
+              {
+                "title": "分离无人使用的数据库",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "名称 sales 对应使用 sales.db 的数据库"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "没有任何事务或连接在使用它"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "用 SQL 分离 sales"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "名称 sales 释放"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "数据库关闭，文件 sales.db 释放"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:detach"
+                ]
+              },
+              {
+                "title": "不能分离不存在的名称",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "没有数据库以 sales 为名附加"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "用 SQL 分离 sales"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "该请求无效，因为该名称没有附加"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:detach"
+                ]
+              },
+              {
+                "title": "分离时不得关闭仍有事务在使用的数据库",
+                "kind": "forbidden",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "一个事务正在使用名为 sales 的数据库"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "用 SQL 分离 sales 后，数据库立即关闭"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "这一结果不允许出现，因为只要还有事务在使用，数据库就必须保持打开"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:detach"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "撤销附加",
+            "description": "撤销附加不会夺走另一个数据库的名称（REQ-23）。",
+            "sourceKeys": [
+              "op:undoAttach"
+            ],
+            "scenarios": [
+              {
+                "title": "名称未变时撤销附加",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "一个事务将 sales.db 附加为 sales"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "名称 sales 仍对应该数据库，且无人使用它"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "这次附加回滚"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "名称 sales 释放"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "数据库关闭，文件 sales.db 释放"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:undoAttach"
+                ]
+              },
+              {
+                "title": "名称已归另一个数据库时撤销附加",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "一个事务将 sales.db 附加为 sales"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "之后该名称被分离，现在对应另一个数据库"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "第一次附加回滚"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "名称 sales 继续对应后来的那个数据库"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:undoAttach"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "报告致命故障",
+            "description": "停用的是当时实际使用的数据库，并保留最初的故障原因（REQ-20、REQ-21）。",
+            "sourceKeys": [
+              "op:reportFailure"
+            ],
+            "scenarios": [
+              {
+                "title": "故障只导致所在的数据库停用",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "一个事务正在使用名为 sales 的数据库，该数据库没有发生过故障"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "该数据库的故障可以限制在它自身之内"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "该事务报告提交时发生致命故障"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "该数据库停用，并记录这一原因"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "其他数据库和引擎仍可使用"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:reportFailure"
+                ]
+              },
+              {
+                "title": "名称已改为对应其他数据库时，仍停用原来的数据库",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "一个事务正在使用以 sales 为名附加、随后已分离的数据库"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "名称 sales 现在对应另一个数据库"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "该事务报告提交时发生致命故障"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "该事务实际使用的数据库停用"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "现在名为 sales 的数据库不会被标记为受损"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:reportFailure"
+                ]
+              },
+              {
+                "title": "后来的故障不会取代最初的原因",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "一个数据库已因磁盘写入错误而停用"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "仍在使用它的事务报告了另一个致命故障"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "该数据库记录的原因仍是磁盘写入错误"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:reportFailure"
+                ]
+              },
+              {
+                "title": "无法限制的故障导致整个引擎停用",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "引擎可用"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "该数据库的故障无法限制在它自身之内"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "正在使用它的事务报告致命故障"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "该数据库停用"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "整个引擎停用，并记录这一原因"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:reportFailure"
+                ]
+              },
+              {
+                "title": "只有正在使用数据库的事务或连接才能报告故障",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "一个事务没有在使用该数据库"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "它为该数据库报告致命故障"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "该报告无效，因为故障只能来自对该数据库的实际使用"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:reportFailure"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "inv:state": {
+      "version": "sha256:77b9198c81da0227",
+      "title": "附加关系保持一致",
+      "description": "每个名称都对应一个处于打开状态的数据库。每个打开的数据库都有已发放的编号，并且要么有名称，要么仍有事务或连接在使用。任何两个打开的数据库都不会占用同一个文件（REQ-22）。"
+    },
+    "module": {
+      "version": "sha256:b91efa80ed081e13",
+      "title": "数据库附加",
+      "summary": "规定一个名称对应哪个已打开的数据库、每个已打开的数据库占用哪个文件，以及哪些数据库因致命故障而停用。同一个文件不会同时打开两次（REQ-22）；数据库分离后名称立即释放，文件则保留到最后一个使用者结束（REQ-23）；受损的数据库拒绝一切使用，并始终报告最初的故障原因（REQ-20、REQ-21）。本规则只涉及以可写方式附加的数据库，不涉及多方只读共享同一文件，也不涉及其他进程的访问。"
+    },
+    "op:attach": {
+      "version": "sha256:18c0d40bc3147729",
+      "title": "附加数据库",
+      "description": "用指定名称打开一个文件，并返回新的数据库编号。如果名称已被占用，或文件仍处于打开状态，则拒绝附加；即使只有一个已分离的数据库还占着该文件，也同样拒绝（REQ-22）。如果整个引擎已停用，则不打开任何文件，并返回最初的故障原因（REQ-20）。未成功的请求不改变任何数据。"
+    },
+    "op:detach": {
+      "version": "sha256:519f50c4e8a56c1a",
+      "title": "分离数据库",
+      "description": "立即释放一个已附加的名称，其他数据库随即可以使用它。数据库继续保持打开，文件也继续保留，直到最后一个使用它的事务或连接结束（REQ-23）。"
+    },
+    "op:leave": {
+      "version": "sha256:4d8b74bfcf7dcb4c",
+      "title": "结束使用数据库",
+      "description": "正在使用数据库的事务或连接结束使用。如果数据库已经分离，而这又是最后一个使用者，则关闭数据库并释放文件（REQ-23）。"
+    },
+    "op:reportFailure": {
+      "version": "sha256:81140245e426b217",
+      "title": "报告致命故障",
+      "description": "正在使用数据库的事务或连接报告致命故障后，该数据库停用。停用的是当时实际使用的那个数据库，即使它已经分离，或原来的名称已对应另一个数据库（REQ-21）。已经停用的数据库保留最初的故障原因。如果故障无法限制在这个数据库之内，整个引擎也随之停用，并保留第一个引擎级故障的原因（REQ-20）。"
+    },
+    "op:undoAttach": {
+      "version": "sha256:832d2575d43bca5d",
+      "title": "撤销附加",
+      "description": "附加操作回滚时执行。只有当名称仍对应这次附加所打开的数据库时，才释放该名称；如果名称已经改为对应另一个数据库，则由后者继续使用。被撤销的数据库在无人使用后关闭，并释放文件（REQ-23）。"
+    },
+    "op:use": {
+      "version": "sha256:d12539bc9441b5ed",
+      "title": "开始使用数据库",
+      "description": "把一个事务或连接登记为某个已附加名称所对应数据库的使用者。如果该数据库发生过致命故障，或整个引擎已停用，则拒绝使用并返回最初的故障原因（REQ-20）；两种情况同时存在时，返回该数据库自身的故障原因。该名称必须已经附加。"
+    },
+    "state:Attachments": {
+      "version": "sha256:b953db0a3d4afb31",
+      "title": "数据库附加情况",
+      "description": "记录正在使用的名称、当前打开的数据库、曾经发放的全部数据库编号，以及整个引擎是否已停用。启动时没有附加任何数据库，引擎可用。"
+    },
+    "type:Cause": {
+      "version": "sha256:26af48edd1c5407d",
+      "title": "故障原因",
+      "description": "最初的致命错误。之后凡是想使用受影响的数据库或引擎的请求，都会收到这个原因。"
+    },
+    "type:DatabaseId": {
+      "version": "sha256:000b2e5881220ee5",
+      "title": "已打开数据库的编号",
+      "description": "标识数据库的某一次打开。同一个文件以后再次附加时，总会得到新的编号，因此针对上一次打开的操作不会被误认为针对当前这一次。"
+    },
+    "type:File": {
+      "version": "sha256:3cc5e1ad924cc833",
+      "title": "数据库文件",
+      "description": "已附加的数据库在打开期间占用的磁盘文件。"
+    },
+    "type:Name": {
+      "version": "sha256:0d7f884f2bfaea8a",
+      "title": "数据库名称",
+      "description": "SQL 中用来指代某个已附加数据库的别名。"
+    },
+    "type:Opened": {
+      "version": "sha256:dd43241c1b694c1b",
+      "title": "已打开的数据库",
+      "description": "一个已打开数据库的情况：占用的文件、仍在使用它的事务和连接，以及首次致命故障的原因（如果发生过）。"
+    },
+    "type:OutOfUse": {
+      "version": "sha256:2a53f704b9abc9a8",
+      "title": "已停用",
+      "description": "数据库或整个引擎发生过致命故障时得到的答复，其中带有最初导致该数据库或引擎停用的故障原因（REQ-20）。"
+    },
+    "type:Refused": {
+      "version": "sha256:61d1b37534a5ef0e",
+      "title": "拒绝附加",
+      "description": "名称已被占用，或文件仍处于打开状态时，附加请求得到的答复。",
+      "quotes": {
+        "Refused": "拒绝附加"
+      }
+    },
+    "type:User": {
+      "version": "sha256:b3e319d51ba8fb16",
+      "title": "事务或连接",
+      "description": "正在使用某个已打开数据库的事务或连接。即使数据库已经分离，也要等它们全部结束后才会关闭。"
+    }
+  }
+}

@@ -1,0 +1,40 @@
+-- @title: Desktop Shell
+-- Guards the key that protects a saved session on a desktop installation.
+-- Precision stops at telling a missing key from an unreadable one; search and media access stay out.
+module elementIm_desktopShell
+exports
+  types
+    SessionRef; ProtectingKey
+  operations
+    createKey : SessionRef ==> ProtectingKey | <AlreadyKept>;
+    fetchKey : SessionRef ==> ProtectingKey | <Absent> | <Unreadable>;
+    discardKey : SessionRef ==> ()
+definitions
+types
+  SessionRef = token;
+  ProtectingKey = token;
+
+state Keychain of
+  kept : map SessionRef to ProtectingKey
+init k == k = mk_Keychain({|->})
+end
+
+operations
+  -- REQ-32: a kept key is never replaced, even while it cannot be read.
+  createKey(s : SessionRef) r : ProtectingKey | <AlreadyKept>
+  ext wr kept
+  post if s in set dom kept~
+       then r = <AlreadyKept> and kept = kept~
+       else r <> <AlreadyKept> and kept = kept~ munion {s |-> r};
+
+  -- REQ-32: a key that exists but cannot be read right now is reported as unreadable, never as absent.
+  fetchKey(s : SessionRef) r : ProtectingKey | <Absent> | <Unreadable>
+  ext rd kept
+  post if s in set dom kept
+       then r = kept(s) or r = <Unreadable>
+       else r = <Absent>;
+
+  discardKey(s : SessionRef)
+  ext wr kept
+  post kept = {s} <-: kept~;
+end elementIm_desktopShell

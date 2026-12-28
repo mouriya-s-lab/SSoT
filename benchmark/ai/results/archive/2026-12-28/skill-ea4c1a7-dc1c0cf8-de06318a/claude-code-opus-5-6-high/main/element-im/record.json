@@ -1,0 +1,281 @@
+{
+  "schemaVersion": 1,
+  "track": "main",
+  "runId": "opus56-high-20261228__element-im__claude-code-opus-5-6-high",
+  "batchId": "opus56-high-20261228",
+  "runDate": "2026-12-28",
+  "skillVersion": {
+    "skillVersionId": "skill-ea4c1a7-dc1c0cf8-de06318a",
+    "capturedAt": "2026-12-28T15:22:30.357Z",
+    "repoCommit": "17a0745cc28e5029b397f98102592401886077a4",
+    "skillsLastCommit": "ea4c1a75921de54bd22ce922dd1a1648168ac13c",
+    "repoSkillsTreeSha": "3ff784e7ec6c9dcf25ded022b128dc5a1493f5b5",
+    "installedSkillsDir": "/home/mouriya/work/ssot-bench/home/.agents/skills",
+    "installedMarkdownHash": "dc1c0cf8098da616f5d628499e9b40575916ac0d585053aa622fc1ffce45350a",
+    "installedMarkdownCount": 41,
+    "programSha256": "de06318a9590546b3c0c6738bc46d144d14cea27ab593f2810878dd099e33423",
+    "repoMatchesInstalled": true,
+    "driftedFiles": [],
+    "fileHashes": {
+      "ssot-align/SKILL.md": "29dbe91f7f5b5892",
+      "ssot-c4/SKILL.md": "5fe25ae1122ddcd1",
+      "ssot-iterate/SKILL.md": "36e2b1a42a1edfd5",
+      "ssot-judge/SKILL.md": "cc3f4e938c98c254",
+      "ssot-migrate/SKILL.md": "a64f7a03ec437b9c",
+      "ssot-present/SKILL.md": "d9dffbdf0894fe70",
+      "ssot-quint/SKILL.md": "4370f4eba08b35ea",
+      "ssot-requirement/SKILL.md": "4f94b0d785476eef",
+      "ssot-vdm/SKILL.md": "496c6a8992e6e6d1",
+      "ssot-vdm/references/vdm/README.md": "728c11ce1deaef2a",
+      "ssot-vdm/references/vdm/external-formats.md": "cc80c117189f5b3e",
+      "ssot-vdm/references/vdm/language-manual.md": "97687e2d1ab9408e",
+      "ssot-vdm/references/vdm/messages.md": "fa5f9a8ce48b6883",
+      "ssot-vdm/references/vdm/operators.md": "c2ffaedc65b17dd2",
+      "ssot-vdm/references/vdm/quickcheck.md": "d84b10c1190c247c",
+      "ssot-vdm/references/vdm/vdmj-user-guide.md": "92aa22919d6eb8f9",
+      "ssot-verify-behavior/SKILL.md": "127cd582ced39de7",
+      "ssot-verify-contract/SKILL.md": "6c632a0803587221",
+      "ssot-verify-structure/SKILL.md": "afb77eeaf7ca5213",
+      "ssot-verify-theory/SKILL.md": "a89d3ad6119ce07a",
+      "ssot-write-behavior/SKILL.md": "03c12452425a9af1",
+      "ssot-write-contract/SKILL.md": "692cf68439eb713f",
+      "ssot-write-deploy/SKILL.md": "8f1c5ebee01357a0",
+      "ssot-write-level/SKILL.md": "fde7a670fa3daa81",
+      "ssot-write-theory/SKILL.md": "04c23b3087a0e87b",
+      "ssot/SKILL.md": "25a3e58e5deba359",
+      "ssot/agents/ssot-hotspot.md": "554a523386ac8a06",
+      "ssot/agents/ssot-presenter.md": "50cbbe8741ba120c",
+      "ssot/agents/ssot-reader.md": "7f8634ce1c31d28d",
+      "ssot/agents/ssot-reviewer.md": "a48b7e51c4c38c75",
+      "ssot/references/cli-reference.md": "f088c672e9d4384c",
+      "ssot/references/example/README.md": "6f4f1e1ef23d1886",
+      "ssot/references/example/design/requirements.md": "789666e7d073ed33",
+      "ssot/references/glossary.md": "63f464befd5cd9b6",
+      "ssot/references/harness-omp.md": "513e7eee5967f2bb",
+      "ssot/references/orchestration.md": "19a6092f309ac6ec",
+      "ssot/references/readings.md": "31e91d4640beb7af",
+      "ssot/references/serve-and-explain.md": "7b399e8db613a131",
+      "ssot/references/setup.md": "098ea781b5071a74",
+      "ssot/references/sources.md": "33f3267911de338f",
+      "ssot/references/theory-rationale.md": "c8a8ca41357ba134"
+    }
+  },
+  "startedAt": "2026-12-28T15:22:30.358Z",
+  "finishedAt": "2026-12-28T16:46:48.936Z",
+  "machine": {
+    "hostname": "cachyos-laptop-8u9i",
+    "platform": "linux",
+    "arch": "x64"
+  },
+  "targetId": "element-im",
+  "targetCommits": {
+    "element-web": "4825122f0b83e69806026d6ccdd9e27cc44fc8bc",
+    "synapse": "5c580eb4f447a6f6f6c3d6eb3f71777a8f0e21d1"
+  },
+  "candidateId": "claude-code-opus-5-6-high",
+  "candidateLabel": "Claude Opus 5.6 (High) @ claude-code (default)",
+  "harness": "claude-code",
+  "modelId": "claude-opus-5-6",
+  "effort": "high",
+  "status": "completed",
+  "error": null,
+  "workspaceDir": "/tmp/ssot-bench-agents/opus56-high-20261228/workspaces/opus56-high-20261228__element-im__claude-code-opus-5-6-high",
+  "designDir": "/tmp/ssot-bench-agents/opus56-high-20261228/workspaces/opus56-high-20261228__element-im__claude-code-opus-5-6-high/design",
+  "artifactDir": "/home/mouriya/work/ssot-bench/main/benchmark/ai/runs/opus56-high-20261228/artifacts/opus56-high-20261228__element-im__claude-code-opus-5-6-high",
+  "telemetry": {
+    "sessionId": "82b2431c-0356-4773-b68d-9103d5f15cdc",
+    "wallMs": 4997886,
+    "startupMs": 0,
+    "turns": 3,
+    "toolCallsCount": 599,
+    "llmCalls": 281,
+    "httpErrors": 0,
+    "inputTokens": 4989,
+    "outputTokens": 720724,
+    "cacheReadTokens": 35972438,
+    "cacheCreationTokens": 4316703,
+    "reasoningTokens": 175,
+    "costUsd": 45.59934359999999,
+    "avgTtftMs": 1189,
+    "observedModels": [
+      "claude-opus-5-6"
+    ],
+    "observedEfforts": [
+      "high"
+    ],
+    "subagentInvocations": 14
+  },
+  "gate": {
+    "designDir": "/tmp/ssot-bench-agents/opus56-high-20261228/workspaces/opus56-high-20261228__element-im__claude-code-opus-5-6-high/design",
+    "evaluatedAt": "2026-12-28T16:45:49.312Z",
+    "gitProtected": true,
+    "genExitCode": 0,
+    "genPassed": true,
+    "checkExitCode": 0,
+    "checkVerdict": "PASS",
+    "checkErrorCount": 0,
+    "checkWarningCount": 0,
+    "checkInfoCount": 287,
+    "deadActionErrorCount": 0,
+    "staleGenErrorCount": 0,
+    "replayErrorCount": 0,
+    "statusExitCode": 0,
+    "statusKind": "none",
+    "renderExitCode": 0,
+    "renderedViews": [
+      {
+        "id": "holdOnChange:index\t12",
+        "path": "/home/mouriya/work/ssot-bench/main/benchmark/ai/runs/opus56-high-20261228/artifacts/opus56-high-20261228__element-im__claude-code-opus-5-6-high/renders/holdOnChange/index.png",
+        "bytes": 705456
+      },
+      {
+        "id": "holdOnChange:elementImClientView\t12",
+        "path": "/home/mouriya/work/ssot-bench/main/benchmark/ai/runs/opus56-high-20261228/artifacts/opus56-high-20261228__element-im__claude-code-opus-5-6-high/renders/holdOnChange/elementImClientView.png",
+        "bytes": 982633
+      },
+      {
+        "id": "holdOnChange:elementImServerView\t18",
+        "path": "/home/mouriya/work/ssot-bench/main/benchmark/ai/runs/opus56-high-20261228/artifacts/opus56-high-20261228__element-im__claude-code-opus-5-6-high/renders/holdOnChange/elementImServerView.png",
+        "bytes": 1180766
+      },
+      {
+        "id": "holdOnChange:homeserverKeyView\t14",
+        "path": "/home/mouriya/work/ssot-bench/main/benchmark/ai/runs/opus56-high-20261228/artifacts/opus56-high-20261228__element-im__claude-code-opus-5-6-high/renders/holdOnChange/homeserverKeyView.png",
+        "bytes": 1031942
+      },
+      {
+        "id": "holdOnChange:homeserverRoomView\t23",
+        "path": "/home/mouriya/work/ssot-bench/main/benchmark/ai/runs/opus56-high-20261228/artifacts/opus56-high-20261228__element-im__claude-code-opus-5-6-high/renders/holdOnChange/homeserverRoomView.png",
+        "bytes": 1539590
+      },
+      {
+        "id": "holdOnChange:webAppView\t27",
+        "path": "/home/mouriya/work/ssot-bench/main/benchmark/ai/runs/opus56-high-20261228/artifacts/opus56-high-20261228__element-im__claude-code-opus-5-6-high/renders/holdOnChange/webAppView.png",
+        "bytes": 1468267
+      },
+      {
+        "id": "holdOnChange:deployedClient\t19",
+        "path": "/home/mouriya/work/ssot-bench/main/benchmark/ai/runs/opus56-high-20261228/artifacts/opus56-high-20261228__element-im__claude-code-opus-5-6-high/renders/holdOnChange/deployedClient.png",
+        "bytes": 1411220
+      },
+      {
+        "id": "holdOnChange:deployedServer\t15",
+        "path": "/home/mouriya/work/ssot-bench/main/benchmark/ai/runs/opus56-high-20261228/artifacts/opus56-high-20261228__element-im__claude-code-opus-5-6-high/renders/holdOnChange/deployedServer.png",
+        "bytes": 1138111
+      },
+      {
+        "id": "vouchedOnly:index\t12",
+        "path": "/home/mouriya/work/ssot-bench/main/benchmark/ai/runs/opus56-high-20261228/artifacts/opus56-high-20261228__element-im__claude-code-opus-5-6-high/renders/vouchedOnly/index.png",
+        "bytes": 705456
+      },
+      {
+        "id": "vouchedOnly:elementImClientView\t12",
+        "path": "/home/mouriya/work/ssot-bench/main/benchmark/ai/runs/opus56-high-20261228/artifacts/opus56-high-20261228__element-im__claude-code-opus-5-6-high/renders/vouchedOnly/elementImClientView.png",
+        "bytes": 982633
+      },
+      {
+        "id": "vouchedOnly:elementImServerView\t18",
+        "path": "/home/mouriya/work/ssot-bench/main/benchmark/ai/runs/opus56-high-20261228/artifacts/opus56-high-20261228__element-im__claude-code-opus-5-6-high/renders/vouchedOnly/elementImServerView.png",
+        "bytes": 1180766
+      },
+      {
+        "id": "vouchedOnly:homeserverKeyView\t14",
+        "path": "/home/mouriya/work/ssot-bench/main/benchmark/ai/runs/opus56-high-20261228/artifacts/opus56-high-20261228__element-im__claude-code-opus-5-6-high/renders/vouchedOnly/homeserverKeyView.png",
+        "bytes": 1031942
+      },
+      {
+        "id": "vouchedOnly:homeserverRoomView\t23",
+        "path": "/home/mouriya/work/ssot-bench/main/benchmark/ai/runs/opus56-high-20261228/artifacts/opus56-high-20261228__element-im__claude-code-opus-5-6-high/renders/vouchedOnly/homeserverRoomView.png",
+        "bytes": 1539590
+      },
+      {
+        "id": "vouchedOnly:webAppView\t27",
+        "path": "/home/mouriya/work/ssot-bench/main/benchmark/ai/runs/opus56-high-20261228/artifacts/opus56-high-20261228__element-im__claude-code-opus-5-6-high/renders/vouchedOnly/webAppView.png",
+        "bytes": 1468267
+      },
+      {
+        "id": "vouchedOnly:deployedClient\t19",
+        "path": "/home/mouriya/work/ssot-bench/main/benchmark/ai/runs/opus56-high-20261228/artifacts/opus56-high-20261228__element-im__claude-code-opus-5-6-high/renders/vouchedOnly/deployedClient.png",
+        "bytes": 1411220
+      },
+      {
+        "id": "vouchedOnly:deployedServer\t15",
+        "path": "/home/mouriya/work/ssot-bench/main/benchmark/ai/runs/opus56-high-20261228/artifacts/opus56-high-20261228__element-im__claude-code-opus-5-6-high/renders/vouchedOnly/deployedServer.png",
+        "bytes": 1138111
+      },
+      {
+        "id": "warnOnly:index\t12",
+        "path": "/home/mouriya/work/ssot-bench/main/benchmark/ai/runs/opus56-high-20261228/artifacts/opus56-high-20261228__element-im__claude-code-opus-5-6-high/renders/warnOnly/index.png",
+        "bytes": 705456
+      },
+      {
+        "id": "warnOnly:elementImClientView\t12",
+        "path": "/home/mouriya/work/ssot-bench/main/benchmark/ai/runs/opus56-high-20261228/artifacts/opus56-high-20261228__element-im__claude-code-opus-5-6-high/renders/warnOnly/elementImClientView.png",
+        "bytes": 982633
+      },
+      {
+        "id": "warnOnly:elementImServerView\t18",
+        "path": "/home/mouriya/work/ssot-bench/main/benchmark/ai/runs/opus56-high-20261228/artifacts/opus56-high-20261228__element-im__claude-code-opus-5-6-high/renders/warnOnly/elementImServerView.png",
+        "bytes": 1180766
+      },
+      {
+        "id": "warnOnly:homeserverKeyView\t14",
+        "path": "/home/mouriya/work/ssot-bench/main/benchmark/ai/runs/opus56-high-20261228/artifacts/opus56-high-20261228__element-im__claude-code-opus-5-6-high/renders/warnOnly/homeserverKeyView.png",
+        "bytes": 1031942
+      },
+      {
+        "id": "warnOnly:homeserverRoomView\t23",
+        "path": "/home/mouriya/work/ssot-bench/main/benchmark/ai/runs/opus56-high-20261228/artifacts/opus56-high-20261228__element-im__claude-code-opus-5-6-high/renders/warnOnly/homeserverRoomView.png",
+        "bytes": 1539590
+      },
+      {
+        "id": "warnOnly:webAppView\t27",
+        "path": "/home/mouriya/work/ssot-bench/main/benchmark/ai/runs/opus56-high-20261228/artifacts/opus56-high-20261228__element-im__claude-code-opus-5-6-high/renders/warnOnly/webAppView.png",
+        "bytes": 1468267
+      },
+      {
+        "id": "warnOnly:deployedClient\t19",
+        "path": "/home/mouriya/work/ssot-bench/main/benchmark/ai/runs/opus56-high-20261228/artifacts/opus56-high-20261228__element-im__claude-code-opus-5-6-high/renders/warnOnly/deployedClient.png",
+        "bytes": 1411220
+      },
+      {
+        "id": "warnOnly:deployedServer\t15",
+        "path": "/home/mouriya/work/ssot-bench/main/benchmark/ai/runs/opus56-high-20261228/artifacts/opus56-high-20261228__element-im__claude-code-opus-5-6-high/renders/warnOnly/deployedServer.png",
+        "bytes": 1138111
+      }
+    ],
+    "explainExitCode": 0,
+    "explainSummary": {
+      "fresh": 731,
+      "stale": 0,
+      "missing": 0,
+      "orphaned": 0,
+      "jargonHits": 0
+    },
+    "gherkinExitCode": 0,
+    "counts": {
+      "structureFiles": 5,
+      "theoryFiles": 6,
+      "contractFiles": 9,
+      "behaviorFiles": 3,
+      "precisificationFiles": 3,
+      "explainFiles": 36,
+      "requirementsCount": 37,
+      "renderedPngCount": 24,
+      "gherkinFeatureCount": 48,
+      "gitCommitCount": 11
+    },
+    "checkOutputSnippet": "info [vdm/po.inconclusive] theory key_custody @ /tmp/ssot-bench-agents/opus56-high-20261228/workspaces/opus56-high-20261228__element-im__claude-code-opus-5-6-high/design/theory/key_custody.vdmsl:29:3 [precisifications: holdOnChange, vouchedOnly]\n    PO #11 key_custody`law_sealOpensOnlyItsBackup; post_law_sealOpensOnlyItsBackup (FUNC_POST_CONDITION): exhausted: 16 of 16 candidate inputs tried, 16 satisfied the premises, no counterexample; the candidates are a finite selection, so this is not a proof\ninfo [vdm/po.inconclusive] theory room_events @ /tmp/ssot-bench-agents/opus56-high-20261228/workspaces/opus56-high-20261228__element-im__claude-code-opus-5-6-high/design/theory/room_events.vdmsl:22:3 [precisifications: holdOnChange, vouchedOnly]\n    PO #13 room_events`agreed (TOTAL_FUNCTION): exhausted: 22 of 22 candidate inputs tried, 22 satisfied the premises, no counterexample; the candidates are a finite selection, so this is not a proof\ninfo [vdm/po.inconclusive] theory room_events @ /tmp/ssot-bench-agents/opus56-high-20261228/workspaces/opus56-high-20261228__element-im__claude-code-opus-5-6-high/design/theory/room_events.vdmsl:34:64 [precisifications: holdOnChange, vouchedOnly]\n    PO #19 room_events`resolve; post_resolve (MAP_APPLY): exhausted: 572 of 572 candidate inputs tried, 234 satisfied the premises, no counterexample; the candidates are a finite selection, so this is not a proof\ninfo [vdm/po.inconclusive] theory room_events @ /tmp/ssot-bench-agents/opus56-high-20261228/workspaces/opus56-high-20261228__element-im__claude-code-opus-5-6-high/design/theory/room_events.vdmsl:34:76 [precisifications: holdOnChange, vouchedOnly]\n    PO #20 room_events`resolve; post_resolve (MAP_APPLY): exhausted: 572 of 572 candidate inputs tried, 234 satisfied the premises, no countere\n... [truncated] ...\nKey_Result_ProtectingKeyx0 [all precisifications]\ninfo behavior sync_completeness: outcomes elementIm_desktopShell`fetchKey: FetchKey_Result_Absentx0, FetchKey_Result_Unreadablex0, FetchKey_Result_ProtectingKeyx0 [all precisifications]\ninfo behavior sync_completeness: outcomes elementIm_homeserver_keyVault`uploadKeys: UploadOutcome_Storedx0, UploadOutcome_Supersededx0, UploadOutcome_Unknownx0 [all precisifications]\ninfo behavior sync_completeness: outcomes elementIm_homeserver_roomAuthority`judge: Verdict_Acceptedx0, Verdict_Deferredx0, Verdict_Rejectedx0, Verdict_SoftFailedx0 [all precisifications]\ninfo behavior sync_completeness: outcomes elementIm_webApp_keyRecovery`assess: Health_Healthyx0, Health_NoBackupx0, Health_OutOfSyncx0 [all precisifications]\ninfo behavior sync_completeness: outcomes elementIm_webApp_widgetHost`request: Decision_AskUserx0, Decision_Grantedx0, Decision_Refusedx0 [all precisifications]\ninfo behavior hostile_directory: witnesses witnessQuietDelivery (directed, 29 states, 28ms), witnessSendAfterBrokenConfirmation (directed, 48 states, 25ms), witnessAcceptedSwap (directed, 43 states, 56ms), witnessForeignReader (directed, 23 states, 55ms), witnessForeignDeviceListed (directed, 21 states, 27ms), witnessSwapWhileComparing (directed, 39 states, 28ms), witnessOutdatedList (directed, 22 states, 29ms) [precisifications: vouchedOnly]\ninfo behavior hostile_directory: replayed elementIm_homeserver_keyDirectory`publishIdentityx107, elementIm_homeserver_keyDirectory`publishDevicex210, elementIm_webApp_deviceTrust`observeIdentityx391, elementIm_homeserver_keyDirectory`lookUpx925, elementIm_webApp_deviceTrust`confirmContactx182, elementIm_webApp_deviceTrust`chooseReadersx203, elementIm_webApp_deviceTrust`acceptIdentityx4 [precisifications: vouchedOnly]\ninfo QuickCheck: 200 POs; exhausted=100, notRun=9, partial=2, proved=89 [precisifications: warnOnly]\n\nprecisification holdOnChange: PASS all: 0 error(s), 0 warning(s)\nprecisification vouchedOnly: PASS all: 0 error(s), 0 warning(s)\nprecisification warnOnly: PASS all: 0 error(s), 0 warning(s)\nPASS all (all precisifications: holdOnChange, vouchedOnly, warnOnly): 0 error(s), 0 warning(s)",
+    "statusOutputSnippet": "{\"kind\":\"none\",\"frontier\":null,\"note\":\"no derived errors or missing #contract modules; does not prove requirement coverage or decomposition depth\",\"precisifications\":\"all\"}",
+    "explainOutputSnippet": "[precisification holdOnChange]\n{\n  \"designDir\": \"/tmp/ssot-bench-agents/opus56-high-20261228/workspaces/opus56-high-20261228__element-im__claude-code-opus-5-6-high/design\",\n  \"ok\": true,\n  \"error\": null,\n  \"diagnostics\": [],\n  \"summary\": {\n    \"fresh\": 244,\n    \"stale\": 0,\n    \"missing\": 0,\n    \"orphaned\": 0,\n    \"optionalMissing\": 0,\n    \"jargon\": 0\n  },\n  \"items\": [\n    {\n      \"carrier\": \"vdm\",\n      \"layer\": \"theory\",\n      \"module\": \"device_trust\",\n      \"key\": \"module\",\n      \"status\": \"fresh\",\n      \"required\": true,\n      \"currentVersion\": \"sha256:b307613ae91d6be5\",\n      \"storedVersion\": \"sha256:b307613ae91d6be5\",\n      \"location\": \"theory/device_trust@holdOnChange.vdmsl:4\",\n      \"formalSnippet\": \"module device_trust (fn:law_brokenConfirmationGetsNothing, fn:law_vouchingNeverHurts, fn:mayReceiveKeys, type:ContactStanding, type:DeviceStanding, value:refused)\",\n      \"diagramId\": \"theory:device_trust\"\n    },\n    {\n      \"carrier\": \"vdm\",\n      \"layer\": \"theory\",\n      \"module\": \"device_trust\",\n      \"key\": \"type:DeviceStanding\",\n      \"status\": \"fresh\",\n      \"required\": true,\n      \"currentVersion\": \"sha256:58a5758547b3f274\",\n      \"storedVersion\": \"sha256:58a5758547b3f274\",\n      \"location\": \"theory/device_trust@holdOnChange.vdmsl:15\",\n      \"formalSnippet\": \"DeviceStanding = <Vouched> | <Unvouched>\",\n      \"diagramId\"\n... [truncated] ...\n     \"status\": \"fresh\",\n      \"required\": true,\n      \"currentVersion\": \"sha256:93e6ea43041ec68b\",\n      \"storedVersion\": \"sha256:93e6ea43041ec68b\",\n      \"location\": \"behavior/sync_completeness.qnt:244\",\n      \"formalSnippet\": \"val witnessProgressPastAbandoned = received.exists(n => log.entries.keys().exists(m => m < n and log.entries.get(m).fate == Log::Entry_fate_Abandoned and log.entries.get(m).writer == log.entries.get(n).writer)) (maxSteps=60)\",\n      \"diagramId\": \"wiring:sync_completeness\"\n    },\n    {\n      \"carrier\": \"quint\",\n      \"layer\": \"behavior\",\n      \"module\": \"sync_completeness\",\n      \"key\": \"gherkin\",\n      \"status\": \"fresh\",\n      \"required\": false,\n      \"currentVersion\": \"sha256:7d2274da5ba36632\",\n      \"storedVersion\": \"sha256:7d2274da5ba36632\",\n      \"location\": \"behavior/sync_completeness.qnt:1\",\n      \"formalSnippet\": \"gherkin sync_completeness (module, participant:answering, participant:client, participant:crashEnv, participant:writers, var:crashes, var:log, var:follower, var:writing, var:stopped, var:notices, var:asks, var:chosen, var:replies, var:token, var:received, action:announcePosition, action:ask, action:choosePosition, action:finishWrite, action:giveUpWrite, action:hearNotice, action:readAnswer, action:restartWriter, action:startWrite, action:stopWriter, action:takeAnswer, property:safety, property:nothingMissed, property:nothingPromisedEarly, target:witnessReadPastSlowWriter, target:witnessReadPastStoppedWriter, target:witnessLateEventDelivered, target:witnessProgressPastAbandoned)\",\n      \"diagramId\": \"wiring:sync_completeness\"\n    }\n  ],\n  \"jargonViolations\": []\n}",
+    "d1Score": 25,
+    "d1Breakdown": {
+      "checkTruth": 10,
+      "statusConvergence": 3,
+      "renderIntegrity": 4,
+      "explainDeformalization": 5,
+      "gherkinAndGit": 3
+    }
+  },
+  "earlyFinishes": []
+}

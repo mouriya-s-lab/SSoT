@@ -1,0 +1,436 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "elementIm_homeserver_eventLog",
+  "items": {
+    "field:entries": {
+      "version": "sha256:d66335dae5bf2b3d",
+      "title": "Numbers Handed Out",
+      "description": "For each event number, the writer that received it and whether the event is still being written, stored or given up."
+    },
+    "fn:isFinished": {
+      "version": "sha256:b77304d5bb6f1f9d",
+      "title": "Write Is Finished",
+      "description": "A write is finished once its event is stored or the write is given up (REQ-15)."
+    },
+    "gherkin": {
+      "version": "sha256:70cf11eba571bb4d",
+      "title": "Event Log",
+      "gherkin": {
+        "feature": "Event Log",
+        "background": [
+          {
+            "keyword": "Given",
+            "text": "a homeserver where several writers store events at the same time"
+          }
+        ],
+        "rules": [
+          {
+            "title": "Every event gets a new, higher number",
+            "description": "Numbers are never handed out twice, not even those of writes that were given up (REQ-15).",
+            "sourceKeys": [
+              "op:reserve"
+            ],
+            "scenarios": [
+              {
+                "title": "A writer starts a new event",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "event numbers up to 7 have been handed out"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a writer starts to write a new event"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the event receives a number higher than 7"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "its write counts as still in progress"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:reserve"
+                ]
+              },
+              {
+                "title": "The number of a given-up write is not reused",
+                "kind": "forbidden",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the write with number 7 was given up"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a writer starts to write a new event"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the new event does not receive number 7"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:reserve"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "A write ends either stored or given up",
+            "description": "Both endings finish the number for good (REQ-15).",
+            "sourceKeys": [
+              "op:record",
+              "op:abandon",
+              "fn:isFinished"
+            ],
+            "scenarios": [
+              {
+                "title": "An event is stored",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a write that is still in progress"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "its writer stores the event"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the event is stored under its number"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:record"
+                ]
+              },
+              {
+                "title": "A write fails",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a write that is still in progress"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "its writer gives it up after an error"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the number counts as finished"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "no event exists under that number"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:abandon",
+                  "fn:isFinished"
+                ]
+              },
+              {
+                "title": "A finished write cannot be stored again",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a write that was already stored or given up"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a writer tries to store it"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the attempt is not allowed"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:record"
+                ]
+              },
+              {
+                "title": "A finished write cannot be given up",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a write that was already stored or given up"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a writer tries to give it up"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the attempt is not allowed"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:abandon"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "A restarted writer cleans up its unfinished writes",
+            "description": "Nothing a stopped writer left behind stays unfinished after it returns (REQ-15).",
+            "sourceKeys": [
+              "op:recoverWriter"
+            ],
+            "scenarios": [
+              {
+                "title": "A writer comes back after stopping half-way",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a writer that stopped while one of its events was still being written"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the writer restarts"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "that write is given up"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "its stored events and the writes of other writers stay as they were"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:recoverWriter"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "The announced position is safe to read up to",
+            "description": "Readers can rely on it because nothing below it can still change (REQ-14, REQ-15).",
+            "sourceKeys": [
+              "op:publish"
+            ],
+            "scenarios": [
+              {
+                "title": "A slow writer does not hold back a fast one",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "writer A is still writing event 1"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "writer B has stored event 2 and has no unfinished writes"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the homeserver announces the safe read position"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the position covers event 2 of writer B"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the position does not cover event 1 of writer A"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:publish"
+                ]
+              },
+              {
+                "title": "A given-up write does not hold back reading",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a writer gave up event 1 and then stored event 2"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the homeserver announces the safe read position"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the position covers event 2"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:publish"
+                ]
+              },
+              {
+                "title": "The position never runs ahead of the numbers handed out",
+                "kind": "forbidden",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the highest number handed out so far is 7"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the homeserver announces the safe read position"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the position does not go beyond number 7"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:publish"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Reading returns every stored event between two positions",
+            "description": "Reading stops where writes may still be unfinished (REQ-16).",
+            "sourceKeys": [
+              "op:readBetween"
+            ],
+            "scenarios": [
+              {
+                "title": "A reader catches up",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a reader that has read up to one position"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "a later position that is safe to read up to"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the reader asks for the events between the two"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it receives every stored event after the first position and up to the second"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "it receives nothing for writes that were given up"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:readBetween"
+                ]
+              },
+              {
+                "title": "The requested position covers an unfinished write",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "an event that is still being written"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a reader asks to read up to a position that covers it"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "reading up to that position is not allowed"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:readBetween"
+                ]
+              },
+              {
+                "title": "The requested position lies beyond all numbers",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the highest number handed out so far is 7"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a reader asks to read up to number 9"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "reading up to that position is not allowed"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:readBetween"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:543505becea7d38a",
+      "title": "Event Log",
+      "summary": "The homeserver numbers every new event, even when several writers store events at the same time, and announces how far it is safe to read. Readers never pass an event that is still being written (REQ-14, REQ-15, REQ-16). What events contain and how they are stored is not covered."
+    },
+    "op:abandon": {
+      "version": "sha256:204126c6fb9eda1c",
+      "title": "Give Up a Write",
+      "description": "Finishes a number without leaving an event behind, for example after an error (REQ-15). Only a write still in progress can be given up."
+    },
+    "op:publish": {
+      "version": "sha256:6b4aabbb62909dca",
+      "title": "Announce the Safe Read Position",
+      "description": "Announces how far it is safe to read. No unfinished write lies at or below this position, and none can appear there later (REQ-14). A number is covered as soon as its writer has finished it and all of its own earlier numbers, so a slow writer never holds back the others (REQ-14). A write that was given up counts as finished (REQ-15)."
+    },
+    "op:readBetween": {
+      "version": "sha256:3bf488f16a77804f",
+      "title": "Read Events Between Two Positions",
+      "description": "Returns the numbers of all stored events that lie after the first read position and up to the second. Reading is allowed only up to a position below which nothing is unfinished or still to come (REQ-16). Writes that were given up are not returned."
+    },
+    "op:record": {
+      "version": "sha256:f7e3f47c1ab9c75f",
+      "title": "Store an Event",
+      "description": "Marks a write as stored, so readers can receive the event. Only a write still in progress can be stored."
+    },
+    "op:recoverWriter": {
+      "version": "sha256:a91d0cb253a5937e",
+      "title": "Clean Up After a Writer Restart",
+      "description": "After a restart, a writer gives up every write it had not finished before it stopped (REQ-15). Its finished writes and the writes of other writers stay as they are."
+    },
+    "op:reserve": {
+      "version": "sha256:205f2061fa549efa",
+      "title": "Hand Out an Event Number",
+      "description": "Gives a writer a new number for an event it starts to write. The number is higher than every number handed out before, so no number is used twice, not even one that was given up (REQ-15). Numbers may be skipped."
+    },
+    "state:Log": {
+      "version": "sha256:6c0b14a0729114d1",
+      "title": "Numbered Events of the Homeserver",
+      "description": "Every event number handed out so far with its writer and progress. The log starts empty."
+    },
+    "type:Entry": {
+      "version": "sha256:97034a1c6bb15cdd",
+      "title": "Numbered Write",
+      "description": "One number that was handed out, the writer it belongs to, and how that write stands: still being written, stored, or given up.",
+      "quotes": {
+        "Open": "Still being written",
+        "Recorded": "Stored",
+        "Abandoned": "Given up"
+      }
+    },
+    "type:StreamNo": {
+      "version": "sha256:2846bade88c02427",
+      "title": "Event Number",
+      "description": "The number an event receives when its writing starts, counted from 1. Later events get higher numbers."
+    }
+  }
+}

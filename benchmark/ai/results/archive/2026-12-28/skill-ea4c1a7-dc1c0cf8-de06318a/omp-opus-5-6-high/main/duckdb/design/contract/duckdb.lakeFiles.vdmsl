@@ -1,0 +1,43 @@
+-- @title: DuckLake Data Files
+-- Files present in lake storage and who brought them there.
+-- Precision stops at presence and origin; paths, formats, and contents stay unspecified.
+module duckdb_lakeFiles
+exports
+  types
+    struct FileId; struct Origin
+  operations
+    addFile : FileId * Origin ==> ();
+    discard : FileId ==> ();
+    remove : FileId ==> ()
+definitions
+types
+  -- One stored file, whatever path spelling reaches it.
+  FileId = token;
+  -- <UserRegistered>: the file existed before the lake was told about it.
+  Origin = <LakeWritten> | <UserRegistered>;
+
+state Files of
+  stored : map FileId to Origin
+init s == s = mk_Files({|->})
+end
+
+operations
+  -- The lake writes only new files. Registering a user's file writes nothing and may be repeated.
+  addFile(f : FileId, o : Origin)
+  ext wr stored
+  pre f in set dom stored => o = <UserRegistered> and stored(f) = <UserRegistered>
+  post stored = stored~ ++ {f |-> o};
+
+  -- REQ-39: ownership passes with publication, so a transaction that published nothing never removes a user's file.
+  discard(f : FileId)
+  ext wr stored
+  pre f in set dom stored => stored(f) = <LakeWritten>
+  post stored = {f} <-: stored~;
+
+  -- REQ-39: once the lake owns a file, maintenance may remove it whoever brought it; the caller knows that it is
+  -- no longer needed. Removing a missing file changes nothing.
+  remove(f : FileId)
+  ext wr stored
+  post stored = {f} <-: stored~;
+
+end duckdb_lakeFiles

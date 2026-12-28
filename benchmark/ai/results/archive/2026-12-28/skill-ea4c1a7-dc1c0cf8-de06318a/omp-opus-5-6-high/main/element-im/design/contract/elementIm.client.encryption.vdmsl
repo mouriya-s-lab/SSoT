@@ -1,0 +1,131 @@
+-- @title: Encryption Engine
+-- What the client remembers about people, encrypted rooms, and message keys already handed out.
+-- Precision stops at which devices receive which message key; key agreement, signature checks, and device tracking stay trusted primitives.
+module elementIm_client_encryption
+imports
+  from room_state_merge
+    types Person,
+  from device_trust
+    types Audience; Compared; Identity; Knowledge; LetPass; PersonTrust; Regard
+    functions mayReceive; ownerSigned; trustOf,
+  from elementIm_homeserver_deviceDirectory
+    types DeviceId
+exports
+  types
+    RoomId; MessageKey; struct RoomClaim; struct DeviceClaim; struct Claims; struct Outbound; struct RoomSecrecy; struct Sealing; struct Mark
+  functions
+    allowed : Claims * set of room_state_merge`Person * device_trust`Audience * map room_state_merge`Person to device_trust`Regard -> set of elementIm_homeserver_deviceDirectory`DeviceId
+  operations
+    observePerson : room_state_merge`Person * device_trust`Identity ==> ();
+    confirmPerson : room_state_merge`Person * device_trust`Identity ==> ();
+    letPass : room_state_merge`Person * device_trust`Identity ==> ();
+    chooseAudience : device_trust`Audience ==> ();
+    observeRoom : RoomId * RoomClaim ==> ();
+    sealMessage : RoomId * set of room_state_merge`Person * Claims ==> Sealing | <Readable>;
+    judgeSender : room_state_merge`Person * DeviceClaim ==> Mark;
+    checkPerson : room_state_merge`Person ==> device_trust`PersonTrust
+definitions
+types
+  RoomId = token;
+  -- Usable for one message and every later one sealed with it, never for earlier ones.
+  MessageKey = token;
+  -- What the homeserver currently says about a room.
+  RoomClaim = <Encrypted> | <Unencrypted>;
+  -- A device the homeserver presents; owner and signers are what its verified signatures establish for the keys the device identifier stands for.
+  DeviceClaim :: owner : room_state_merge`Person
+                 signers : set of device_trust`Identity;
+  Claims = map elementIm_homeserver_deviceDirectory`DeviceId to DeviceClaim;
+  Outbound :: key : MessageKey
+              holders : set of elementIm_homeserver_deviceDirectory`DeviceId;
+  -- What the client remembers of a room it has seen described.
+  RoomSecrecy = <Unencrypted> | <NoKeyYet> | Outbound;
+  -- newHolders are handed the key together with this message.
+  Sealing :: key : MessageKey
+             newHolders : set of elementIm_homeserver_deviceDirectory`DeviceId;
+  Mark = <NoWarning> | <SenderMismatch> | <UnsignedDevice> | <IdentityChanged>;
+
+state Engine of
+  people : map room_state_merge`Person to device_trust`Regard
+  audience : device_trust`Audience
+  rooms : map RoomId to RoomSecrecy
+  spent : set of MessageKey
+inv mk_Engine(-, -, rs, ks) ==
+  forall a in set dom rs & is_Outbound(rs(a)) =>
+    rs(a).key in set ks and
+    forall b in set dom rs & is_Outbound(rs(b)) and rs(b).key = rs(a).key => a = b
+init s == s = mk_Engine({|->}, <Everyone>, {|->}, {})
+end
+
+functions
+  knowledgeOf : room_state_merge`Person * map room_state_merge`Person to device_trust`Regard -> device_trust`Knowledge
+  knowledgeOf(p, ps) ==
+    if p in set dom ps then ps(p) else <NoIdentity>;
+
+  -- REQ-25, REQ-26: the devices of present participants that the audience and trust let read the next message.
+  allowed : Claims * set of room_state_merge`Person * device_trust`Audience * map room_state_merge`Person to device_trust`Regard -> set of elementIm_homeserver_deviceDirectory`DeviceId
+  allowed(cs, present, a, ps) ==
+    { d | d in set dom cs & cs(d).owner in set present and
+          device_trust`mayReceive(a, knowledgeOf(cs(d).owner, ps), cs(d).signers) };
+
+operations
+  -- REQ-27: the first identity seen is let pass; later ones change what is current but never what the user decided.
+  observePerson(p : room_state_merge`Person, i : device_trust`Identity)
+  ext wr people
+  post people = people~ ++ {p |->
+    if p in set dom people~ then mu(people~(p), current |-> i)
+    else mk_device_trust`Regard(i, mk_device_trust`LetPass(i))};
+
+  -- REQ-26: a confirmation covers exactly the identity the user compared.
+  confirmPerson(p : room_state_merge`Person, i : device_trust`Identity)
+  ext wr people
+  pre p in set dom people and people(p).current = i
+  post people = people~ ++ {p |-> mk_device_trust`Regard(i, mk_device_trust`Compared(i))};
+
+  -- REQ-28: letting an identity pass covers exactly the identity shown.
+  letPass(p : room_state_merge`Person, i : device_trust`Identity)
+  ext wr people
+  pre p in set dom people and people(p).current = i
+  post people = people~ ++ {p |-> mk_device_trust`Regard(i, mk_device_trust`LetPass(i))};
+
+  -- REQ-26: the user decides whether only confirmed people receive messages.
+  chooseAudience(a : device_trust`Audience)
+  ext wr audience
+  post audience = a;
+
+  -- REQ-25: once seen encrypted, a room stays encrypted whatever the homeserver says later.
+  observeRoom(r : RoomId, c : RoomClaim)
+  ext wr rooms
+  post rooms = if r in set dom rooms~ and (c = <Unencrypted> or rooms~(r) <> <Unencrypted>) then rooms~
+               else rooms~ ++ {r |-> if c = <Encrypted> then <NoKeyYet> else <Unencrypted>};
+
+  -- REQ-25: nothing leaves before the room was described, nothing leaves readable for an encrypted room, and only devices of present participants can read it; where the trust rules admit an unsigned device, its owner is taken on the word of the homeserver.
+  -- REQ-26: a key held by any device outside the allowed set is never used again; the replacement goes to allowed devices only.
+  sealMessage(r : RoomId, present : set of room_state_merge`Person, cs : Claims) res : Sealing | <Readable>
+  ext rd people, audience
+      wr rooms, spent
+  pre r in set dom rooms
+  post if rooms~(r) = <Unencrypted>
+       then res = <Readable> and rooms = rooms~ and spent = spent~
+       else let ok = allowed(cs, present, audience, people) in
+         is_Sealing(res) and
+         rooms = rooms~ ++ {r |-> mk_Outbound(res.key, ok)} and
+         spent = spent~ union {res.key} and
+         ((is_Outbound(rooms~(r)) and rooms~(r).holders subset ok and
+           res = mk_Sealing(rooms~(r).key, ok \ rooms~(r).holders)) or
+          (res.key not in set spent~ and res.newHolders = ok));
+
+  -- REQ-30: a received message is marked by who owns the device that sealed it, not by who the homeserver says sent it.
+  -- REQ-27, REQ-31: with a genuine sender, an unsigned device is reported, and otherwise a changed identity.
+  judgeSender(claimed : room_state_merge`Person, c : DeviceClaim) m : Mark
+  ext rd people
+  post m = if claimed <> c.owner then <SenderMismatch>
+           elseif not device_trust`ownerSigned(knowledgeOf(c.owner, people), c.signers) then <UnsignedDevice>
+           elseif device_trust`trustOf(knowledgeOf(c.owner, people)) = <ChangedAfterConfirmation> then <IdentityChanged>
+           else <NoWarning>;
+
+  -- REQ-27, REQ-28: the warning about a person is available at any time, without waiting for a message.
+  checkPerson(p : room_state_merge`Person) t : device_trust`PersonTrust
+  ext rd people
+  post t = device_trust`trustOf(knowledgeOf(p, people));
+
+end elementIm_client_encryption

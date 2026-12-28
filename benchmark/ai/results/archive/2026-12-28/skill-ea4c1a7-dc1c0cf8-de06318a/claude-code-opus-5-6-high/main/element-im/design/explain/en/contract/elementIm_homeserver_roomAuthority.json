@@ -1,0 +1,644 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "elementIm_homeserver_roomAuthority",
+  "items": {
+    "field:current": {
+      "version": "sha256:32364bea2093bbdf",
+      "title": "Current Room State",
+      "description": "The room state in force now, such as the topic and the members. It contains only usable events (REQ-6, REQ-7)."
+    },
+    "field:judged": {
+      "version": "sha256:cf3a7d6e7562519b",
+      "title": "Recorded Events",
+      "description": "Every event the homeserver has recorded for this room, with its present standing. Postponed events are not listed here (REQ-5)."
+    },
+    "fn:allowed": {
+      "version": "sha256:a716ab932c495173",
+      "title": "Event Passes the Checks",
+      "description": "An event passes when none of the events it names as authority is rejected, and when both those events and the room state before it permit it (REQ-4). An invite that was handed over directly counts as authority only if the room state before the event permits that invite (REQ-8)."
+    },
+    "fn:dependants": {
+      "version": "sha256:d16d570a339d80c3",
+      "title": "Events Relying on Given Events",
+      "description": "The given events together with every usable event that takes its authority from them, directly or through other events."
+    },
+    "fn:holdsSlot": {
+      "version": "sha256:ae0cced337488f03",
+      "title": "Event Validly Sets an Entry",
+      "description": "Whether a recorded event is usable and was made for the given entry of the room state."
+    },
+    "fn:isSettled": {
+      "version": "sha256:262ea81bcca2bc74",
+      "title": "Room State Contains Only Usable Events",
+      "description": "Whether every entry of a room state is set by a usable event made for that entry."
+    },
+    "fn:keepsUsable": {
+      "version": "sha256:1c4262ee97d7e331",
+      "title": "Room State Keeps Its Usable Entries",
+      "description": "When events lose their standing, the entries they set are removed or replaced. All other entries stay as they were, and no new entry appears (REQ-7)."
+    },
+    "fn:loseStanding": {
+      "version": "sha256:a65edb309e30d46a",
+      "title": "Withdraw an Event and All That Rely on It",
+      "description": "Marks an event as rejected, together with every usable event that took its authority from it, directly or through other events (REQ-4)."
+    },
+    "fn:permitted": {
+      "version": "sha256:302a63073e5ae58c",
+      "title": "Permission Rules of the Room Version",
+      "description": "Whether the room version allows an event when only the given events count as authority. The detailed rules, such as who may invite or change the topic, are set by the room version and not described here."
+    },
+    "fn:usableIn": {
+      "version": "sha256:07d7c9674ba52778",
+      "title": "Usable Events of the Room",
+      "description": "All recorded events that currently count as usable."
+    },
+    "gherkin": {
+      "version": "sha256:9458a2c47d3a371e",
+      "title": "Room Authority",
+      "gherkin": {
+        "feature": "Room Authority",
+        "background": [
+          {
+            "keyword": "Given",
+            "text": "a homeserver that keeps the events and the current state of one room"
+          }
+        ],
+        "rules": [
+          {
+            "title": "An event needs authority from its named events and from the room state",
+            "description": "The homeserver checks the events an event names, the room state before it, and the current room state (REQ-4).",
+            "sourceKeys": [
+              "op:judge",
+              "fn:allowed",
+              "fn:permitted",
+              "type:Verdict"
+            ],
+            "scenarios": [
+              {
+                "title": "The event is permitted everywhere",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a new event whose named events are all known"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "those events, the room state before it and the current room state all permit it"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the homeserver judges the event"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the event is accepted and becomes usable"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:judge",
+                  "fn:allowed"
+                ]
+              },
+              {
+                "title": "The event is no longer permitted by the current room state",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a new event that its named events and the room state before it permit"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the sender has since lost the right to send it"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the homeserver judges the event"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the event is recorded as usable but withheld from clients"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:judge"
+                ]
+              },
+              {
+                "title": "The event was not permitted when it was sent",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a new event whose named events are all known"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the room state before the event does not permit it"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the homeserver judges the event"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the event is rejected"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:judge",
+                  "fn:allowed"
+                ]
+              },
+              {
+                "title": "An event names itself as authority",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "an event that names itself as its own authority"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the event is put forward for judging"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the homeserver does not judge it"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:judge"
+                ]
+              },
+              {
+                "title": "The room state before the event contains a refused event",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a room state in which one entry is set by a rejected event"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "that room state is put forward as the state before a new event"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the homeserver does not judge the new event against it"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:judge",
+                  "fn:isSettled"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "An event with unknown authority is postponed",
+            "description": "A named event that cannot be found may still exist, so its absence alone is no reason to reject (REQ-5).",
+            "sourceKeys": [
+              "op:judge"
+            ],
+            "scenarios": [
+              {
+                "title": "A named event is unknown",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a new event that names an event the homeserver does not know"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "none of its known named events is rejected"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the homeserver judges the new event"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the verdict is postponed"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "nothing is recorded about the new event"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:judge"
+                ]
+              },
+              {
+                "title": "One named event is unknown and another is already rejected",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a new event that names one unknown event and one rejected event"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the homeserver judges the new event"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it either postpones the verdict without recording anything or rejects the event"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the choice between these two outcomes is left to the implementation"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:judge"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "A direct invite counts only once the room state permits it",
+            "description": "An invite handed over directly has not been checked against the room state (REQ-8).",
+            "sourceKeys": [
+              "op:recordDirectInvite",
+              "op:judge",
+              "fn:allowed"
+            ],
+            "scenarios": [
+              {
+                "title": "A direct invite arrives",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "an invite the homeserver has not recorded yet"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "another homeserver hands it over directly"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the invite is remembered as not yet checked"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:recordDirectInvite"
+                ]
+              },
+              {
+                "title": "The invite is already recorded",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "an invite the homeserver has already recorded"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the same invite is handed over directly again"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it is not recorded a second time"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:recordDirectInvite"
+                ]
+              },
+              {
+                "title": "A join relies on an invite the room state does not permit",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a join event that names a remembered invite as its authority"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the room state before the join does not permit that invite"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the homeserver judges the join event"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the join event is rejected"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:judge",
+                  "fn:allowed"
+                ]
+              },
+              {
+                "title": "A remembered invite is refused later",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a remembered invite and a usable join event that relied on it"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the homeserver judges the invite and rejects it"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the join event is rejected as well"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:judge",
+                  "fn:loseStanding"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "An event can lose its standing later",
+            "description": "When the true room state becomes known, an event is checked again (REQ-9).",
+            "sourceKeys": [
+              "op:reconsider",
+              "fn:loseStanding",
+              "fn:dependants",
+              "fn:keepsUsable"
+            ],
+            "scenarios": [
+              {
+                "title": "An event clients have already seen fails the second check",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "an accepted event that clients have already seen"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "other events that took their authority from it"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the true room state before the event turns out not to permit it"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the event is rejected"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "every event that relied on it is rejected too"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "any entry of the current room state set by one of them is removed or replaced"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:reconsider",
+                  "fn:loseStanding",
+                  "fn:dependants"
+                ]
+              },
+              {
+                "title": "The event passes the second check",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a recorded event whose named events are all known"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the true room state before the event permits it"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the event is usable"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the current room state does not change"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:reconsider"
+                ]
+              },
+              {
+                "title": "A never-checked invite is not judged again",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a remembered invite that has never been checked"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "someone asks to judge it again"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the request is not allowed, because the invite needs its first verdict"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:reconsider"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "The current room state is settled from all branches",
+            "description": "The states at the ends of all history branches are settled into one (REQ-6).",
+            "sourceKeys": [
+              "op:settle"
+            ],
+            "scenarios": [
+              {
+                "title": "The history has two ends",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a room whose history has split into two branches"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "both branches contain only usable events"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the homeserver settles the current room state"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "entries on which both branches agree are kept"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "any disputed entry that remains is set by a usable event from one of the branches"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:settle"
+                ]
+              },
+              {
+                "title": "A branch contains a refused event",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a branch in which one entry is set by a rejected event"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "that branch is put forward for settling"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the homeserver does not settle the room state with it"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:settle",
+                  "fn:isSettled"
+                ]
+              },
+              {
+                "title": "No branch is given",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "no branch of the room history"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the homeserver is asked to settle the room state"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the request is not allowed"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:settle"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "The room record never relies on a refused event",
+            "description": "This holds at all times (REQ-4, REQ-7).",
+            "sourceKeys": [
+              "inv:state",
+              "fn:holdsSlot"
+            ],
+            "scenarios": [
+              {
+                "title": "Usable events and room state entries have sound authority",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "any moment in the life of the room"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the record of the room is inspected"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "no usable event takes its authority from an unknown or rejected event"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "every entry of the current room state is set by a usable event made for that entry"
+                  }
+                ],
+                "sourceKeys": [
+                  "inv:state",
+                  "fn:holdsSlot"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "inv:state": {
+      "version": "sha256:8a7b42ef3619a796",
+      "title": "Only Usable Events Carry the Room",
+      "description": "A usable event never takes its authority from an unknown or rejected event (REQ-4). Every entry of the current room state is set by a usable event that was made for that entry (REQ-7)."
+    },
+    "module": {
+      "version": "sha256:e2dbf3f9fa25c8f7",
+      "title": "Room Authority",
+      "summary": "The homeserver judges every event of a room before relying on it and keeps refused events out of the current room state. This covers how a verdict depends on the events an event names as its authority and on the room state (REQ-4, REQ-5, REQ-6, REQ-7, REQ-8, REQ-9). The individual permission rules belong to the room version."
+    },
+    "op:judge": {
+      "version": "sha256:b5ce029116e11139",
+      "title": "Judge an Event",
+      "description": "Gives a verdict on an event, using the events it names and the room state just before it. If either does not permit the event, it is rejected. If both do, it is accepted, or accepted but withheld from clients when only the current room state no longer permits it (REQ-4). If a named event is unknown, the verdict is postponed and nothing is recorded; it may be rejected at once only if another named event is already rejected (REQ-5). Rejecting an invite that was remembered earlier also withdraws every event that relied on it (REQ-8). The room state before the event may hold only usable events (REQ-7). An event is judged this way once, unless it is a remembered invite, and it must not name itself as authority."
+    },
+    "op:reconsider": {
+      "version": "sha256:f1672f3b5d4239d5",
+      "title": "Judge an Event Again",
+      "description": "Once the homeserver learns the true room state before an event, it checks the event again. The event becomes usable if it passes. Otherwise it is rejected, together with every event that relied on it, even if clients have already seen it (REQ-9). Remembered invites that were never checked are not handled here, every event named as authority must be known, and the room state before an event cannot contain that event itself."
+    },
+    "op:recordDirectInvite": {
+      "version": "sha256:d445a89367340fe7",
+      "title": "Remember a Direct Invite",
+      "description": "Records an invite that another homeserver handed over directly, without checking it against the room state. On its own it is not yet usable as authority (REQ-8). The event must not be recorded already."
+    },
+    "op:settle": {
+      "version": "sha256:4a9b720c4ef90c03",
+      "title": "Settle the Current Room State",
+      "description": "Sets the current room state by settling the states at the ends of all history branches (REQ-6). Every entry of every branch must be set by a usable event, otherwise the branches are not settled (REQ-7)."
+    },
+    "state:Room": {
+      "version": "sha256:c561781f071320b3",
+      "title": "Room Record",
+      "description": "What the homeserver remembers about one room: the events it has recorded with their standing, and the current room state. A new room starts with neither."
+    },
+    "type:Judged": {
+      "version": "sha256:0144a80669369272",
+      "title": "Recorded Event",
+      "description": "An event the homeserver has recorded, together with its present standing."
+    },
+    "type:RoomEvent": {
+      "version": "sha256:5a77a8ab4bca76d2",
+      "title": "Room Event",
+      "description": "One event of a room. It has its own reference, names the earlier events it takes its authority from and, if it changes the room state, the entry it sets. Ordinary messages set no entry."
+    },
+    "type:Standing": {
+      "version": "sha256:7b00331d57d1653c",
+      "title": "Standing of a Known Event",
+      "description": "How far the homeserver relies on an event it has recorded. Usable: it passed the checks. Rejected: it was refused. Not yet checked: it was handed over directly, such as an invite, and has never been compared with the room state (REQ-8).",
+      "quotes": {
+        "Usable": "Usable",
+        "Rejected": "Rejected",
+        "Unplaced": "Not yet checked"
+      }
+    },
+    "type:Verdict": {
+      "version": "sha256:e58e84faafa03953",
+      "title": "Verdict on an Event",
+      "description": "The homeserver's answer after judging an event (REQ-4, REQ-5). Accepted: the event is valid. Accepted but withheld: permitted when it was sent but not by the current room state, so clients do not see it, though later events may name it as authority. Rejected: the event is refused. Postponed: an event it depends on is still unknown, so nothing is recorded yet.",
+      "quotes": {
+        "Accepted": "Accepted",
+        "SoftFailed": "Accepted but withheld from clients",
+        "Rejected": "Rejected",
+        "Deferred": "Postponed"
+      }
+    }
+  }
+}

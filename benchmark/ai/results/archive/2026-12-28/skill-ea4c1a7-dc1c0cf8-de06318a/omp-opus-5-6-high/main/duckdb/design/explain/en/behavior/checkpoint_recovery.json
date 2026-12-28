@@ -1,0 +1,618 @@
+{
+  "schema": 1,
+  "carrier": "quint",
+  "module": "checkpoint_recovery",
+  "items": {
+    "action:acknowledge": {
+      "version": "sha256:7ee9b8db79bfd74b",
+      "title": "Acknowledge a Commit",
+      "description": "The engine tells the client that the commit is done, but only once the commit is safely on disk (REQ-3).",
+      "section": "Commits"
+    },
+    "action:announceCheckpoint": {
+      "version": "sha256:217fa013d14f365a",
+      "title": "Announce a Checkpoint",
+      "description": "The engine declares a checkpoint over the commits in the main part of the log. It does so only when there are such commits, all logged commits are safely on disk, no leftover copies remain, and no other checkpoint is running. Commits logged from now on are kept apart (REQ-11).",
+      "section": "Checkpoint"
+    },
+    "action:beginRead": {
+      "version": "sha256:3ce80907f880e771",
+      "title": "Start a Reader",
+      "description": "A reader starts from the current checkpoint. It may read the blocks of that checkpoint and of the logged commits that are not yet consolidated.",
+      "section": "Readers"
+    },
+    "action:crash": {
+      "version": "sha256:f08355d7651a767f",
+      "title": "Process Crash and Restart",
+      "description": "The engine stops and a new run begins. Unfinished work and open readers are lost. The file, the log, and what clients were told remain.",
+      "section": "Crash and Recovery"
+    },
+    "action:dropLeftover": {
+      "version": "sha256:529a0d683dbfda5c",
+      "title": "Remove Leftover Copies",
+      "description": "After an unfinished checkpoint, recovery may leave copies of commits that are back in the main part of the log. The engine removes these copies before it announces the next checkpoint.",
+      "section": "Checkpoint"
+    },
+    "action:endRead": {
+      "version": "sha256:fd3f16cabbf27664",
+      "title": "End a Reader",
+      "description": "A reader finishes and no longer prevents blocks from being reused (REQ-13).",
+      "section": "Readers"
+    },
+    "action:openLog": {
+      "version": "sha256:7f9d05aa75f386b2",
+      "title": "Open the Log",
+      "description": "The restarted engine opens the log. Commits at its end may be missing, but only those that no sync had covered.",
+      "section": "Crash and Recovery"
+    },
+    "action:publishCheckpoint": {
+      "version": "sha256:3b37821c65f4c3c5",
+      "title": "Publish the Checkpoint",
+      "description": "The file switches to the new checkpoint in one step, after everything the checkpoint refers to is in place (REQ-9). Earlier blocks that it no longer refers to are retired for the sake of older readers (REQ-13).",
+      "section": "Checkpoint"
+    },
+    "action:reclaimSpace": {
+      "version": "sha256:8040dbf2af3aee3c",
+      "title": "Free Retired Blocks",
+      "description": "The engine frees retired blocks only up to the checkpoint from which the longest-running reader started (REQ-13).",
+      "section": "Checkpoint"
+    },
+    "action:recordCommit": {
+      "version": "sha256:7ff77d4867019e3a",
+      "title": "Log a Commit",
+      "description": "The engine records the commit in the log before anyone is told about it (REQ-2). A crash can still lose it until the next successful sync.",
+      "section": "Commits"
+    },
+    "action:resumeService": {
+      "version": "sha256:329a847db9c7d3ee",
+      "title": "Accept Work Again",
+      "description": "Once no announced checkpoint is left to resolve, the engine restores the use of each block and accepts work again. Blocks with rows of recovered commits stay reserved, and unused blocks are free (REQ-9).",
+      "section": "Crash and Recovery"
+    },
+    "action:rollBackRows": {
+      "version": "sha256:f5398183717b56ea",
+      "title": "Roll Back Written Rows",
+      "description": "A commit is given up before it is logged. Its reserved block is free at once.",
+      "section": "Commits"
+    },
+    "action:rotateLog": {
+      "version": "sha256:9ca92791b77354eb",
+      "title": "Drop Consolidated Commits From the Log",
+      "description": "Only after the checkpoint is published does the log drop the commits that the file now holds. Commits logged in the meantime remain (REQ-10).",
+      "section": "Checkpoint"
+    },
+    "action:settleFinishedCheckpoint": {
+      "version": "sha256:ecaf1b30a9575446",
+      "title": "Recover From a Finished Checkpoint",
+      "description": "The announced checkpoint was published before the crash. The log drops the commits that the file already holds and keeps only those logged in the meantime (REQ-10).",
+      "section": "Crash and Recovery"
+    },
+    "action:settleUnfinishedCheckpoint": {
+      "version": "sha256:fb4f7774f622d69b",
+      "title": "Recover From an Unfinished Checkpoint",
+      "description": "The announced checkpoint was never published. Commits logged in the meantime rejoin the main part of the log, so none is lost (REQ-11).",
+      "section": "Crash and Recovery"
+    },
+    "action:syncDurable": {
+      "version": "sha256:b91edb77d44ac6a0",
+      "title": "Sync Succeeds",
+      "description": "One successful sync puts every commit logged so far safely on disk (REQ-3).",
+      "section": "Commits"
+    },
+    "action:syncFails": {
+      "version": "sha256:3ec7c984cc74e7dd",
+      "title": "Sync Fails",
+      "description": "A failed sync takes the database out of use until it is reopened (REQ-6). Unfinished work and open readers are dropped.",
+      "section": "Commits"
+    },
+    "action:writeImage": {
+      "version": "sha256:465ea60b67dd61e1",
+      "title": "Write the Checkpoint Content",
+      "description": "The engine reserves a free block and writes the content of the announced checkpoint there. The current checkpoint in the file stays untouched.",
+      "section": "Checkpoint"
+    },
+    "action:writeRows": {
+      "version": "sha256:4606adfc629fbe40",
+      "title": "Write Rows of a Commit",
+      "description": "The engine reserves a free block and writes the rows of a new commit there, before the commit is logged.",
+      "section": "Commits"
+    },
+    "gherkin": {
+      "version": "sha256:ef1f5b48052547d1",
+      "gherkin": {
+        "feature": "Checkpoint and Crash Recovery",
+        "narrative": "At whatever moment the engine crashes, the database opens again with every acknowledged commit, each applied once. No block is reused while the file, the log, or an older reader still depends on it.",
+        "rules": [
+          {
+            "title": "The database can always be opened (REQ-9)",
+            "sourceKeys": [
+              "property:alwaysOpens"
+            ],
+            "scenarios": [
+              {
+                "title": "Crash at any moment",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the engine is committing, taking a checkpoint, or recovering"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the process crashes"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the database file and the log still belong together"
+                  }
+                ],
+                "sourceKeys": [
+                  "property:alwaysOpens"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Acknowledged commits survive (REQ-2, REQ-3, REQ-11)",
+            "sourceKeys": [
+              "property:acknowledgedSurvive"
+            ],
+            "scenarios": [
+              {
+                "title": "A commit is acknowledged only after a sync",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the rows of a commit are written and the commit is logged"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a sync puts the log safely on disk"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the engine may tell the client that the commit is done"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the commit survives any later crash"
+                  }
+                ],
+                "sourceKeys": [
+                  "action:writeRows",
+                  "action:recordCommit",
+                  "action:syncDurable",
+                  "action:acknowledge"
+                ]
+              },
+              {
+                "title": "Crash before a sync",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a logged commit is waiting for a sync"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the process crashes"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the commit may be missing when the log is opened"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "its client was not told that it is done"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessCrashWithUnsynced"
+                ],
+                "traceTarget": "witnessCrashWithUnsynced"
+              },
+              {
+                "title": "Sync fails",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "logged commits are waiting for a sync"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the sync fails"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the engine accepts no more work until the database is reopened"
+                  }
+                ],
+                "sourceKeys": [
+                  "action:syncFails"
+                ]
+              },
+              {
+                "title": "Crash before the checkpoint is published",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a checkpoint is announced but not published"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "a commit logged in the meantime has been acknowledged"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the process crashes"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the next startup applies the commits covered by the checkpoint first"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "it then applies the commit logged in the meantime"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessCrashDuringCheckpoint"
+                ],
+                "traceTarget": "witnessCrashDuringCheckpoint"
+              },
+              {
+                "title": "Crash again while recovery is in progress",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the engine crashed while a checkpoint was unfinished"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "recovery puts the commits logged in the meantime back into the main part of the log"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "their other copies are not yet removed"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "another crash at this point loses none of these commits"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the next startup applies each of them only once"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessRecoveryHalfDone"
+                ],
+                "traceTarget": "witnessRecoveryHalfDone"
+              }
+            ]
+          },
+          {
+            "title": "No commit is applied twice (REQ-10)",
+            "sourceKeys": [
+              "property:appliedOnce"
+            ],
+            "scenarios": [
+              {
+                "title": "Crash right after the checkpoint is published",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a checkpoint is published"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the log still holds the commits it covers"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "a commit logged in the meantime has been acknowledged"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the process crashes"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the next startup does not apply the commits that the file already holds"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "it applies the commit logged in the meantime"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessCrashAfterPublication"
+                ],
+                "traceTarget": "witnessCrashAfterPublication"
+              },
+              {
+                "title": "Take a checkpoint after a restart",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "an earlier checkpoint was published"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the engine has recovered from a crash"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the engine announces a new checkpoint"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the checkpoint covers only commits that the file does not hold yet"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessCheckpointAfterRecovery"
+                ],
+                "traceTarget": "witnessCheckpointAfterRecovery"
+              }
+            ]
+          },
+          {
+            "title": "Each block has one owner (REQ-9)",
+            "sourceKeys": [
+              "property:oneOwnerPerBlock",
+              "property:recordedSpaceHeld"
+            ],
+            "scenarios": [
+              {
+                "title": "Write new rows next to recovered commits",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "recovered commits have rows in blocks that are not yet part of a checkpoint"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the engine accepts work again and writes new rows"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the new rows go to a different, free block"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the rows of the recovered commits stay intact"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessNewRowsBesideRecovered"
+                ],
+                "traceTarget": "witnessNewRowsBesideRecovered"
+              }
+            ]
+          },
+          {
+            "title": "Open readers keep their blocks (REQ-13)",
+            "sourceKeys": [
+              "property:readersKeepTheirSpace"
+            ],
+            "scenarios": [
+              {
+                "title": "An open reader delays reuse",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a reader started from checkpoint 1"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "a later checkpoint has retired blocks that this reader may still read"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the engine frees retired blocks up to checkpoint 1"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the blocks that this reader may still read are kept"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessReaderDelaysReuse"
+                ],
+                "traceTarget": "witnessReaderDelaysReuse"
+              },
+              {
+                "title": "Reuse blocks after the reader has ended",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "checkpoint 2 has retired blocks"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "every open reader started from checkpoint 2"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the engine frees retired blocks up to checkpoint 2"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the blocks retired by checkpoint 2 are free"
+                  }
+                ],
+                "sourceKeys": [
+                  "action:reclaimSpace"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:542bb02aaf1298b9",
+      "title": "Checkpoint and Crash Recovery",
+      "summary": "How the engine records commits, moves them into the database file, and recovers after a crash at any moment. Automated exploration covers up to 4 commits, 7 blocks, 2 different readers at a time, and 4 crashes.",
+      "concern": [
+        "After a crash during a commit, a checkpoint, or an earlier recovery, reopening the database could lose an acknowledged commit, apply a commit twice, refuse to open, or give one block two owners (REQ-2, REQ-9, REQ-10, REQ-11).",
+        "A block could be reused while the database file, the log, or an older reader still depends on it (REQ-9, REQ-13)."
+      ]
+    },
+    "participant:crashEnv": {
+      "version": "sha256:9ef8a328bbe89323",
+      "title": "Process Crash",
+      "description": "Ends the engine at any moment, including during recovery. The database file, the log, and what clients were told remain."
+    },
+    "participant:engine": {
+      "version": "sha256:38e3ef37c17199dd",
+      "title": "Database Engine",
+      "description": "Runs inside the application. It writes commits, takes checkpoints, serves readers, and recovers the database after a crash."
+    },
+    "property:acknowledgedSurvive": {
+      "version": "sha256:c8cc574c0a270169",
+      "title": "Acknowledged Commits Survive",
+      "description": "Every acknowledged commit is either in the database file or safely on disk in the part of the log that is applied at startup (REQ-2, REQ-11)."
+    },
+    "property:alwaysOpens": {
+      "version": "sha256:e27dcd0caace48ea",
+      "title": "The Database Can Always Be Opened",
+      "description": "At whatever moment the engine stops, the database file and the log still belong together (REQ-9)."
+    },
+    "property:appliedOnce": {
+      "version": "sha256:fabb8ce0e40f7c1e",
+      "title": "No Commit Is Applied Twice",
+      "description": "The commits applied at startup contain no duplicates and none that the database file already holds (REQ-10)."
+    },
+    "property:oneOwnerPerBlock": {
+      "version": "sha256:f7f531564612b3a1",
+      "title": "Each Block Has One Owner",
+      "description": "A block with rows of a logged commit that is not yet consolidated belongs to that commit alone. Neither another such commit nor the current checkpoint uses it (REQ-9)."
+    },
+    "property:readersKeepTheirSpace": {
+      "version": "sha256:52660e133723da8c",
+      "title": "Open Readers Keep Their Blocks",
+      "description": "No block that an open reader may still read has been freed (REQ-13)."
+    },
+    "property:recordedSpaceHeld": {
+      "version": "sha256:bd93f89a73ecd53a",
+      "title": "Blocks of Logged Commits Stay in Use",
+      "description": "While the engine accepts work, a block with rows of a logged commit that is not yet consolidated is never free, so it cannot be handed out again (REQ-9)."
+    },
+    "property:safety": {
+      "version": "sha256:c24dd657ccb61b13",
+      "title": "No Loss, No Duplicate, No Shared Block",
+      "description": "At every moment, all of the following hold: the database can be opened, acknowledged commits survive, no commit is applied twice, no block has two owners, blocks of logged commits stay in use, and open readers keep their blocks (REQ-2, REQ-9, REQ-10, REQ-11, REQ-13)."
+    },
+    "target:witnessCheckpointAfterRecovery": {
+      "version": "sha256:d535628f9db6afdb",
+      "title": "Checkpoint After a Restart",
+      "description": "An engine that was restarted announces a checkpoint on top of one that was published earlier (REQ-10)."
+    },
+    "target:witnessCrashAfterPublication": {
+      "version": "sha256:b08519cd56a29222",
+      "title": "Crash Right After the Checkpoint Is Published",
+      "description": "The engine crashes after publishing a checkpoint but before the log drops the commits it covers. These commits must not be applied again, and an acknowledged commit logged in the meantime must be recovered (REQ-10)."
+    },
+    "target:witnessCrashDuringCheckpoint": {
+      "version": "sha256:1759fe1bebd61b89",
+      "title": "Crash Before the Checkpoint Is Published",
+      "description": "The engine crashes after announcing a checkpoint but before publishing it. A commit logged in the meantime was already acknowledged and must be recovered (REQ-11)."
+    },
+    "target:witnessCrashWithUnsynced": {
+      "version": "sha256:60cb109ca2efb783",
+      "title": "Crash Before a Sync",
+      "description": "The engine crashes while logged commits are still waiting for a sync. These commits may be missing when the log is opened."
+    },
+    "target:witnessNewRowsBesideRecovered": {
+      "version": "sha256:76bdefc22ab58b83",
+      "title": "New Rows Written Next to Recovered Commits",
+      "description": "After recovery, the engine writes new rows while the blocks of recovered commits are not yet part of a checkpoint. The new rows must not overwrite them (REQ-9)."
+    },
+    "target:witnessReaderDelaysReuse": {
+      "version": "sha256:3454a4b7345f42fa",
+      "title": "Open Reader Delays Reuse",
+      "description": "Blocks that an open reader may still read have been retired. The engine has just freed retired blocks, and these were kept (REQ-13)."
+    },
+    "target:witnessRecoveryHalfDone": {
+      "version": "sha256:412f7ebf1f0e46dc",
+      "title": "Recovery Still in Progress",
+      "description": "Recovery has put the commits back into the main part of the log but has not removed their other copies. A crash at this point starts recovery again (REQ-11)."
+    },
+    "var:acknowledged": {
+      "version": "sha256:63d6d7c1829f323e",
+      "title": "Acknowledged Commits",
+      "description": "Commits that clients were told are done. Clients still rely on them after the engine has crashed."
+    },
+    "var:epoch": {
+      "version": "sha256:e874c475d8b837e0",
+      "title": "Engine Run Number",
+      "description": "Counts engine runs. It starts at 0 and rises by one with every crash and restart."
+    },
+    "var:file": {
+      "version": "sha256:a5d2b3b12f7edeea",
+      "title": "Database File",
+      "description": "The newest checkpoint, the commits it holds, and the use of each block. It survives a crash."
+    },
+    "var:log": {
+      "version": "sha256:fb3d1fffd3d37db1",
+      "title": "Write-Ahead Log",
+      "description": "Commits that the database file does not hold yet. A crash can lose only commits that no sync has covered."
+    },
+    "var:readers": {
+      "version": "sha256:9f1508e69e6958a8",
+      "title": "Open Readers",
+      "description": "For each open reader, the checkpoint it started from and the blocks it may still read. Readers end when the engine crashes or a sync fails."
+    },
+    "var:serving": {
+      "version": "sha256:461d664062104075",
+      "title": "Engine Open for Work",
+      "description": "The engine run that currently accepts work. Empty after a crash or a failed sync, until recovery is complete."
+    },
+    "var:toAcknowledge": {
+      "version": "sha256:954c494fe23464d7",
+      "title": "Commits Waiting for Acknowledgment",
+      "description": "Logged commits whose clients have not yet been told that they are done. Lost in a crash."
+    },
+    "var:toImage": {
+      "version": "sha256:4270b2a9e12f3e64",
+      "title": "Checkpoint Waiting to Be Written",
+      "description": "The engine run that has announced a checkpoint but not yet written its content. Lost in a crash."
+    },
+    "var:toOpen": {
+      "version": "sha256:20c60eb58060dba9",
+      "title": "Restart Waiting to Open the Log",
+      "description": "The engine run that has restarted after a crash and has not opened the log yet."
+    },
+    "var:toPublish": {
+      "version": "sha256:8f31610973ade84d",
+      "title": "Checkpoint Waiting to Be Published",
+      "description": "The block with the finished content of a checkpoint that is not yet published. Lost in a crash."
+    },
+    "var:toRecord": {
+      "version": "sha256:7c0840c7cf7ae4bf",
+      "title": "Commits Waiting to Be Logged",
+      "description": "Commits whose rows are already in reserved blocks but that are not yet in the log. Lost in a crash."
+    },
+    "var:toRotate": {
+      "version": "sha256:fb11b86242340aa7",
+      "title": "Log Waiting to Drop Consolidated Commits",
+      "description": "The engine run that has published a checkpoint while the log still holds the commits it covers. Lost in a crash."
+    },
+    "var:toSettle": {
+      "version": "sha256:93ff842952144c67",
+      "title": "Restart Waiting to Resolve the Checkpoint",
+      "description": "The engine run that has opened the log and still has to resolve an interrupted checkpoint and restore block use before it accepts work."
+    }
+  }
+}

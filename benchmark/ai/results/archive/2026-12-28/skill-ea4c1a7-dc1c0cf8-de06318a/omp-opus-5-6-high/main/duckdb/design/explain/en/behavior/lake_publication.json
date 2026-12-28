@@ -1,0 +1,562 @@
+{
+  "schema": 1,
+  "carrier": "quint",
+  "module": "lake_publication",
+  "items": {
+    "action:answerCommit": {
+      "version": "sha256:3557e36571d3f272",
+      "title": "Publish or Refuse the Commit",
+      "description": "The catalog publishes the commit as the next lake version, or refuses it if a version published after the one it read conflicts (REQ-27). Assumption: once the engine has stopped waiting, a commit can take effect only while the file that DuckLake wrote for it is younger than the grace period. A file supplied by the user can be of any age.",
+      "section": "Writing and Publishing"
+    },
+    "action:beginCleanup": {
+      "version": "sha256:e4f455b2b79d5f26",
+      "title": "Find Old Files in Storage",
+      "description": "Cleanup first looks at storage. It considers only files that are older than the grace period and that no open transaction of this engine owns, and never a file that a user brought (REQ-37, REQ-38).",
+      "section": "Cleanup of Unused Files"
+    },
+    "action:chooseOrphans": {
+      "version": "sha256:a5d0f41e41382fdf",
+      "title": "Check the Files Against the Catalog",
+      "description": "Only after looking at storage does cleanup read which files the catalog lists. It keeps every listed file, so a commit published between the two checks is not missed (REQ-37).",
+      "section": "Cleanup of Unused Files"
+    },
+    "action:crash": {
+      "version": "sha256:fdd42161e28f7dec",
+      "title": "The Engine Crashes and Restarts",
+      "description": "The engine loses its open transactions, the replies it was waiting for, and its lists of files to remove. Catalog records, stored files, and messages on their way remain.",
+      "section": "Time and Crashes"
+    },
+    "action:discardFile": {
+      "version": "sha256:5a56c48989bb7225",
+      "title": "Remove an Unpublished File",
+      "description": "The engine removes a file that DuckLake wrote for a transaction that was rolled back or refused. Files supplied by the user are never removed in this step (REQ-39).",
+      "section": "Writing and Publishing"
+    },
+    "action:expireVersions": {
+      "version": "sha256:bdf411dd680c62a6",
+      "title": "Expire Old Lake Versions",
+      "description": "Makes one or more old versions unreadable and marks the files that no remaining version needs. The newest version cannot be expired (REQ-36). No file is removed in this step (REQ-34).",
+      "section": "Version Expiry"
+    },
+    "action:forgetRetired": {
+      "version": "sha256:570b13bb70a03774",
+      "title": "Take a Removed File off the Catalog List",
+      "description": "After the file has been removed from storage, the catalog stops listing it.",
+      "section": "Version Expiry"
+    },
+    "action:giveUpWaiting": {
+      "version": "sha256:30fa6f194ee68a1e",
+      "title": "Stop Waiting for a Reply",
+      "description": "The engine receives no reply, so it is unknown whether the commit was published. The engine keeps the file and does not send the commit again (REQ-32, REQ-33).",
+      "section": "Writing and Publishing"
+    },
+    "action:graceElapses": {
+      "version": "sha256:10a89a83c2577e3e",
+      "title": "A File Becomes Older Than the Grace Period",
+      "description": "Time passes until a file is old enough for cleanup to consider (REQ-38).",
+      "section": "Time and Crashes"
+    },
+    "action:receiveReply": {
+      "version": "sha256:b00f16f951acbb4d",
+      "title": "Receive the Commit Reply",
+      "description": "The engine learns the outcome. If the commit was published, its file stays. If it was refused, a file that DuckLake wrote is scheduled for removal, while a file supplied by the user is kept (REQ-39).",
+      "section": "Writing and Publishing"
+    },
+    "action:removeOrphan": {
+      "version": "sha256:b4e2effa44833b5c",
+      "title": "Remove an Unused File",
+      "description": "Removes one of the chosen files, which the catalog did not list (REQ-38).",
+      "section": "Cleanup of Unused Files"
+    },
+    "action:removeRetired": {
+      "version": "sha256:f6cd591bf884806a",
+      "title": "Remove a File That No Version Needs",
+      "description": "Removes a file from storage after a committed expiry has marked it for removal (REQ-34). If the file is already gone after a crash, repeating this step changes nothing in storage.",
+      "section": "Version Expiry"
+    },
+    "action:rollBack": {
+      "version": "sha256:9be166f0423a859a",
+      "title": "Roll Back Before Sending",
+      "description": "The transaction ends without sending its commit. A file that DuckLake wrote for it is scheduled for removal; a file that the user registered is kept (REQ-39).",
+      "section": "Writing and Publishing"
+    },
+    "action:sendCommit": {
+      "version": "sha256:deddea2bcd31ec2c",
+      "title": "Send the Commit",
+      "description": "The engine sends the commit to the catalog once and starts waiting for the reply.",
+      "section": "Writing and Publishing"
+    },
+    "action:writeFile": {
+      "version": "sha256:fb7d70c8786f4244",
+      "title": "Write or Register a File",
+      "description": "A transaction writes a new data file, or registers a file that the user already has. The file is complete in storage before any commit refers to it. The transaction may add rows, attempt a delete, or compact files that the newest lake version uses.",
+      "section": "Writing and Publishing"
+    },
+    "gherkin": {
+      "version": "sha256:af4ddafc77194511",
+      "gherkin": {
+        "feature": "Lake Publication and File Cleanup",
+        "narrative": "Every readable lake version keeps all its files, and no published commit is run again, even if replies are lost, the engine crashes, or cleanup overlaps a commit (REQ-32, REQ-33, REQ-34, REQ-37).",
+        "background": [
+          {
+            "keyword": "Given",
+            "text": "an engine that writes files and sends commits, and a catalog that publishes or refuses them"
+          },
+          {
+            "keyword": "And",
+            "text": "messages already sent, stored files, and catalog records survive an engine crash"
+          }
+        ],
+        "rules": [
+          {
+            "id": "rule:property:readableVersionsAreComplete",
+            "title": "Readable Versions Have All Their Files",
+            "description": "This holds at every moment, in any order of events (REQ-33, REQ-34, REQ-37).",
+            "sourceKeys": [
+              "property:readableVersionsAreComplete"
+            ],
+            "scenarios": [
+              {
+                "id": "property:readableVersionsAreComplete:1",
+                "title": "A readable version never misses a file",
+                "kind": "invariant",
+                "tags": [
+                  "Business red line"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "commits, version expiry, cleanup, lost replies, and engine crashes occur in any order"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "any participant takes its next step"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "every file that a readable lake version needs is in storage"
+                  }
+                ],
+                "sourceKeys": [
+                  "property:readableVersionsAreComplete"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:property:publishedIsNotRunAgain",
+            "title": "A Published Commit Is Never Run Again",
+            "description": "This holds even if the engine never receives the reply (REQ-32).",
+            "sourceKeys": [
+              "property:publishedIsNotRunAgain"
+            ],
+            "scenarios": [
+              {
+                "id": "property:publishedIsNotRunAgain:1",
+                "title": "No published commit is waiting to be sent or processed",
+                "kind": "invariant",
+                "tags": [
+                  "Business red line"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "commits, lost replies, and engine crashes occur in any order"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "any participant takes its next step"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "no commit that has been published is still waiting to be sent or processed"
+                  }
+                ],
+                "sourceKeys": [
+                  "property:publishedIsNotRunAgain"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rule:target:witnessPublishedWithoutReply",
+            "title": "Key Situations",
+            "description": "Each situation can really occur, and the two rules above hold in it.",
+            "sourceKeys": [
+              "target:witnessPublishedWithoutReply",
+              "target:witnessCommitOutlivesWriter",
+              "target:witnessOwnedFileMeetsCleanup",
+              "target:witnessPublishedDuringCleanup",
+              "target:witnessOrphanRemoved",
+              "target:witnessRemovalNotRecorded",
+              "target:witnessConflictRefused"
+            ],
+            "scenarios": [
+              {
+                "id": "target:witnessPublishedWithoutReply:1",
+                "title": "The commit is published, but the engine never learns it",
+                "kind": "witness",
+                "tags": [
+                  "Key scenario"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the engine has written a file and sent the commit that adds it"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the catalog publishes the commit"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the engine stops waiting before the reply arrives"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the outcome is unknown to the engine"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the engine keeps the file and does not send the commit again (REQ-32, REQ-33)"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessPublishedWithoutReply"
+                ],
+                "traceTarget": "witnessPublishedWithoutReply"
+              },
+              {
+                "id": "target:witnessPublishedWithoutReply:2",
+                "title": "A commit is still on its way after the engine has crashed",
+                "kind": "witness",
+                "tags": [
+                  "Key scenario"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the engine has written a file and sent the commit that adds it"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the engine crashes before the catalog processes the commit"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the commit can still be published while its file is younger than the grace period"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the file is still in storage (REQ-33)"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessCommitOutlivesWriter"
+                ],
+                "traceTarget": "witnessCommitOutlivesWriter"
+              },
+              {
+                "id": "target:witnessPublishedWithoutReply:3",
+                "title": "Cleanup runs while a transaction is open",
+                "kind": "witness",
+                "tags": [
+                  "Key scenario"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "an open transaction owns a file that is older than the grace period"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "no lake version lists the file"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "cleanup looks for old files in storage"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it leaves the file alone, because an open transaction of the same engine owns it (REQ-37)"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessOwnedFileMeetsCleanup"
+                ],
+                "traceTarget": "witnessOwnedFileMeetsCleanup"
+              },
+              {
+                "id": "target:witnessPublishedWithoutReply:4",
+                "title": "A commit is published between the two cleanup checks",
+                "kind": "witness",
+                "tags": [
+                  "Key scenario"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "cleanup has looked for old files in storage but has not yet read the catalog"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the catalog publishes a commit whose file is already older than the grace period"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "cleanup keeps the file (REQ-37)"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessPublishedDuringCleanup"
+                ],
+                "traceTarget": "witnessPublishedDuringCleanup"
+              },
+              {
+                "id": "target:witnessPublishedWithoutReply:5",
+                "title": "An unused file is removed after a crash",
+                "kind": "witness",
+                "tags": [
+                  "Key scenario"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the engine has written a file and crashed"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the catalog does not list the file"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the file becomes older than the grace period and cleanup runs after the restart"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "cleanup removes the file from storage (REQ-38)"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessOrphanRemoved"
+                ],
+                "traceTarget": "witnessOrphanRemoved"
+              },
+              {
+                "id": "target:witnessPublishedWithoutReply:6",
+                "title": "The engine crashes between removing a file and updating the catalog",
+                "kind": "witness",
+                "tags": [
+                  "Key scenario"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "an expiry has committed and marked a file that no readable version needs"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the engine removes the file from storage and crashes before the catalog stops listing it"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the catalog still lists the file as awaiting removal"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "no readable version misses a file (REQ-34)"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessRemovalNotRecorded"
+                ],
+                "traceTarget": "witnessRemovalNotRecorded"
+              },
+              {
+                "id": "target:witnessPublishedWithoutReply:7",
+                "title": "A conflicting commit is refused",
+                "kind": "witness",
+                "tags": [
+                  "Key scenario"
+                ],
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "two transactions read the same lake version and made conflicting changes"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the commit of the first one has been published"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the catalog processes the commit of the second one"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "it refuses the commit and publishes none of its changes (REQ-27)"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessConflictRefused"
+                ],
+                "traceTarget": "witnessConflictRefused"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:898641f620c5d1fb",
+      "title": "Lake Publication and File Cleanup",
+      "summary": "Follows a file from the moment DuckLake writes it or a user registers it, through the commit that publishes it, to its removal. Replies can be lost, the engine can crash, and cleanup can run while commits are being published.",
+      "concern": [
+        "A readable lake version could miss a file because its writer mistook a lost reply for a refusal and removed the file (REQ-33).",
+        "A readable lake version could miss a file because a crash erased which transaction owned it, or because cleanup ran while a commit was being published (REQ-34, REQ-37).",
+        "A commit that has already been published could be run again (REQ-32)."
+      ]
+    },
+    "participant:catalog": {
+      "version": "sha256:89f944cba60951f0",
+      "title": "DuckLake Catalog",
+      "description": "Receives commits and either publishes each one as a new lake version or refuses it because of a conflict."
+    },
+    "participant:clock": {
+      "version": "sha256:81d3807d80270e88",
+      "title": "Passage of Time",
+      "description": "Lets files become older than the grace period, after which cleanup may consider them (REQ-38)."
+    },
+    "participant:crashEnv": {
+      "version": "sha256:9ef8a328bbe89323",
+      "title": "Engine Crash",
+      "description": "Stops the engine at any moment and restarts it with empty memory. The catalog, the stored files, and the messages already sent are not affected."
+    },
+    "participant:engine": {
+      "version": "sha256:019289bd2d0d1fb9",
+      "title": "DuckDB Engine with DuckLake",
+      "description": "Writes files, sends commits, expires old versions, and removes files that are no longer needed. It can crash and restart, and then loses everything it kept only in memory."
+    },
+    "property:publishedIsNotRunAgain": {
+      "version": "sha256:2910581e19ef93b1",
+      "title": "A Published Commit Is Never Run Again",
+      "description": "Once a commit has been published, no request to publish it is waiting to be sent or processed (REQ-32)."
+    },
+    "property:readableVersionsAreComplete": {
+      "version": "sha256:0b53413eaafe56ca",
+      "title": "Readable Versions Have All Their Files",
+      "description": "Every file that a readable lake version needs is in storage, so queries on that version never miss a file (REQ-33, REQ-34, REQ-37)."
+    },
+    "property:safety": {
+      "version": "sha256:56f2d7946dd49aaf",
+      "title": "No Missing Files and No Repeated Commits",
+      "description": "Every file that a readable version needs stays in storage (REQ-33, REQ-34, REQ-37), and a published commit is never run again (REQ-32). This holds despite lost replies, crashes, and cleanup."
+    },
+    "target:witnessCommitOutlivesWriter": {
+      "version": "sha256:161abb02125b9bd9",
+      "title": "Commit Still on Its Way After a Crash",
+      "description": "The engine that sent the commit has crashed, but the catalog can still publish the commit while the file is younger than the grace period. The file is in storage (REQ-33)."
+    },
+    "target:witnessConflictRefused": {
+      "version": "sha256:3f43516d926e762f",
+      "title": "Conflicting Commit Refused",
+      "description": "The catalog has refused a commit because a version published after the one it read conflicts with it (REQ-27)."
+    },
+    "target:witnessOrphanRemoved": {
+      "version": "sha256:43540c37a5eb9faf",
+      "title": "Unused File Removed After a Crash",
+      "description": "The engine run that wrote a file crashed, and the catalog does not list the file. Cleanup in a later run has removed it (REQ-38)."
+    },
+    "target:witnessOwnedFileMeetsCleanup": {
+      "version": "sha256:faab8801b5c66381",
+      "title": "Cleanup Runs While a Transaction Is Open",
+      "description": "Cleanup is under way while an open transaction still owns an old file that no lake version lists. Cleanup must leave this file alone (REQ-37)."
+    },
+    "target:witnessPublishedDuringCleanup": {
+      "version": "sha256:fceb55c75bae7205",
+      "title": "Commit Published Between the Two Cleanup Checks",
+      "description": "Cleanup has looked at storage but not yet at the catalog when a commit with an old file is published. The file must be kept (REQ-37)."
+    },
+    "target:witnessPublishedWithoutReply": {
+      "version": "sha256:bab91988d6f163b3",
+      "title": "Commit Published, but the Engine Never Learned It",
+      "description": "The catalog published the commit, but the engine stopped waiting or crashed before the reply arrived. The outcome is unknown to the engine, so the file must be kept (REQ-33)."
+    },
+    "target:witnessRemovalNotRecorded": {
+      "version": "sha256:f775fae51bd7fbf3",
+      "title": "Crash Between File Removal and Catalog Update",
+      "description": "A file that no readable version needs is gone from storage, but the engine crashed before the catalog stopped listing it (REQ-34). A later run can finish the work."
+    },
+    "type:Request": {
+      "version": "sha256:33db592a67ec745f",
+      "title": "Commit Request",
+      "description": "What the engine sends to the catalog for one transaction: the file it adds, the lake version it read, and the changes it wants to publish."
+    },
+    "var:aged": {
+      "version": "sha256:b7e21fef60aa2021",
+      "title": "Files Older Than the Grace Period",
+      "description": "Files old enough for cleanup to consider (REQ-38)."
+    },
+    "var:awaiting": {
+      "version": "sha256:49509a236528f67f",
+      "title": "Files Waiting for a Commit Reply",
+      "description": "Files whose commit was sent and for which the engine still waits for an answer. A crash loses this list."
+    },
+    "var:epoch": {
+      "version": "sha256:e874c475d8b837e0",
+      "title": "Engine Run Number",
+      "description": "Counts engine restarts. It increases by 1 with every crash and restart."
+    },
+    "var:files": {
+      "version": "sha256:12dd9398cce04c5a",
+      "title": "Files in Lake Storage",
+      "description": "The files currently stored and whether DuckLake wrote them or a user supplied them. They survive an engine crash."
+    },
+    "var:lake": {
+      "version": "sha256:95d1e059af3da3e3",
+      "title": "Catalog Records",
+      "description": "The published lake versions, the files each one needs, and the change history. They survive an engine crash."
+    },
+    "var:replies": {
+      "version": "sha256:c079b8a77fe64400",
+      "title": "Replies on Their Way to the Engine",
+      "description": "Answers of the catalog, published or refused, that the engine has not received yet. A reply can arrive when nobody waits for it any more."
+    },
+    "var:requests": {
+      "version": "sha256:81c8b3ccc45eac3d",
+      "title": "Commits on Their Way to the Catalog",
+      "description": "Commit requests that were sent but not yet processed. They survive an engine crash, so a commit can still be published after the engine that sent it has stopped."
+    },
+    "var:started": {
+      "version": "sha256:8e010c4d79aa7e3f",
+      "title": "Engine Run That Created Each File",
+      "description": "For each file, the engine run that wrote or registered it. This shows whether that run has crashed since."
+    },
+    "var:toCheck": {
+      "version": "sha256:bc9ef440e94c8502",
+      "title": "Files Cleanup Is Considering",
+      "description": "Old files that cleanup found in storage and that no open transaction of this engine owns. Cleanup has not yet checked them against the catalog (REQ-37, REQ-38). A crash loses this list."
+    },
+    "var:toDiscard": {
+      "version": "sha256:5141af2c16e989ba",
+      "title": "Unpublished Files to Remove",
+      "description": "Files that DuckLake wrote for a transaction that was rolled back or refused. The engine still has to remove them. A crash loses this list."
+    },
+    "var:toForget": {
+      "version": "sha256:609587d585deb6ba",
+      "title": "Removed Files Not Yet Taken off the Catalog List",
+      "description": "Files that the engine has removed from storage while the catalog still lists them. A crash loses this list."
+    },
+    "var:toRemove": {
+      "version": "sha256:cfaaac1bdcef3a75",
+      "title": "Unused Files Chosen for Removal",
+      "description": "Files that cleanup found to be listed nowhere in the catalog and will remove next. A crash loses this list."
+    },
+    "var:toSend": {
+      "version": "sha256:eca5db9d88458b8a",
+      "title": "Commits Not Yet Sent",
+      "description": "Open transactions whose file is ready but whose commit has not been sent. A crash loses this list."
+    }
+  }
+}

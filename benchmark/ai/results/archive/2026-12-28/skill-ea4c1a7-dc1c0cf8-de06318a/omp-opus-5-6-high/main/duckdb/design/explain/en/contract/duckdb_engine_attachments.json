@@ -1,0 +1,830 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "duckdb_engine_attachments",
+  "items": {
+    "field:halted": {
+      "version": "sha256:921a29c78c6918e6",
+      "title": "Engine-Wide Failure",
+      "description": "The first failure that could not be limited to one database and therefore took the whole engine out of use. It is empty while the engine is usable (REQ-20)."
+    },
+    "field:issued": {
+      "version": "sha256:fdb72864e545bbea",
+      "title": "Database IDs Handed Out",
+      "description": "Every opened database ID ever handed out. None of them is handed out a second time."
+    },
+    "field:names": {
+      "version": "sha256:8ace0693eaef65eb",
+      "title": "Names in Use",
+      "description": "The opened database that each name stands for. A name stands for one database, and a database has at most one name. A detached database has none."
+    },
+    "field:opened": {
+      "version": "sha256:b578b30d0b974727",
+      "title": "Open Databases",
+      "description": "Every database that is currently open, including detached ones that a transaction or connection still works with."
+    },
+    "fn:confinable": {
+      "version": "sha256:2ae88b69aab4df2e",
+      "title": "Failure Can Be Limited to One Database",
+      "description": "Whether a fatal failure of this database can be limited to that database. If it cannot, the whole engine goes out of use (REQ-20). How this is decided is left open."
+    },
+    "fn:withoutUnused": {
+      "version": "sha256:90514ee0883c0c22",
+      "title": "Close Databases Nobody Needs",
+      "description": "Keeps every database that has a name or that a transaction or connection still works with. All others are closed and their files are released (REQ-23)."
+    },
+    "gherkin": {
+      "version": "sha256:affa6d3ca5bf641a",
+      "gherkin": {
+        "feature": "Database Attachment",
+        "narrative": "Names, files, and fatal failures of attached databases (REQ-20, REQ-21, REQ-22, REQ-23).",
+        "rules": [
+          {
+            "title": "Attachment consistency",
+            "description": "Every name leads to an open database, and no file is open twice (REQ-22).",
+            "sourceKeys": [
+              "inv:state"
+            ],
+            "scenarios": [
+              {
+                "title": "One file is never open in two databases",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the file sales.db is open as an attached database"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a second open database would occupy sales.db at the same time"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "this situation is ruled out, because a file is opened only once at a time"
+                  }
+                ],
+                "sourceKeys": [
+                  "inv:state"
+                ]
+              },
+              {
+                "title": "A name never leads to a closed database",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the name sales is in use"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the database it stands for would no longer be open"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "this situation is ruled out, because every name must stand for an open database"
+                  }
+                ],
+                "sourceKeys": [
+                  "inv:state"
+                ]
+              },
+              {
+                "title": "An open database has a name or somebody working with it",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a detached database has no transaction or connection working with it"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it would still be listed as open"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "this situation is ruled out, because its file would stay reserved for nobody"
+                  }
+                ],
+                "sourceKeys": [
+                  "inv:state"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Attach a database",
+            "description": "A free name and a free file are both needed (REQ-22), and so is a usable engine (REQ-20).",
+            "sourceKeys": [
+              "op:attach"
+            ],
+            "scenarios": [
+              {
+                "title": "Attach a file under a free name",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the engine is usable"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the name sales is free and the file sales.db is not open"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "SQL attaches sales.db as sales"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "a new opened database ID is returned"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the name sales stands for the newly opened database"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:attach"
+                ]
+              },
+              {
+                "title": "Refuse a name that is already taken",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the engine is usable"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the name sales already stands for an attached database"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "SQL attaches another file as sales"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the attachment is refused"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "nothing changes"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:attach"
+                ]
+              },
+              {
+                "title": "Refuse a file that a detached database still holds",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the engine is usable"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the database on sales.db was detached, but a transaction still works with it"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "SQL attaches sales.db under a free name"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the attachment is refused, because the file is still open"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "nothing changes"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:attach"
+                ]
+              },
+              {
+                "title": "Open nothing while the whole engine is out of use",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a failure that could not be limited to one database took the engine out of use"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "SQL attaches any file"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the answer is Out of Use with the original cause"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "nothing is opened"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:attach"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Start working with a database",
+            "description": "A damaged database admits nobody and reports its original failure (REQ-20).",
+            "sourceKeys": [
+              "op:use"
+            ],
+            "scenarios": [
+              {
+                "title": "A transaction starts working with a usable database",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the engine is usable"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the name sales stands for a database without a fatal failure"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a transaction asks to use sales"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the ID of that opened database is returned"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the transaction counts as working with it"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:use"
+                ]
+              },
+              {
+                "title": "A damaged database turns everybody away",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the database named sales is out of use because of a disk write error"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a new transaction asks to use sales"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the answer is Out of Use with the disk write error as cause"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the transaction is not registered with the database"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:use"
+                ]
+              },
+              {
+                "title": "A healthy database is unusable while the engine is out of use",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the database named sales has had no failure"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "a failure in another database took the whole engine out of use"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a transaction asks to use sales"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the answer is Out of Use with the cause that took the engine out of use"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:use"
+                ]
+              },
+              {
+                "title": "An unknown name cannot be used",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "no database is attached under the name sales"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a transaction asks to use sales"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the request is not valid, because the name must be attached first"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:use"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Stop working with a database",
+            "description": "The last one to leave a detached database releases its file (REQ-23).",
+            "sourceKeys": [
+              "op:leave"
+            ],
+            "scenarios": [
+              {
+                "title": "The last transaction releases the file of a detached database",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the database on sales.db was detached"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "exactly one transaction still works with it"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "that transaction ends its work"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the database is closed"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the file sales.db can be attached again"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:leave"
+                ]
+              },
+              {
+                "title": "An attached database stays open when nobody works with it",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the name sales stands for an open database"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "exactly one transaction works with it"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "that transaction ends its work"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the database stays open under the name sales"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:leave"
+                ]
+              },
+              {
+                "title": "Only a registered transaction or connection can leave",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a transaction does not work with the database"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it asks to stop working with that database"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the request is not valid, because there is no work to end"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:leave"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Detach a database",
+            "description": "The name is free at once, while the file stays reserved until the last user is done (REQ-23).",
+            "sourceKeys": [
+              "op:detach"
+            ],
+            "scenarios": [
+              {
+                "title": "Detach a database that is still in use",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the name sales stands for the database on sales.db"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "a transaction works with that database"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "SQL detaches sales"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the name sales is free at once"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the database stays open and sales.db stays reserved until the transaction is done"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:detach"
+                ]
+              },
+              {
+                "title": "Detach a database that nobody works with",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the name sales stands for the database on sales.db"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "no transaction or connection works with it"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "SQL detaches sales"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the name sales is free"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the database is closed and sales.db is released"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:detach"
+                ]
+              },
+              {
+                "title": "An unknown name cannot be detached",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "no database is attached under the name sales"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "SQL detaches sales"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the request is not valid, because the name is not attached"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:detach"
+                ]
+              },
+              {
+                "title": "Detaching must not close a database under a running transaction",
+                "kind": "forbidden",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a transaction works with the database named sales"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "SQL detaches sales and the database would be closed immediately"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "this result is not allowed, because the remaining transaction keeps the database open"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:detach"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Undo an attach",
+            "description": "Undoing an attach never takes a name away from another database (REQ-23).",
+            "sourceKeys": [
+              "op:undoAttach"
+            ],
+            "scenarios": [
+              {
+                "title": "Undo an attach whose name is unchanged",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a transaction attached sales.db as sales"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the name sales still stands for that database and nobody works with it"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the attach is rolled back"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the name sales is free"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the database is closed and sales.db is released"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:undoAttach"
+                ]
+              },
+              {
+                "title": "Undo an attach after the name was given to another database",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a transaction attached sales.db as sales"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the name was then detached and now stands for a different database"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the first attach is rolled back"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the name sales keeps standing for the different database"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:undoAttach"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Report a fatal failure",
+            "description": "The failure hits the database that was worked with, and the first cause is kept (REQ-20, REQ-21).",
+            "sourceKeys": [
+              "op:reportFailure"
+            ],
+            "scenarios": [
+              {
+                "title": "A failure takes only its own database out of use",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a transaction works with the database named sales, which has had no failure"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "a failure of this database can be limited to it"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the transaction reports a fatal commit failure"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the database is out of use with this cause"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "other databases and the engine stay usable"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:reportFailure"
+                ]
+              },
+              {
+                "title": "A failure reaches a database whose name was reassigned",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a transaction works with a database that was attached as sales and then detached"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the name sales now stands for a different database"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the transaction reports a fatal commit failure"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the database the transaction worked with is out of use"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the database now named sales is not marked as damaged"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:reportFailure"
+                ]
+              },
+              {
+                "title": "A second failure does not replace the first cause",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a database is already out of use because of a disk write error"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a remaining transaction reports a different fatal failure for it"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the database keeps the disk write error as its cause"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:reportFailure"
+                ]
+              },
+              {
+                "title": "A failure that cannot be limited takes the engine out of use",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the engine is usable"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "a failure of this database cannot be limited to it"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a transaction working with it reports a fatal failure"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the database is out of use"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the whole engine is out of use with this cause"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:reportFailure"
+                ]
+              },
+              {
+                "title": "Only a transaction or connection that works with the database can report",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a transaction does not work with the database"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "it reports a fatal failure for that database"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the report is not valid, because failures come only from work on that database"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:reportFailure"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "inv:state": {
+      "version": "sha256:77b9198c81da0227",
+      "title": "Attachment Consistency",
+      "description": "Every name stands for a database that is open. Every open database has an ID that was handed out, and it either has a name or is still worked with. No two open databases occupy the same file (REQ-22)."
+    },
+    "module": {
+      "version": "sha256:b91efa80ed081e13",
+      "title": "Database Attachment",
+      "summary": "Decides which opened database a name stands for, which file each opened database occupies, and which databases are out of use after a fatal failure. One file is never opened twice at the same time (REQ-22), a detached database frees its name at once but keeps its file until its last user is done (REQ-23), and a damaged database refuses all work and keeps reporting the original failure (REQ-20, REQ-21). These rules cover databases attached for writing. Read-only sharing of one file and access from other processes are not covered."
+    },
+    "op:attach": {
+      "version": "sha256:18c0d40bc3147729",
+      "title": "Attach a Database",
+      "description": "Opens a file under a name and returns a new opened database ID. The request is refused if the name is taken or if the file is still open, even when only a detached database still holds it (REQ-22). If the whole engine is out of use, nothing is opened and the original cause is returned (REQ-20). A refused request changes nothing."
+    },
+    "op:detach": {
+      "version": "sha256:519f50c4e8a56c1a",
+      "title": "Detach a Database",
+      "description": "Frees an attached name at once, so another database can use it. The database stays open, and its file stays reserved, until the last transaction or connection working with it is done (REQ-23)."
+    },
+    "op:leave": {
+      "version": "sha256:4d8b74bfcf7dcb4c",
+      "title": "Stop Working with a Database",
+      "description": "A transaction or connection that works with the database ends its work. If the database has already been detached and this was the last one, the database is closed and its file is released (REQ-23)."
+    },
+    "op:reportFailure": {
+      "version": "sha256:81140245e426b217",
+      "title": "Report a Fatal Failure",
+      "description": "Takes the database out of use after a fatal failure reported by a transaction or connection that works with it. The mark goes to the database that was actually worked with, even if it has been detached or its name now stands for another database (REQ-21). A database that is already out of use keeps its first cause. If the failure cannot be limited to this database, the whole engine goes out of use as well and keeps the first such cause (REQ-20)."
+    },
+    "op:undoAttach": {
+      "version": "sha256:832d2575d43bca5d",
+      "title": "Undo an Attach",
+      "description": "Reverses an attach that was rolled back. The name is freed only if it still stands for the database that this attach opened. If the name has since been given to another database, that database keeps it. The file of the undone attach is released once nobody works with that database (REQ-23)."
+    },
+    "op:use": {
+      "version": "sha256:d12539bc9441b5ed",
+      "title": "Start Working with a Database",
+      "description": "Registers a transaction or connection with the database that an attached name stands for. If the database has had a fatal failure, or the whole engine is out of use, the request is turned away with the original cause (REQ-20). When both apply, the database's own cause is reported. The name must be attached."
+    },
+    "state:Attachments": {
+      "version": "sha256:b953db0a3d4afb31",
+      "title": "Attached Databases",
+      "description": "The names in use, the databases currently open, every database ID handed out so far, and whether the whole engine is out of use. At startup nothing is attached and the engine is usable."
+    },
+    "type:Cause": {
+      "version": "sha256:26af48edd1c5407d",
+      "title": "Failure Cause",
+      "description": "The original fatal error, reported to everyone who later tries to use the affected database or the engine."
+    },
+    "type:DatabaseId": {
+      "version": "sha256:000b2e5881220ee5",
+      "title": "Opened Database ID",
+      "description": "Identifies one opening of a database. Attaching the same file again later always gives a new ID, so work on an earlier opening is never mistaken for work on the current one."
+    },
+    "type:File": {
+      "version": "sha256:3cc5e1ad924cc833",
+      "title": "Database File",
+      "description": "The file on disk that an attached database occupies while it is open."
+    },
+    "type:Name": {
+      "version": "sha256:0d7f884f2bfaea8a",
+      "title": "Database Name",
+      "description": "The alias under which SQL refers to an attached database."
+    },
+    "type:Opened": {
+      "version": "sha256:dd43241c1b694c1b",
+      "title": "Opened Database",
+      "description": "What is known about one opened database: the file it occupies, the transactions and connections still working with it, and its first fatal failure, if there was one."
+    },
+    "type:OutOfUse": {
+      "version": "sha256:2a53f704b9abc9a8",
+      "title": "Out of Use",
+      "description": "The answer when the database, or the whole engine, has suffered a fatal failure. It carries the cause of the failure that first took the database or the engine out of use (REQ-20)."
+    },
+    "type:Refused": {
+      "version": "sha256:61d1b37534a5ef0e",
+      "title": "Attachment Refused",
+      "description": "The answer to an attach request whose name is already taken or whose file is still open.",
+      "quotes": {
+        "Refused": "Attachment refused"
+      }
+    },
+    "type:User": {
+      "version": "sha256:b3e319d51ba8fb16",
+      "title": "Transaction or Connection",
+      "description": "A transaction or connection that works with an opened database. The database stays open until all of them are done, even after it has been detached."
+    }
+  }
+}

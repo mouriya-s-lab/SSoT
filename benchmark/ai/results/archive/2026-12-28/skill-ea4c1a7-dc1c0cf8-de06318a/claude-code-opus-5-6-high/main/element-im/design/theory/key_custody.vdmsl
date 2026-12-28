@@ -1,0 +1,32 @@
+-- @title: Sealed Backup Key
+-- Value algebra relating a sealed account secret to the message key backup it can open.
+-- Ciphers and recovery key formats stay out; only which backup a sealed secret opens is stated.
+module key_custody
+exports
+  types
+    BackupLabel; struct Envelope
+  functions
+    seal : BackupLabel +> Envelope;
+    opens : Envelope * BackupLabel +> bool;
+    law_sealOpensOnlyItsBackup : BackupLabel * BackupLabel +> bool
+definitions
+types
+  -- The public half identifying one backup key.
+  BackupLabel = token;
+  -- An account has one recovery key at a time, and only that key opens the envelope.
+  -- The content is visible here so that the rules can say which backup an envelope opens; the homeserver cannot read it.
+  Envelope ::
+    holds : BackupLabel;
+
+functions
+  seal : BackupLabel +> Envelope
+  seal(label) == mk_Envelope(label);
+
+  -- REQ-25: recovery works only when the sealed secret belongs to the backup being opened.
+  opens : Envelope * BackupLabel +> bool
+  opens(e, label) == e.holds = label;
+
+  law_sealOpensOnlyItsBackup : BackupLabel * BackupLabel +> bool
+  law_sealOpensOnlyItsBackup(a, b) == opens(seal(a), b) <=> a = b
+  post RESULT;
+end key_custody

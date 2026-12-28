@@ -1,0 +1,68 @@
+-- @title: Encrypted Key Vault
+-- Keeps the versioned message key backups and the sealed secret of one account.
+-- Precision stops at which backup is active and what is stored; the vault cannot open what it keeps.
+module elementIm_homeserver_keyVault
+imports
+  from key_custody
+    types BackupLabel; Envelope
+exports
+  types
+    BackupNo; struct Holdings; struct UploadOutcome
+  functions
+    activeIn : map BackupNo to key_custody`BackupLabel * nat +> [BackupNo]
+  operations
+    createBackup : key_custody`BackupLabel ==> BackupNo;
+    deleteBackup : BackupNo ==> ();
+    uploadKeys : BackupNo ==> UploadOutcome;
+    storeEnvelope : key_custody`Envelope ==> ();
+    describe : () ==> Holdings
+definitions
+types
+  BackupNo = nat1;
+  UploadOutcome = <Stored> | <Superseded> | <Unknown>;
+  -- What any device of the account can see: the active backup and the sealed secret, if present.
+  Holdings ::
+    backup   : [key_custody`BackupLabel]
+    envelope : [key_custody`Envelope];
+
+state Vault of
+  backups  : map BackupNo to key_custody`BackupLabel
+  newest   : nat
+  envelope : [key_custody`Envelope]
+inv mk_Vault(bs, n, -) == forall b in set dom bs & b <= n
+init v == v = mk_Vault({|->}, 0, nil)
+end
+
+functions
+  -- REQ-24: only the newest backup ever made can be active; once it is deleted, no backup is.
+  activeIn : map BackupNo to key_custody`BackupLabel * nat +> [BackupNo]
+  activeIn(bs, n) == if n in set dom bs then n else nil;
+
+operations
+  -- REQ-24: a new backup becomes the active one at once, and its number was never used before.
+  createBackup(label : key_custody`BackupLabel) b : BackupNo
+  ext wr backups, newest
+  post b > newest~ and newest = b and
+       backups = backups~ munion {b |-> label};
+
+  -- REQ-24: deleting the active backup does not make an earlier one writable again.
+  -- REQ-26: deleting may be repeated, so an interrupted removal can be completed by trying again.
+  deleteBackup(b : BackupNo)
+  ext wr backups
+  post backups = {b} <-: backups~;
+
+  -- REQ-24: only the active backup accepts message keys.
+  uploadKeys(b : BackupNo) r : UploadOutcome
+  ext rd backups, newest
+  post r = (if b not in set dom backups then <Unknown>
+            elseif activeIn(backups, newest) = b then <Stored>
+            else <Superseded>);
+
+  storeEnvelope(e : key_custody`Envelope)
+  ext wr envelope
+  post envelope = e;
+
+  describe() r : Holdings
+  ext rd backups, newest, envelope
+  post r = mk_Holdings(if activeIn(backups, newest) = nil then nil else backups(newest), envelope);
+end elementIm_homeserver_keyVault

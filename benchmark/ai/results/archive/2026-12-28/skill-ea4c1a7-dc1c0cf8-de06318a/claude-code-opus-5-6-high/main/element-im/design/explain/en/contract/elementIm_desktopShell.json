@@ -1,0 +1,255 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "elementIm_desktopShell",
+  "items": {
+    "field:kept": {
+      "version": "sha256:14eedf190e2e534c",
+      "title": "Kept Keys",
+      "description": "For each saved session, the key that protects it. A session has at most one key."
+    },
+    "gherkin": {
+      "version": "sha256:c230080aa4d3f0a2",
+      "title": "Desktop Session Protection",
+      "gherkin": {
+        "feature": "Desktop Session Protection",
+        "background": [
+          {
+            "keyword": "Given",
+            "text": "a desktop installation that keeps the protecting keys of saved sessions"
+          }
+        ],
+        "rules": [
+          {
+            "title": "A kept key is never replaced",
+            "description": "Creating a key works only when the session has none (REQ-32).",
+            "sourceKeys": [
+              "op:createKey"
+            ],
+            "scenarios": [
+              {
+                "title": "The session has no key yet",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a saved session without a protecting key"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a key is created for the session"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the new key is returned and kept for the session"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:createKey"
+                ]
+              },
+              {
+                "title": "The session already has a key",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a saved session with a protecting key"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a key is created for the session again"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the caller is told that a key is already kept"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the existing key stays unchanged"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:createKey"
+                ]
+              },
+              {
+                "title": "An unreadable key is not overwritten",
+                "kind": "forbidden",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a saved session whose protecting key cannot be read right now"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a key is created for the session"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the existing key is not replaced"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:createKey"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "A missing key and an unreadable key are told apart",
+            "description": "The user does not lose a valid session over a temporary problem (REQ-32).",
+            "sourceKeys": [
+              "op:fetchKey"
+            ],
+            "scenarios": [
+              {
+                "title": "A key is kept",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a saved session with a protecting key"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the key is fetched"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "either the key is returned or it is reported as unreadable right now"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "it is never reported as missing"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:fetchKey"
+                ]
+              },
+              {
+                "title": "No key is kept",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a saved session without a protecting key"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the key is fetched"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the key is reported as missing"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:fetchKey"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Discarding affects only one session",
+            "description": "Keys of other sessions are left alone.",
+            "sourceKeys": [
+              "op:discardKey"
+            ],
+            "scenarios": [
+              {
+                "title": "A session key is discarded",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "two saved sessions that each have a protecting key"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the key of the first session is discarded"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the first session has no key"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the second session keeps its key"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:discardKey"
+                ]
+              },
+              {
+                "title": "There is nothing to discard",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a saved session without a protecting key"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "its key is discarded"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "nothing changes"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:discardKey"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:99605fab49bc739b",
+      "title": "Desktop Session Protection",
+      "summary": "On a desktop installation, a key protects the saved session of the user. This makes sure that a key which is only temporarily unreadable is never mistaken for a missing one and never replaced (REQ-32). Search and media access are not covered."
+    },
+    "op:createKey": {
+      "version": "sha256:31a59be2c645e7f4",
+      "title": "Create a Protecting Key",
+      "description": "Creates and keeps a new key for a saved session that has none. If a key is already kept, it stays unchanged and the caller is told so, even when that key cannot be read right now (REQ-32).",
+      "quotes": {
+        "AlreadyKept": "A key is already kept"
+      }
+    },
+    "op:discardKey": {
+      "version": "sha256:998e21bd99750fba",
+      "title": "Discard the Protecting Key",
+      "description": "Removes the key of one saved session. Keys of other sessions stay. Nothing changes if the session has no key."
+    },
+    "op:fetchKey": {
+      "version": "sha256:faaf9f223b8c9183",
+      "title": "Fetch the Protecting Key",
+      "description": "Returns the key of a saved session. If the key exists but cannot be read right now, it is reported as unreadable, never as missing. It is reported as missing only when no key is kept (REQ-32).",
+      "quotes": {
+        "Absent": "No key is kept",
+        "Unreadable": "Key exists but cannot be read right now"
+      }
+    },
+    "state:Keychain": {
+      "version": "sha256:704c656e18ee912d",
+      "title": "Protecting Keys on This Desktop",
+      "description": "The protecting keys kept on this desktop. A new installation starts with none."
+    },
+    "type:ProtectingKey": {
+      "version": "sha256:614b5888f77e3950",
+      "title": "Protecting Key",
+      "description": "The key that protects a saved session on this desktop."
+    },
+    "type:SessionRef": {
+      "version": "sha256:50547822b88135ce",
+      "title": "Saved Session",
+      "description": "Identifies one saved session on this desktop."
+    }
+  }
+}

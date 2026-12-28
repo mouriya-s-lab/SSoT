@@ -1,0 +1,119 @@
+model {
+  extend elementIm.homeserver {
+    federationGateway = component 'Federation Gateway' {
+      description 'Checks where remote traffic comes from, fetches what is missing, and limits what other servers may read'
+      metadata {
+        group 'Room history'
+      }
+    }
+    membership = component 'Room Membership' {
+      description 'Carries out joins, invites, and departures of local users, inside or outside a room'
+      metadata {
+        group 'Room history'
+      }
+    }
+    roomAuthority = component 'Room Authority' {
+      #contract
+      description 'Decides which events a room allows and settles the state of the room from its branches'
+      metadata {
+        group 'Room history'
+      }
+    }
+    eventLog = component 'Event Log' {
+      #contract
+      description 'Numbers and records events and tells readers how far writing is complete'
+      metadata {
+        group 'Room history'
+      }
+    }
+    clientSync = component 'Client Sync' {
+      #contract
+      description 'Answers each client with what changed since its last answer'
+      metadata {
+        group 'Serving and forwarding'
+      }
+    }
+    outbound = component 'Outbound Notices' {
+      description 'Forwards new events to bridges, bots, and push services'
+      metadata {
+        group 'Serving and forwarding'
+      }
+    }
+    keyDirectory = component 'Key Directory' {
+      #contract
+      description 'Publishes public device keys, hands out single-use keys, and relays encrypted device messages'
+      metadata {
+        group 'Accounts and keys'
+      }
+    }
+    keyVault = component 'Encrypted Key Vault' {
+      #contract
+      description 'Keeps encrypted message key backups and encrypted account secrets it cannot open'
+      metadata {
+        group 'Accounts and keys'
+      }
+    }
+    accounts = component 'Accounts & Files' {
+      description 'Manages accounts, signed-in devices, and uploaded files'
+      metadata {
+        group 'Accounts and keys'
+      }
+    }
+  }
+
+  remoteServers -> elementIm.homeserver.federationGateway 'Submits events and asks for history or keys'
+  elementIm.homeserver.federationGateway -> remoteServers 'Sends events and requests history or keys'
+  elementIm.homeserver.federationGateway -> elementIm.homeserver.roomAuthority 'Submits remote events for judgement'
+  elementIm.homeserver.federationGateway -> elementIm.homeserver.membership 'Hands over direct invites'
+  elementIm.homeserver.federationGateway -> elementIm.homeserver.keyDirectory 'Forwards device key requests'
+  elementIm.homeserver.federationGateway -> elementIm.homeserver.eventLog 'Reads events to send and history to serve'
+  elementIm.homeserver.membership -> elementIm.homeserver.federationGateway 'Joins and declines through another server'
+  elementIm.homeserver.membership -> elementIm.homeserver.roomAuthority 'Submits local membership changes'
+  elementIm.homeserver.membership -> identityServer 'Invites by email or phone'
+  elementIm.homeserver.roomAuthority -> elementIm.homeserver.eventLog 'Hands over judged events'
+  elementIm.homeserver.roomAuthority -> elementIm.workers 'Hands events to the worker that records them'
+  elementIm.workers -> elementIm.homeserver.roomAuthority 'Hands back requests it cannot decide'
+  elementIm.homeserver.eventLog -> elementIm.database 'Records events and room state'
+  elementIm.homeserver.eventLog -> elementIm.replication 'Announces completed writing'
+  elementIm.homeserver.clientSync -> elementIm.replication 'Follows completed writing'
+  elementIm.homeserver.clientSync -> elementIm.homeserver.eventLog 'Reads events and room state'
+  elementIm.homeserver.outbound -> elementIm.homeserver.eventLog 'Reads new events'
+  elementIm.homeserver.outbound -> appServices 'Pushes room events'
+  elementIm.homeserver.outbound -> pushGateway 'Sends notifications'
+  elementIm.webApp -> elementIm.homeserver.clientSync 'Asks for changes'
+  elementIm.webApp -> elementIm.homeserver.roomAuthority 'Sends events'
+  elementIm.webApp -> elementIm.homeserver.membership 'Joins, invites, and leaves'
+  appServices -> elementIm.homeserver.roomAuthority 'Sends events for managed users'
+  admin -> elementIm.homeserver.eventLog 'Purges old history'
+
+  admin -> elementIm.homeserver.accounts 'Manages accounts'
+  elementIm.webApp -> elementIm.homeserver.accounts 'Manages the session and files'
+  elementIm.webApp -> elementIm.homeserver.keyDirectory 'Publishes and requests device keys'
+  elementIm.webApp -> elementIm.homeserver.keyVault 'Manages encrypted backups'
+  elementIm.homeserver.accounts -> elementIm.homeserver.keyDirectory 'Withdraws keys of removed devices'
+  elementIm.homeserver.accounts -> authService 'Checks user access'
+  elementIm.homeserver.accounts -> elementIm.database 'Records accounts and devices'
+  elementIm.homeserver.accounts -> elementIm.media 'Stores and serves files'
+  elementIm.homeserver.keyDirectory -> elementIm.database 'Records public keys'
+  elementIm.homeserver.keyDirectory -> elementIm.homeserver.federationGateway 'Announces device changes to other servers'
+  elementIm.homeserver.keyVault -> elementIm.database 'Records encrypted backups'
+}
+
+views {
+  view homeserverRoomView of elementIm.homeserver {
+    title 'Synapse Homeserver Components: Rooms'
+    description 'How the homeserver judges, records, and serves room events coming from clients and other servers'
+    include *
+    exclude elementIm.homeserver.keyDirectory, elementIm.homeserver.keyVault, elementIm.homeserver.accounts
+    exclude elementIm.media, authService
+  }
+
+  view homeserverKeyView of elementIm.homeserver {
+    title 'Synapse Homeserver Components: Accounts and Keys'
+    description 'How the homeserver keeps accounts, public device keys, and encrypted backups for clients and other servers'
+    include *
+    exclude elementIm.homeserver.membership, elementIm.homeserver.roomAuthority, elementIm.homeserver.eventLog
+    exclude elementIm.homeserver.clientSync, elementIm.homeserver.outbound
+    exclude elementIm.workers, elementIm.replication, identityServer, appServices, pushGateway
+  }
+}

@@ -1,0 +1,166 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "device_trust",
+  "items": {
+    "fn:law_everyDeviceReceives": {
+      "version": "sha256:74576910e1f3f013",
+      "title": "每台设备都能收到消息密钥",
+      "description": "无论设备多可疑、身份如何变更，设备都能收到消息密钥。"
+    },
+    "fn:mayReceiveKeys": {
+      "version": "sha256:ae0f8bf8602fe87d",
+      "title": "这台设备能否收到消息密钥？",
+      "description": "本方案中始终可以。设备是否经过担保、联系人的身份是否变更，都不影响结果。排除未验证的设备被视为用户可以自行开启的设置，不属于这条规则。REQ-27、REQ-28"
+    },
+    "gherkin": {
+      "version": "sha256:61e8099462709cb1",
+      "gherkin": {
+        "feature": "只提醒用户时，谁能收到消息密钥",
+        "narrative": "消息总会发给列出的所有设备，收到提醒后如何处理由用户决定。",
+        "rules": [
+          {
+            "title": "联系人的每台设备都能收到消息密钥",
+            "description": "REQ-27、REQ-28",
+            "scenarios": [
+              {
+                "title": "设备已由本人担保",
+                "kind": "law",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小王的身份没有变"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "小王为自己的手机做了担保"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "小李给小王发消息"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "小王的手机收到消息密钥"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:mayReceiveKeys",
+                  "fn:law_everyDeviceReceives"
+                ]
+              },
+              {
+                "title": "设备未经担保",
+                "kind": "law",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小王的身份没有变"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "小王名下列出了一台未经小王担保的笔记本电脑"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "小李给小王发消息"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "这台笔记本电脑同样收到消息密钥"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:mayReceiveKeys",
+                  "fn:law_everyDeviceReceives"
+                ]
+              },
+              {
+                "title": "身份已变更，原身份未核实过",
+                "kind": "law",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小李从未核实过小王的身份"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "主服务器现在给出了小王的另一个身份"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "小李给小王发消息"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "小王名下列出的所有设备仍会收到消息密钥"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:mayReceiveKeys",
+                  "fn:law_everyDeviceReceives"
+                ]
+              },
+              {
+                "title": "身份已变更，原身份曾核实过",
+                "kind": "law",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小李核实过小王的身份"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "主服务器现在给出了小王的另一个身份"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "小李给小王发消息"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "小王名下列出的所有设备仍会收到消息密钥"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:mayReceiveKeys",
+                  "fn:law_everyDeviceReceives"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:24038db4d084a9a2",
+      "title": "谁能收到消息密钥：设计方案（warnOnly）",
+      "summary": "设计方案（warnOnly）：联系人的每台设备都能收到消息密钥，遇到可疑设备时只提醒用户。",
+      "description": "每条新的加密消息都有一个消息密钥，只有收到它的设备才能读到消息。这里决定联系人的哪些设备可以收到。产品尚未决定要严格到什么程度，因此有三种设计方案。本方案不排除任何设备。联系人名下列出的所有设备都能读到消息，即使设备未经担保，或者已核实的身份发生了变更，也是如此。用户只会收到提醒。另外两种方案会在其中一些情况下停止发送。"
+    },
+    "type:ContactStanding": {
+      "version": "sha256:25fe7c714a0f0b9c",
+      "title": "联系人的身份是否变了？",
+      "description": "说明主服务器给出的身份是否仍是用户所信赖的那一个。在用户接受或核实新身份之前，一直算作已变更。如果用户曾与联系人核实过原来的身份，这种变更就更值得警惕。",
+      "quotes": {
+        "Unchanged": "身份未变",
+        "ChangedUnconfirmed": "身份已变更，原身份未核实过",
+        "ChangedConfirmed": "身份已变更，原身份曾核实过"
+      }
+    },
+    "type:DeviceStanding": {
+      "version": "sha256:58a5758547b3f274",
+      "title": "设备是否已由本人担保？",
+      "description": "说明应用目前所知的联系人身份是否为这台设备签过名。没有这个签名的设备，有可能是别人的。",
+      "quotes": {
+        "Vouched": "已由本人担保",
+        "Unvouched": "未经担保"
+      }
+    },
+    "value:refused": {
+      "version": "sha256:c14c18bd10bb7253",
+      "title": "设备收不到消息密钥的情况",
+      "description": "本方案中没有这种情况。任何设备在任何情况下都能收到消息密钥。"
+    }
+  }
+}

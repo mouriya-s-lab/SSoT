@@ -1,0 +1,38 @@
+-- @title: Message Key Recipients
+-- Value algebra deciding which devices of a contact may receive the key of a new message.
+-- Undecided point: how strict the client is with devices it cannot attribute. This variant: only devices signed by the identity of the contact receive the key, and none while a confirmed identity has changed.
+module device_trust
+exports
+  types
+    struct DeviceStanding; struct ContactStanding
+  functions
+    mayReceiveKeys : DeviceStanding * ContactStanding +> bool;
+    law_brokenConfirmationGetsNothing : DeviceStanding +> bool;
+    law_unvouchedGetsNothing : ContactStanding +> bool
+definitions
+types
+  -- Whether the identity the client knows for the contact has signed the device.
+  DeviceStanding = <Vouched> | <Unvouched>;
+  -- An identity counts as changed until the user accepts or confirms the new one.
+  -- ChangedConfirmed: the user had compared the earlier identity with the contact in person.
+  ContactStanding = <Unchanged> | <ChangedUnconfirmed> | <ChangedConfirmed>;
+
+values
+  -- Combinations that never receive a key.
+  refused : set of (DeviceStanding * ContactStanding) =
+    {mk_(<Vouched>, <ChangedConfirmed>), mk_(<Unvouched>, <ChangedConfirmed>),
+     mk_(<Unvouched>, <Unchanged>), mk_(<Unvouched>, <ChangedUnconfirmed>)};
+
+functions
+  -- REQ-27, REQ-28: unvouched devices are always refused, and so is a contact whose confirmed identity changed.
+  mayReceiveKeys : DeviceStanding * ContactStanding +> bool
+  mayReceiveKeys(d, c) == mk_(d, c) not in set refused;
+
+  law_brokenConfirmationGetsNothing : DeviceStanding +> bool
+  law_brokenConfirmationGetsNothing(d) == not mayReceiveKeys(d, <ChangedConfirmed>)
+  post RESULT;
+
+  law_unvouchedGetsNothing : ContactStanding +> bool
+  law_unvouchedGetsNothing(c) == not mayReceiveKeys(<Unvouched>, c)
+  post RESULT;
+end device_trust

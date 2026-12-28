@@ -1,0 +1,449 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "elementIm_webApp_deviceTrust",
+  "items": {
+    "field:pins": {
+      "version": "sha256:dc5aa30b2923d501",
+      "title": "Contacts and their identities",
+      "description": "For each contact: the identity presented last, the identity the user relies on, and whether it is confirmed."
+    },
+    "fn:contactStanding": {
+      "version": "sha256:e11918b7c184cbf7",
+      "title": "Has the contact's identity changed?",
+      "description": "The identity is unchanged if the homeserver presents the one the user relies on. Otherwise it has changed, and it matters whether the user had confirmed the earlier one. If the homeserver goes back to presenting the earlier identity, it counts as unchanged again."
+    },
+    "fn:deviceStanding": {
+      "version": "sha256:34a88fce026f92fd",
+      "title": "Is the device vouched for?",
+      "description": "A device is vouched for if it is signed by the identity presented last for the contact. While a false identity is presented, devices signed by that false identity therefore count as vouched for. This is why the app also checks whether the identity has changed."
+    },
+    "gherkin": {
+      "version": "sha256:05bc6e54243989b6",
+      "gherkin": {
+        "feature": "Relying on a contact's identity",
+        "narrative": "The homeserver can claim anything about a contact. The user decides which identity to rely on.",
+        "rules": [
+          {
+            "title": "A changed identity is noticed but never taken over by itself",
+            "description": "REQ-1",
+            "scenarios": [
+              {
+                "title": "First contact",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Alice's app has never seen Bob before"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the homeserver presents an identity for Bob"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "Alice relies on this identity for Bob"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "Bob does not count as confirmed"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:observeIdentity"
+                ]
+              },
+              {
+                "title": "The identity of a known contact changes",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Alice has confirmed Bob's identity"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the homeserver presents a different identity for Bob"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "Bob's identity counts as changed"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the identity Alice confirmed stays on record"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:observeIdentity",
+                  "fn:contactStanding"
+                ]
+              },
+              {
+                "title": "The earlier identity comes back",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Alice relies on an identity for Bob"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the homeserver has presented a different one"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the homeserver presents the earlier identity again"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "Bob's identity counts as unchanged"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:observeIdentity",
+                  "fn:contactStanding"
+                ]
+              },
+              {
+                "title": "Replacing a confirmed identity without asking",
+                "kind": "forbidden",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Alice has confirmed Bob's identity"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the homeserver presents a different identity for Bob"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the app must never treat the new identity as confirmed"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:observeIdentity"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "The user accepts or confirms exactly the identity they have seen",
+            "description": "REQ-1",
+            "scenarios": [
+              {
+                "title": "Accepting a changed identity",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Bob's identity has changed and Alice has been shown the new one"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "Alice accepts the new identity"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "Alice relies on the new identity"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "Bob does not count as confirmed"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:acceptIdentity"
+                ]
+              },
+              {
+                "title": "Accepting an identity that has not changed",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Alice has confirmed Bob's identity"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the homeserver still presents the same identity"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "Alice tries to accept this identity"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "this is refused"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "Bob still counts as confirmed"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:acceptIdentity"
+                ]
+              },
+              {
+                "title": "Confirming a contact",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the homeserver presents Bob's real identity"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "Alice has compared it with Bob in person"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "Alice confirms Bob"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "Bob counts as confirmed with this identity"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:confirmContact"
+                ]
+              },
+              {
+                "title": "The identity changes while the user is accepting",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Alice is looking at a new identity for Bob"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the homeserver now presents yet another one"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "Alice accepts that identity"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "nothing is accepted"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:acceptIdentity"
+                ]
+              },
+              {
+                "title": "The identity changes while the user is comparing",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Alice is comparing Bob's identity with Bob"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the homeserver now presents a different one"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "Alice confirms the identity compared with Bob"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "nothing is confirmed"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:confirmContact"
+                ]
+              },
+              {
+                "title": "The contact is unknown",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Alice's app has never seen an identity for Bob"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "Alice tries to accept or confirm Bob's identity"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "this is refused"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:acceptIdentity",
+                  "op:confirmContact"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "The user is warned when a message may reach the wrong device",
+            "description": "REQ-1",
+            "scenarios": [
+              {
+                "title": "Nothing unusual",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Bob's identity is unchanged"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "Bob has vouched for all their listed devices"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "Alice sends Bob a message"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "all of Bob's listed devices receive the message key"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "Alice is not warned"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:chooseReaders"
+                ]
+              },
+              {
+                "title": "The identity has changed",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the homeserver presents a different identity for Bob than the one Alice relies on"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "Alice sends Bob a message"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "Alice is warned"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the design option chosen decides which devices receive the message key"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:chooseReaders",
+                  "fn:contactStanding"
+                ]
+              },
+              {
+                "title": "A device that receives the key is not vouched for",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Bob's identity is unchanged"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "a laptop that Bob has not vouched for is allowed to receive the message key"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "Alice sends Bob a message"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "Alice is warned"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:chooseReaders",
+                  "fn:deviceStanding"
+                ]
+              },
+              {
+                "title": "The device list is outdated",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "Alice's app received a device list for Bob"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the homeserver has presented a different identity for Bob since then"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the app tries to send with the old device list"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the old list is not used"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:chooseReaders"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:4dd147c663107bf8",
+      "title": "Which identities the user relies on",
+      "summary": "Notices when the homeserver presents a different identity for a contact, and never relies on it without the user's decision.",
+      "description": "The app remembers the identity it has seen for each contact and what the user has accepted or confirmed. Everything the homeserver says about a contact counts only as a claim. A changed identity is therefore noticed and reported, and it never quietly replaces the one the user relies on. There is one limit: the first identity seen for a contact is taken as it comes. Which devices then receive message keys depends on the design option chosen."
+    },
+    "op:acceptIdentity": {
+      "version": "sha256:30dcc824ade31812",
+      "title": "Accept an identity without confirming it",
+      "description": "After a contact's identity has changed, the user decides to rely on the new identity shown to them. Only that identity can be accepted. If the homeserver has presented another one in the meantime, nothing is accepted. A contact who was confirmed under the earlier identity no longer counts as confirmed. An identity that has not changed cannot be accepted again, so a contact loses their confirmation only after a real change. REQ-1"
+    },
+    "op:chooseReaders": {
+      "version": "sha256:4d26b616fe084d4e",
+      "title": "Choose which devices can read a message",
+      "description": "Decides which of the contact's devices receive the message key, following the design option chosen. The user is warned if the contact's identity has changed, or if a device that receives the key is not vouched for. A device that is merely left out does not cause a warning. A device list that comes with an outdated identity is not used. REQ-1"
+    },
+    "op:confirmContact": {
+      "version": "sha256:bd737dbd8b4f0fa9",
+      "title": "Confirm a contact",
+      "description": "The user has compared the identity with the contact, for example in person, and confirms it. Only the identity they compared can be confirmed. If the homeserver has presented another one in the meantime, nothing is confirmed. REQ-1"
+    },
+    "op:observeIdentity": {
+      "version": "sha256:201c8c328b58cc5d",
+      "title": "Notice the identity presented for a contact",
+      "description": "The app notes the identity the homeserver presents for a contact. For a new contact, the user relies on it from then on, but it is not confirmed. For a known contact, a different identity is only noted. It never replaces what the user accepted or confirmed. REQ-1"
+    },
+    "state:Contacts": {
+      "version": "sha256:1b31c6927cabcc39",
+      "title": "Remembered contacts",
+      "description": "What the app remembers about all contacts. It starts empty."
+    },
+    "type:Pin": {
+      "version": "sha256:c18bd94a466a4055",
+      "title": "What the app remembers about a contact",
+      "description": "The identity presented last, the identity the user relies on, and whether the user has confirmed that identity with the contact."
+    },
+    "type:Selection": {
+      "version": "sha256:96c203021904ecbe",
+      "title": "Outcome of sending",
+      "description": "The devices that receive the message key, and whether the user is warned.",
+      "quotes": {
+        "Quiet": "No warning",
+        "Warned": "The user is warned"
+      }
+    }
+  }
+}

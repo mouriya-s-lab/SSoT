@@ -1,0 +1,767 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "duckdb_engine_tableStorage",
+  "items": {
+    "field:ready": {
+      "version": "sha256:81fddcbfe2832c0c",
+      "title": "Ready Indexes",
+      "description": "The indexes that answer lookups, each marked as unique or as allowing duplicates. An index that is still being built is not listed."
+    },
+    "field:rows": {
+      "version": "sha256:9c21c30cf4fd741b",
+      "title": "Stored Rows",
+      "description": "All committed rows, including rows that were deleted or updated since but may still be seen by older snapshots."
+    },
+    "fn:claimedBy": {
+      "version": "sha256:412b52f927381eb0",
+      "title": "Rows a Transaction Is Changing",
+      "description": "The rows that a given open transaction has deleted or updated and not yet committed."
+    },
+    "fn:committed": {
+      "version": "sha256:56b68173d78e79ca",
+      "title": "Table After a Commit",
+      "description": "The rows as they stand after a commit: the rows the transaction deleted or updated end at the commit's position, and its new rows start there."
+    },
+    "fn:distinctKeys": {
+      "version": "sha256:8bb7fd679b2428e5",
+      "title": "No Duplicate Keys",
+      "description": "Whether every row in a given set of rows has a key of its own."
+    },
+    "fn:live": {
+      "version": "sha256:d73268539530af7a",
+      "title": "Current Rows",
+      "description": "The rows that no committed transaction has deleted or updated. Rows being changed by an open transaction are included."
+    },
+    "fn:seenAt": {
+      "version": "sha256:5f6adbc24a769dfa",
+      "title": "Row Visible to a Snapshot",
+      "description": "Whether a snapshot sees a row. It does if the row was added at or before the snapshot's position and was not ended at or before that position."
+    },
+    "fn:withoutClaims": {
+      "version": "sha256:42164addca4f2a22",
+      "title": "Rows Set Free Again",
+      "description": "The rows as they stand after a transaction gives up its pending deletes and updates. The affected rows are current again and other transactions may change them."
+    },
+    "gherkin": {
+      "version": "sha256:62b25fb49fc25b20",
+      "gherkin": {
+        "feature": "Table and Index Storage",
+        "narrative": "Row conflicts, commits, index builds, and index lookups on one table (REQ-15, REQ-16, REQ-17, REQ-18, REQ-19, REQ-40, REQ-41).",
+        "rules": [
+          {
+            "title": "Unique keys stay unique",
+            "description": "A ready unique index guarantees that no two current rows share a key.",
+            "sourceKeys": [
+              "inv:state"
+            ],
+            "scenarios": [
+              {
+                "title": "Two current rows never share a key under a unique index",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a unique index on the customer number is ready"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "two current rows would both hold customer number 42"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "this situation is ruled out, because the unique index promises at most one current row per key"
+                  }
+                ],
+                "sourceKeys": [
+                  "inv:state"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Delete or update a row",
+            "description": "Two transactions that change the same row conflict, whichever columns they change (REQ-15).",
+            "sourceKeys": [
+              "op:claimRow"
+            ],
+            "scenarios": [
+              {
+                "title": "Reserve a row that nobody else is changing",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a transaction sees a current row in its snapshot"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the transaction updates the row"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the row is reserved for this transaction"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:claimRow"
+                ]
+              },
+              {
+                "title": "Conflict with a transaction that is still open",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "another open transaction has already updated the row"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a transaction that sees the row deletes it"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the answer is a conflict"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the row stays reserved for the other transaction"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:claimRow"
+                ]
+              },
+              {
+                "title": "Conflict with a transaction that committed after the snapshot",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "another transaction updated the row and committed after this transaction's snapshot was taken"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "this transaction updates the same row"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the answer is a conflict"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the table does not change"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:claimRow"
+                ]
+              },
+              {
+                "title": "Change the same row twice in one transaction",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a transaction has already updated a row"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the same transaction deletes that row"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the row stays reserved for this transaction"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:claimRow"
+                ]
+              },
+              {
+                "title": "A row outside the snapshot cannot be changed",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a row was added after the transaction's snapshot was taken"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the transaction asks to update that row"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the request is not valid, because a transaction can change only rows that its snapshot sees"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:claimRow"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Commit row changes",
+            "description": "All changes take effect together or not at all (REQ-16, REQ-18, REQ-19, REQ-40).",
+            "sourceKeys": [
+              "op:publish"
+            ],
+            "scenarios": [
+              {
+                "title": "Commit an update in one step",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a transaction has updated a row"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "its new version has a key that no other current row holds"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the transaction commits at position 8"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the old row ends at position 8 and the new row starts at position 8"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "every ready index reflects both changes"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:publish"
+                ]
+              },
+              {
+                "title": "Reject a duplicate key at commit",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a unique index is ready and a current row holds key 42"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "a transaction adds another row with key 42 and has deleted an unrelated row"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the transaction commits"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the commit is rejected because of a duplicate key"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the new row is not in the table and the unrelated row is current again"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "other transactions keep using the table"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:publish"
+                ]
+              },
+              {
+                "title": "Reuse the key of a row deleted in the same transaction",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a unique index is ready and one current row holds key 42"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "a transaction has deleted that row and adds a new row with key 42"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the transaction commits"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the commit succeeds, because only the new row is current afterwards"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:publish"
+                ]
+              },
+              {
+                "title": "A key stays taken while another transaction's delete is not committed",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a unique index is ready and one current row holds key 42"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "another open transaction has deleted that row but has not committed"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a transaction that adds a new row with key 42 commits"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the commit is rejected because of a duplicate key"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:publish"
+                ]
+              },
+              {
+                "title": "An index that is still being built does not reject a commit",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a unique index is still being built and no unique index is ready"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "a transaction adds a row with a key that a current row already holds"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the transaction commits"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the commit succeeds"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the duplicate can only make the build fail"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:publish"
+                ]
+              },
+              {
+                "title": "A commit cannot use an earlier position",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the table already holds a row that was added at position 8"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a transaction asks to commit at position 8 or earlier"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the request is not valid, because each commit needs a later position than all commits before it"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:publish"
+                ]
+              },
+              {
+                "title": "A rejected commit must not leave a row behind",
+                "kind": "forbidden",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a commit is rejected because of a duplicate key"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "one of its new rows would remain in the table"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "this result is not allowed, because a rejected commit leaves no row, key, or reservation behind"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:publish"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Give up row changes",
+            "description": "A rollback frees the rows the transaction had reserved (REQ-18).",
+            "sourceKeys": [
+              "op:revert"
+            ],
+            "scenarios": [
+              {
+                "title": "Roll back a pending delete",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a transaction has deleted a row and has not committed"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the transaction rolls back"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the row is current again"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "another transaction that sees the row can change it"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:revert"
+                ]
+              },
+              {
+                "title": "Roll back a transaction without row changes",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a transaction has not deleted or updated any row"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the transaction rolls back"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the table does not change"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:revert"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Build an index",
+            "description": "A build can fail, but it never harms the table or a commit (REQ-19, REQ-41).",
+            "sourceKeys": [
+              "op:buildIndex"
+            ],
+            "scenarios": [
+              {
+                "title": "Build a unique index over distinct keys",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "no two current rows share a key"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "SQL creates a unique index"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "allowed outcome 1: the index is ready and answers lookups"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "allowed outcome 2: the build fails because of another error and the table stays as it was"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:buildIndex"
+                ]
+              },
+              {
+                "title": "Refuse a unique index over duplicate keys",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "two current rows share a key"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "SQL creates a unique index"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "allowed outcome 1: the build is refused because current rows share a key"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "allowed outcome 2: the build fails because of another error"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "in both outcomes the index is not ready and the table stays as it was"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:buildIndex"
+                ]
+              },
+              {
+                "title": "An existing index is not built again",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the index is already ready"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "SQL builds the same index again"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the request is not valid, because the index already exists"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:buildIndex"
+                ]
+              },
+              {
+                "title": "A unique index must not become ready over duplicates",
+                "kind": "forbidden",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "two current rows share a key"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the build of a unique index would report the index as ready"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "this result is not allowed, because the index would promise uniqueness that the table does not have"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:buildIndex"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Look up rows by key",
+            "description": "An index gives the same answer as reading the whole table (REQ-16, REQ-17).",
+            "sourceKeys": [
+              "op:lookup"
+            ],
+            "scenarios": [
+              {
+                "title": "Find a row through an index",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "an index is ready and the snapshot sees a row with key 42"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a query looks up key 42 through the index"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the answer includes that row"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:lookup"
+                ]
+              },
+              {
+                "title": "An older snapshot still finds a row deleted later",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "a row with key 42 was added at position 3 and deleted at position 8"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "an index on the key is ready"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a query with a snapshot at position 5 looks up key 42"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the answer includes the row, because it was deleted only after the snapshot"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:lookup"
+                ]
+              },
+              {
+                "title": "An index that is not ready answers nothing",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the index is still being built"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a query asks for a lookup through it"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the request is not valid, because only ready indexes answer lookups"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:lookup"
+                ]
+              },
+              {
+                "title": "A lookup must not leave out a matching row",
+                "kind": "forbidden",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the snapshot sees a row with key 42"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "a lookup of key 42 would return no row"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "this result is not allowed, because reading the whole table would find the row"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:lookup"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "inv:state": {
+      "version": "sha256:26d44cfdc37b3bb4",
+      "title": "Unique Keys Stay Unique",
+      "description": "Once a unique index is ready, no two current rows of the table share a key. A row that an open transaction is deleting or updating still counts as current until that transaction commits."
+    },
+    "module": {
+      "version": "sha256:5ae45a3b1d0ffdc9",
+      "title": "Table and Index Storage",
+      "summary": "Keeps the committed rows of one table, notes which open transactions are deleting or updating them, and keeps every index on one key in line with those rows (REQ-16, REQ-17). Two transactions that change the same row conflict (REQ-15). A duplicate key found at commit fails only that transaction (REQ-40), and an index that is still being built never fails a commit (REQ-19). These rules cover the identity, key, and lifetime of rows. Other columns, NULL keys, and the internal layout of indexes are not covered."
+    },
+    "op:buildIndex": {
+      "version": "sha256:f3de87023c07b5bf",
+      "title": "Build an Index",
+      "description": "Builds a new index on the table. A unique index is refused while current rows share a key (REQ-41). Any other error ends the build as failed. In both cases the index does not become ready, the table keeps its rows, and no commit fails because of the build (REQ-19)."
+    },
+    "op:claimRow": {
+      "version": "sha256:7824ba02668dd2ef",
+      "title": "Delete or Update a Row",
+      "description": "Reserves a row that the transaction's snapshot sees, so that the transaction can delete or update it. If another open transaction has already changed the row, or a transaction that committed after this snapshot did, the request ends in a conflict and nothing changes. It does not matter which columns the two transactions change (REQ-15). Changing a row that the transaction has already reserved is allowed."
+    },
+    "op:lookup": {
+      "version": "sha256:eb2a31066db5f881",
+      "title": "Look Up Rows by Key",
+      "description": "Finds, through a ready index, all rows with the given key that the snapshot sees. The answer is the same as reading the whole table at that snapshot, whether the rows were committed before, during, or after the index build (REQ-16, REQ-17)."
+    },
+    "op:publish": {
+      "version": "sha256:ac76952c8cbbd118",
+      "title": "Commit Row Changes",
+      "description": "Makes all row changes of a transaction take effect in one step, for every index alike (REQ-16). If the changes would leave two current rows with the same key while a unique index is ready, the commit is rejected. None of its rows or keys remain, the rows it wanted to change are free again, and the table stays usable (REQ-18, REQ-40). An index that is still being built never causes a rejection (REQ-19). Each commit needs a later position than every earlier commit, and new rows need unused row IDs."
+    },
+    "op:revert": {
+      "version": "sha256:7caa7655a18ca8fd",
+      "title": "Give Up Row Changes",
+      "description": "Rolls back the pending deletes and updates of a transaction. The rows it had reserved are free for other transactions again (REQ-18)."
+    },
+    "state:Table": {
+      "version": "sha256:34c34e81a06e9b8a",
+      "title": "Table with Its Indexes",
+      "description": "The rows of one table and the indexes that are ready to answer lookups. A new table has no rows and no indexes."
+    },
+    "type:BuildResult": {
+      "version": "sha256:234b83eabd8da98b",
+      "title": "Index Build Result",
+      "description": "How an attempt to build an index ended.",
+      "quotes": {
+        "Ready": "Index ready",
+        "DuplicatesFound": "Refused because current rows share a key",
+        "Failed": "Build failed"
+      }
+    },
+    "type:ClaimResult": {
+      "version": "sha256:5044e0096b897cc0",
+      "title": "Row Change Result",
+      "description": "Whether a transaction may delete or update the row.",
+      "quotes": {
+        "Claimed": "Row reserved for this transaction",
+        "Conflict": "Conflict with another transaction"
+      }
+    },
+    "type:Claimed": {
+      "version": "sha256:7d5a3454f8cf5b61",
+      "title": "Row Being Changed",
+      "description": "An open transaction has deleted or updated this row but has not committed yet. The transaction is recorded with the row."
+    },
+    "type:Ended": {
+      "version": "sha256:9df34e120fce2e1c",
+      "title": "Row No Longer Current",
+      "description": "A committed transaction deleted or updated this row. The position of that commit is recorded. Older snapshots still see the row."
+    },
+    "type:Enforcement": {
+      "version": "sha256:4ddbebd9858cbfa5",
+      "title": "Index Kind",
+      "description": "Whether an index forbids duplicate keys. With a unique index, at most one current row holds each key.",
+      "quotes": {
+        "Unique": "Unique index",
+        "NonUnique": "Index that allows duplicates"
+      }
+    },
+    "type:IndexId": {
+      "version": "sha256:3e433e7181308115",
+      "title": "Index ID",
+      "description": "Identifies one index on the table."
+    },
+    "type:Key": {
+      "version": "sha256:3195bff97c9093a5",
+      "title": "Index Key",
+      "description": "The value of the indexed column or columns in a row."
+    },
+    "type:PublishResult": {
+      "version": "sha256:4253538808d3c7ee",
+      "title": "Commit Result",
+      "description": "Whether the row changes of a transaction took effect in the table.",
+      "quotes": {
+        "Published": "Changes committed",
+        "DuplicateKey": "Rejected because of a duplicate key"
+      }
+    },
+    "type:Row": {
+      "version": "sha256:e8a1f79deebe786b",
+      "title": "Stored Row",
+      "description": "One row with its key, the position of the commit that added it, and its current status: current, being changed by an open transaction, or ended by a later commit. A row always ends at a later position than the one that added it.",
+      "quotes": {
+        "Current": "Current, not being changed"
+      }
+    },
+    "type:RowId": {
+      "version": "sha256:b80bfb12036eeacc",
+      "title": "Row ID",
+      "description": "Identifies one stored row. A new row always gets an ID that the table has not used before."
+    }
+  }
+}

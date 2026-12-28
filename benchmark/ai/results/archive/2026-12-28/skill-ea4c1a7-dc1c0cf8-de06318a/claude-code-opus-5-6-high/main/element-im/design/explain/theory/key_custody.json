@@ -1,0 +1,102 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "key_custody",
+  "items": {
+    "fn:law_sealOpensOnlyItsBackup": {
+      "version": "sha256:091584c58c6d5ce4",
+      "title": "密封的密钥只能打开对应的密钥备份",
+      "description": "无论用户有过多少份密钥备份，为其中一份制作的密封密钥只能打开这一份，打不开其他任何一份。"
+    },
+    "fn:opens": {
+      "version": "sha256:0b57257793fb0aac",
+      "title": "密封的密钥能否打开这份密钥备份？",
+      "description": "只有专门为这份密钥备份制作的密封密钥才能打开它。如果留下的是早先备份的密封密钥，就打不开当前备份，用户也就找不回历史消息。REQ-25"
+    },
+    "fn:seal": {
+      "version": "sha256:cda3b717f540116f",
+      "title": "密封备份密钥",
+      "description": "用用户的恢复密钥锁住指定密钥备份的密钥。得到的密封密钥只属于这一份备份。"
+    },
+    "gherkin": {
+      "version": "sha256:fa4f8f29f155be9d",
+      "gherkin": {
+        "feature": "用密封的密钥打开密钥备份",
+        "narrative": "只有主服务器上密封的密钥与要打开的密钥备份相对应，恢复密钥才能找回历史消息。",
+        "rules": [
+          {
+            "title": "密封的密钥只能打开对应的密钥备份",
+            "description": "REQ-25",
+            "scenarios": [
+              {
+                "title": "密封的密钥与密钥备份对应",
+                "kind": "law",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小李的密封密钥是为当前的密钥备份制作的"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "小李在新设备上输入恢复密钥"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "密封的密钥可以打开当前的密钥备份"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:law_sealOpensOnlyItsBackup",
+                  "fn:seal",
+                  "fn:opens"
+                ]
+              },
+              {
+                "title": "密封的密钥属于早先的密钥备份",
+                "kind": "law",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小李的密封密钥是为早先的密钥备份制作的"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "小李现在用的是另一份密钥备份"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "小李在新设备上输入恢复密钥"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "密封的密钥打不开当前的密钥备份"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:law_sealOpensOnlyItsBackup",
+                  "fn:opens"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:e3bcff3abd68c134",
+      "title": "密封的密钥能打开哪个密钥备份",
+      "summary": "密封的密钥必须是为要打开的那份密钥备份制作的，才能帮到用户。",
+      "description": "用户的历史消息可以作为密钥备份存放在主服务器上。打开这份备份的密钥也存放在主服务器上，但已经密封，只有用户的恢复密钥才能解开。这里规定密封的密钥与密钥备份何时相互对应。如果两者对不上，即使恢复密钥正确，历史消息也打不开。"
+    },
+    "type:BackupLabel": {
+      "version": "sha256:dfe1df71e27a2c2e",
+      "title": "密钥备份标识",
+      "description": "用来区分不同备份密钥的公开标识。它本身打不开任何内容，让主服务器看到也没有风险。"
+    },
+    "type:Envelope": {
+      "version": "sha256:ca5c26a6b862e4b4",
+      "title": "密封的密钥",
+      "description": "某一份密钥备份的密钥，用用户的恢复密钥锁住。一个账号同一时间只有一个恢复密钥，也只有它能解开密封的密钥。每个密封的密钥只对应一份密钥备份。规则可以指明是哪一份，但主服务器看不到里面的内容。"
+    }
+  }
+}

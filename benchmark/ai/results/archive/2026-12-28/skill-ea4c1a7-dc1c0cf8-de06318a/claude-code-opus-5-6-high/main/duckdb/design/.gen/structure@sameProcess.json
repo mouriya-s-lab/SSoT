@@ -1,0 +1,422 @@
+{
+  "generatedBy": "ssot gen",
+  "elements": [
+    {
+      "fqn": "application",
+      "kind": "actor",
+      "parent": null,
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "duckdb",
+      "kind": "system",
+      "parent": null,
+      "children": [
+        "duckdb.engine",
+        "duckdb.lakeCatalog",
+        "duckdb.lakeFiles",
+        "duckdb.log",
+        "duckdb.mainFile"
+      ],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "duckdb.engine",
+      "kind": "container",
+      "parent": "duckdb",
+      "children": [
+        "duckdb.engine.attachments",
+        "duckdb.engine.catalog",
+        "duckdb.engine.ducklake",
+        "duckdb.engine.queries",
+        "duckdb.engine.recovery",
+        "duckdb.engine.tables",
+        "duckdb.engine.transactions"
+      ],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "duckdb.engine.attachments",
+      "kind": "component",
+      "parent": "duckdb.engine",
+      "children": [],
+      "tags": [],
+      "group": "Request entry",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "duckdb.engine.catalog",
+      "kind": "component",
+      "parent": "duckdb.engine",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": "Transactional core",
+      "business": false,
+      "contract": {
+        "module": "duckdb_engine_catalog"
+      }
+    },
+    {
+      "fqn": "duckdb.engine.ducklake",
+      "kind": "component",
+      "parent": "duckdb.engine",
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "duckdb.engine.queries",
+      "kind": "component",
+      "parent": "duckdb.engine",
+      "children": [],
+      "tags": [],
+      "group": "Request entry",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "duckdb.engine.recovery",
+      "kind": "component",
+      "parent": "duckdb.engine",
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "duckdb.engine.tables",
+      "kind": "component",
+      "parent": "duckdb.engine",
+      "children": [],
+      "tags": [],
+      "group": "Transactional core",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "duckdb.engine.transactions",
+      "kind": "component",
+      "parent": "duckdb.engine",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": "Transactional core",
+      "business": false,
+      "contract": {
+        "module": "duckdb_engine_transactions"
+      }
+    },
+    {
+      "fqn": "duckdb.lakeCatalog",
+      "kind": "store",
+      "parent": "duckdb",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": "Optional lakehouse",
+      "business": false,
+      "contract": {
+        "module": "duckdb_lakeCatalog"
+      }
+    },
+    {
+      "fqn": "duckdb.lakeFiles",
+      "kind": "store",
+      "parent": "duckdb",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": "Optional lakehouse",
+      "business": false,
+      "contract": {
+        "module": "duckdb_lakeFiles"
+      }
+    },
+    {
+      "fqn": "duckdb.log",
+      "kind": "store",
+      "parent": "duckdb",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": "Local database",
+      "business": false,
+      "contract": {
+        "module": "duckdb_log"
+      }
+    },
+    {
+      "fqn": "duckdb.mainFile",
+      "kind": "store",
+      "parent": "duckdb",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": "Local database",
+      "business": false,
+      "contract": {
+        "module": "duckdb_mainFile"
+      }
+    },
+    {
+      "fqn": "otherDatabases",
+      "kind": "system",
+      "parent": null,
+      "children": [],
+      "tags": [
+        "external"
+      ],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "remoteFiles",
+      "kind": "system",
+      "parent": null,
+      "children": [],
+      "tags": [
+        "external"
+      ],
+      "group": null,
+      "business": false,
+      "contract": null
+    }
+  ],
+  "relations": [
+    {
+      "source": "application",
+      "target": "duckdb",
+      "title": "Runs SQL and controls transactions"
+    },
+    {
+      "source": "application",
+      "target": "duckdb.engine",
+      "title": "Runs SQL and controls transactions"
+    },
+    {
+      "source": "application",
+      "target": "duckdb.engine.queries",
+      "title": "Submits SQL statements"
+    },
+    {
+      "source": "duckdb",
+      "target": "otherDatabases",
+      "title": "Queries and modifies attached databases"
+    },
+    {
+      "source": "duckdb",
+      "target": "remoteFiles",
+      "title": "Reads and writes remote files"
+    },
+    {
+      "source": "duckdb.engine",
+      "target": "duckdb.lakeCatalog",
+      "title": "Reads and publishes lakehouse versions"
+    },
+    {
+      "source": "duckdb.engine",
+      "target": "duckdb.lakeFiles",
+      "title": "Stores, reads, and removes data files"
+    },
+    {
+      "source": "duckdb.engine",
+      "target": "duckdb.log",
+      "title": "Records commits and recovers from them"
+    },
+    {
+      "source": "duckdb.engine",
+      "target": "duckdb.mainFile",
+      "title": "Loads and publishes checkpointed data"
+    },
+    {
+      "source": "duckdb.engine",
+      "target": "otherDatabases",
+      "title": "Queries and modifies attached databases"
+    },
+    {
+      "source": "duckdb.engine",
+      "target": "remoteFiles",
+      "title": "Reads and writes remote files"
+    },
+    {
+      "source": "duckdb.engine.attachments",
+      "target": "duckdb.engine.ducklake",
+      "title": "Opens and closes lakehouses"
+    },
+    {
+      "source": "duckdb.engine.attachments",
+      "target": "duckdb.engine.recovery",
+      "title": "Opens and closes local databases"
+    },
+    {
+      "source": "duckdb.engine.ducklake",
+      "target": "duckdb.lakeCatalog",
+      "title": "Reads and publishes lakehouse versions"
+    },
+    {
+      "source": "duckdb.engine.ducklake",
+      "target": "duckdb.lakeFiles",
+      "title": "Stores, reads, and removes data files"
+    },
+    {
+      "source": "duckdb.engine.queries",
+      "target": "duckdb.engine.attachments",
+      "title": "Attaches and detaches databases"
+    },
+    {
+      "source": "duckdb.engine.queries",
+      "target": "duckdb.engine.catalog",
+      "title": "Looks up and changes schema objects"
+    },
+    {
+      "source": "duckdb.engine.queries",
+      "target": "duckdb.engine.ducklake",
+      "title": "Reads, changes, and maintains lakehouse tables"
+    },
+    {
+      "source": "duckdb.engine.queries",
+      "target": "duckdb.engine.tables",
+      "title": "Reads and modifies rows"
+    },
+    {
+      "source": "duckdb.engine.queries",
+      "target": "duckdb.engine.transactions",
+      "title": "Starts, commits, and rolls back transactions"
+    },
+    {
+      "source": "duckdb.engine.queries",
+      "target": "otherDatabases",
+      "title": "Queries and modifies attached databases"
+    },
+    {
+      "source": "duckdb.engine.queries",
+      "target": "remoteFiles",
+      "title": "Reads and writes remote files"
+    },
+    {
+      "source": "duckdb.engine.recovery",
+      "target": "duckdb.engine.catalog",
+      "title": "Reads and rebuilds schema"
+    },
+    {
+      "source": "duckdb.engine.recovery",
+      "target": "duckdb.engine.tables",
+      "title": "Reads and rebuilds table data"
+    },
+    {
+      "source": "duckdb.engine.recovery",
+      "target": "duckdb.engine.transactions",
+      "title": "Checks which transactions are running"
+    },
+    {
+      "source": "duckdb.engine.recovery",
+      "target": "duckdb.log",
+      "title": "Replays and retires logged commits"
+    },
+    {
+      "source": "duckdb.engine.recovery",
+      "target": "duckdb.mainFile",
+      "title": "Loads and publishes checkpointed data"
+    },
+    {
+      "source": "duckdb.engine.tables",
+      "target": "duckdb.mainFile",
+      "title": "Loads stored rows on demand"
+    },
+    {
+      "source": "duckdb.engine.transactions",
+      "target": "duckdb.engine.catalog",
+      "title": "Publishes or reverts schema changes"
+    },
+    {
+      "source": "duckdb.engine.transactions",
+      "target": "duckdb.engine.ducklake",
+      "title": "Commits or rolls back lakehouse changes"
+    },
+    {
+      "source": "duckdb.engine.transactions",
+      "target": "duckdb.engine.recovery",
+      "title": "Requests checkpoints"
+    },
+    {
+      "source": "duckdb.engine.transactions",
+      "target": "duckdb.engine.tables",
+      "title": "Publishes or reverts row changes"
+    },
+    {
+      "source": "duckdb.engine.transactions",
+      "target": "duckdb.log",
+      "title": "Records commits"
+    }
+  ],
+  "views": [
+    {
+      "id": "duckdbView",
+      "of": "duckdb",
+      "nodes": [
+        "application",
+        "duckdb",
+        "duckdb.engine",
+        "duckdb.lakeCatalog",
+        "duckdb.lakeFiles",
+        "duckdb.log",
+        "duckdb.mainFile",
+        "otherDatabases",
+        "remoteFiles"
+      ]
+    },
+    {
+      "id": "engineView",
+      "of": "duckdb.engine",
+      "nodes": [
+        "application",
+        "duckdb.engine",
+        "duckdb.engine.attachments",
+        "duckdb.engine.catalog",
+        "duckdb.engine.ducklake",
+        "duckdb.engine.queries",
+        "duckdb.engine.recovery",
+        "duckdb.engine.tables",
+        "duckdb.engine.transactions",
+        "duckdb.lakeCatalog",
+        "duckdb.lakeFiles",
+        "duckdb.log",
+        "duckdb.mainFile",
+        "otherDatabases",
+        "remoteFiles"
+      ]
+    },
+    {
+      "id": "index",
+      "of": null,
+      "nodes": [
+        "application",
+        "duckdb",
+        "otherDatabases",
+        "remoteFiles"
+      ]
+    }
+  ]
+}

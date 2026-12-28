@@ -1,0 +1,618 @@
+{
+  "schema": 1,
+  "carrier": "quint",
+  "module": "checkpoint_recovery",
+  "items": {
+    "action:acknowledge": {
+      "version": "sha256:7ee9b8db79bfd74b",
+      "title": "告知客户端提交成功",
+      "description": "引擎告知客户端提交已完成，但必须等提交安全落盘之后（REQ-3）。",
+      "section": "提交"
+    },
+    "action:announceCheckpoint": {
+      "version": "sha256:217fa013d14f365a",
+      "title": "宣布检查点",
+      "description": "引擎宣布一个涵盖主日志段的检查点。前提是主日志段有提交、日志中的提交都已安全落盘、没有多余副本，且没有其他检查点正在执行。此后写入日志的提交会分开存放（REQ-11）。",
+      "section": "检查点"
+    },
+    "action:beginRead": {
+      "version": "sha256:3ce80907f880e771",
+      "title": "开始读取",
+      "description": "读取方从当前检查点开始读取，可以读取该检查点的数据块，以及已写入日志但尚未并入文件的提交的数据块。",
+      "section": "读取方"
+    },
+    "action:crash": {
+      "version": "sha256:f08355d7651a767f",
+      "title": "进程崩溃并重启",
+      "description": "引擎终止并开始新一轮运行。未完成的工作和进行中的读取方丢失；文件、日志以及客户端已得知的结果保留。",
+      "section": "崩溃与恢复"
+    },
+    "action:dropLeftover": {
+      "version": "sha256:529a0d683dbfda5c",
+      "title": "清除多余副本",
+      "description": "检查点未完成时，恢复过程可能留下已并回主日志段的提交的副本。引擎会先清除这些副本，再宣布下一个检查点。",
+      "section": "检查点"
+    },
+    "action:endRead": {
+      "version": "sha256:fd3f16cabbf27664",
+      "title": "结束读取",
+      "description": "读取方结束，不再妨碍数据块重新使用（REQ-13）。",
+      "section": "读取方"
+    },
+    "action:openLog": {
+      "version": "sha256:7f9d05aa75f386b2",
+      "title": "打开日志",
+      "description": "重启后的引擎打开日志。日志末尾的提交可能缺失，但只限于尚未落盘的提交。",
+      "section": "崩溃与恢复"
+    },
+    "action:publishCheckpoint": {
+      "version": "sha256:3b37821c65f4c3c5",
+      "title": "发布检查点",
+      "description": "新检查点引用的内容全部就绪后，文件一步到位地切换到新检查点（REQ-9）。不再引用的旧数据块转为待回收，以免影响较早的读取方（REQ-13）。",
+      "section": "检查点"
+    },
+    "action:reclaimSpace": {
+      "version": "sha256:8040dbf2af3aee3c",
+      "title": "释放待回收数据块",
+      "description": "引擎最多只释放到运行最久的读取方开始时的检查点为止的待回收数据块（REQ-13）。",
+      "section": "检查点"
+    },
+    "action:recordCommit": {
+      "version": "sha256:7ff77d4867019e3a",
+      "title": "将提交写入日志",
+      "description": "引擎先把提交写入日志，之后才会告知任何人（REQ-2）。在下一次成功落盘之前，崩溃仍可能使它丢失。",
+      "section": "提交"
+    },
+    "action:resumeService": {
+      "version": "sha256:329a847db9c7d3ee",
+      "title": "恢复服务",
+      "description": "不再有待处理的已宣布检查点后，引擎恢复每个数据块的用途并重新接受请求。恢复出的提交，其数据块保持预留；无人使用的数据块恢复空闲（REQ-9）。",
+      "section": "崩溃与恢复"
+    },
+    "action:rollBackRows": {
+      "version": "sha256:f5398183717b56ea",
+      "title": "撤销已写入的数据",
+      "description": "提交在写入日志之前被放弃，为它预留的数据块立即恢复空闲。",
+      "section": "提交"
+    },
+    "action:rotateLog": {
+      "version": "sha256:9ca92791b77354eb",
+      "title": "从日志移除已并入文件的提交",
+      "description": "只有检查点发布之后，日志才会移除文件已包含的提交；其间写入日志的提交继续保留（REQ-10）。",
+      "section": "检查点"
+    },
+    "action:settleFinishedCheckpoint": {
+      "version": "sha256:ecaf1b30a9575446",
+      "title": "检查点已完成时的恢复",
+      "description": "已宣布的检查点在崩溃前已经发布。日志移除文件已包含的提交，只保留其间写入日志的提交（REQ-10）。",
+      "section": "崩溃与恢复"
+    },
+    "action:settleUnfinishedCheckpoint": {
+      "version": "sha256:fb4f7774f622d69b",
+      "title": "检查点未完成时的恢复",
+      "description": "已宣布的检查点没有发布。其间写入日志的提交并回主日志段，因此不会丢失（REQ-11）。",
+      "section": "崩溃与恢复"
+    },
+    "action:syncDurable": {
+      "version": "sha256:b91edb77d44ac6a0",
+      "title": "落盘成功",
+      "description": "一次成功落盘会使此前写入日志的所有提交都安全保存（REQ-3）。",
+      "section": "提交"
+    },
+    "action:syncFails": {
+      "version": "sha256:3ec7c984cc74e7dd",
+      "title": "落盘失败",
+      "description": "落盘失败后，数据库停止使用，直到重新打开（REQ-6）。未完成的工作和进行中的读取方全部终止。",
+      "section": "提交"
+    },
+    "action:writeImage": {
+      "version": "sha256:465ea60b67dd61e1",
+      "title": "写入检查点内容",
+      "description": "引擎预留一个空闲数据块，把已宣布的检查点内容写入其中。文件的当前检查点不受影响。",
+      "section": "检查点"
+    },
+    "action:writeRows": {
+      "version": "sha256:4606adfc629fbe40",
+      "title": "写入提交的数据",
+      "description": "引擎预留一个空闲数据块，在提交写入日志之前先把数据写入其中。",
+      "section": "提交"
+    },
+    "gherkin": {
+      "version": "sha256:ef1f5b48052547d1",
+      "gherkin": {
+        "feature": "检查点与崩溃恢复",
+        "narrative": "无论引擎在哪个时刻崩溃，数据库都能重新打开，所有已告知成功的提交都在，且每个提交只应用一次。只要文件、日志或较早的读取方仍依赖某个数据块，它就不会被重新使用。",
+        "rules": [
+          {
+            "title": "数据库始终能够打开（REQ-9）",
+            "sourceKeys": [
+              "property:alwaysOpens"
+            ],
+            "scenarios": [
+              {
+                "title": "任意时刻崩溃",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "引擎正在提交、执行检查点或进行恢复"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "进程崩溃"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "数据库文件与日志仍然匹配"
+                  }
+                ],
+                "sourceKeys": [
+                  "property:alwaysOpens"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "已告知成功的提交不丢失（REQ-2、REQ-3、REQ-11）",
+            "sourceKeys": [
+              "property:acknowledgedSurvive"
+            ],
+            "scenarios": [
+              {
+                "title": "落盘后才告知提交成功",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "提交的数据已写入，提交也已写入日志"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "日志成功落盘"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "引擎可以告知客户端提交已完成"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "此后无论何时崩溃，该提交都不会丢失"
+                  }
+                ],
+                "sourceKeys": [
+                  "action:writeRows",
+                  "action:recordCommit",
+                  "action:syncDurable",
+                  "action:acknowledge"
+                ]
+              },
+              {
+                "title": "落盘前崩溃",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "日志中有一个提交在等待落盘"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "进程崩溃"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "打开日志时该提交可能缺失"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "客户端并未被告知该提交已完成"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessCrashWithUnsynced"
+                ],
+                "traceTarget": "witnessCrashWithUnsynced"
+              },
+              {
+                "title": "落盘失败",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "日志中有提交在等待落盘"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "落盘失败"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "引擎不再接受请求，直到重新打开数据库"
+                  }
+                ],
+                "sourceKeys": [
+                  "action:syncFails"
+                ]
+              },
+              {
+                "title": "检查点发布前崩溃",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "一个检查点已宣布但尚未发布"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "其间写入日志的一个提交已告知成功"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "进程崩溃"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "下次启动先应用检查点涵盖的提交"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "随后应用其间写入日志的提交"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessCrashDuringCheckpoint"
+                ],
+                "traceTarget": "witnessCrashDuringCheckpoint"
+              },
+              {
+                "title": "恢复过程中再次崩溃",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "引擎在检查点未完成时崩溃"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "恢复过程把其间写入日志的提交并回主日志段"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "这些提交的另一份副本尚未清除"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "此时再次崩溃也不会丢失这些提交"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "下次启动时每个提交只应用一次"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessRecoveryHalfDone"
+                ],
+                "traceTarget": "witnessRecoveryHalfDone"
+              }
+            ]
+          },
+          {
+            "title": "提交不会重复应用（REQ-10）",
+            "sourceKeys": [
+              "property:appliedOnce"
+            ],
+            "scenarios": [
+              {
+                "title": "检查点刚发布就崩溃",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "一个检查点已发布"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "日志仍保留它涵盖的提交"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "其间写入日志的一个提交已告知成功"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "进程崩溃"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "下次启动不会应用文件已包含的提交"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "下次启动会应用其间写入日志的提交"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessCrashAfterPublication"
+                ],
+                "traceTarget": "witnessCrashAfterPublication"
+              },
+              {
+                "title": "重启后再次执行检查点",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "此前已发布过一个检查点"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "引擎已从崩溃中恢复"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "引擎宣布新的检查点"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "该检查点只涵盖文件尚未包含的提交"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessCheckpointAfterRecovery"
+                ],
+                "traceTarget": "witnessCheckpointAfterRecovery"
+              }
+            ]
+          },
+          {
+            "title": "每个数据块只归属一方（REQ-9）",
+            "sourceKeys": [
+              "property:oneOwnerPerBlock",
+              "property:recordedSpaceHeld"
+            ],
+            "scenarios": [
+              {
+                "title": "恢复后写入新数据",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "恢复出的提交，其数据块尚未并入检查点"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "引擎重新接受请求并写入新数据"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "新数据写入另一个空闲的数据块"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "恢复出的提交，其数据完好无损"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessNewRowsBesideRecovered"
+                ],
+                "traceTarget": "witnessNewRowsBesideRecovered"
+              }
+            ]
+          },
+          {
+            "title": "进行中的读取方所需的数据块得到保留（REQ-13）",
+            "sourceKeys": [
+              "property:readersKeepTheirSpace"
+            ],
+            "scenarios": [
+              {
+                "title": "读取方推迟数据块重用",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "一个读取方从 1 号检查点开始读取"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "之后的检查点把该读取方可能仍要读取的数据块转为待回收"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "引擎释放截至 1 号检查点的待回收数据块"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "该读取方可能仍要读取的数据块得到保留"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessReaderDelaysReuse"
+                ],
+                "traceTarget": "witnessReaderDelaysReuse"
+              },
+              {
+                "title": "读取方结束后重用数据块",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "2 号检查点已把一些数据块转为待回收"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "所有进行中的读取方都从 2 号检查点开始读取"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "引擎释放截至 2 号检查点的待回收数据块"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "由 2 号检查点转为待回收的数据块恢复空闲"
+                  }
+                ],
+                "sourceKeys": [
+                  "action:reclaimSpace"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:542bb02aaf1298b9",
+      "title": "检查点与崩溃恢复",
+      "summary": "说明引擎如何记录提交、如何把提交并入数据库文件，以及在任意时刻崩溃后如何恢复。自动推演最多覆盖 4 个提交、7 个数据块、同时 2 个不同的读取方和 4 次崩溃。",
+      "concern": [
+        "在提交、检查点或上一次恢复的过程中崩溃后，重新打开数据库时可能丢失已告知成功的提交、重复应用同一提交、无法打开，或者让一个数据块同时归属两方（REQ-2、REQ-9、REQ-10、REQ-11）。",
+        "数据库文件、日志或较早的读取方仍依赖某个数据块时，该数据块可能被重新使用（REQ-9、REQ-13）。"
+      ]
+    },
+    "participant:crashEnv": {
+      "version": "sha256:9ef8a328bbe89323",
+      "title": "进程崩溃",
+      "description": "可在任意时刻使引擎终止，包括恢复过程中。数据库文件、日志以及客户端已得知的结果都会保留。"
+    },
+    "participant:engine": {
+      "version": "sha256:38e3ef37c17199dd",
+      "title": "数据库引擎",
+      "description": "在应用程序内运行，负责写入提交、执行检查点、服务读取方，并在崩溃后恢复数据库。"
+    },
+    "property:acknowledgedSurvive": {
+      "version": "sha256:c8cc574c0a270169",
+      "title": "已告知成功的提交不丢失",
+      "description": "每个已告知成功的提交，要么已在数据库文件中，要么已安全落盘在启动时会应用的日志段中（REQ-2、REQ-11）。"
+    },
+    "property:alwaysOpens": {
+      "version": "sha256:e27dcd0caace48ea",
+      "title": "数据库始终能够打开",
+      "description": "无论引擎在哪个时刻终止，数据库文件与日志始终匹配（REQ-9）。"
+    },
+    "property:appliedOnce": {
+      "version": "sha256:fabb8ce0e40f7c1e",
+      "title": "提交不会重复应用",
+      "description": "启动时要应用的提交彼此不重复，也不包含数据库文件已有的提交（REQ-10）。"
+    },
+    "property:oneOwnerPerBlock": {
+      "version": "sha256:f7f531564612b3a1",
+      "title": "每个数据块只归属一方",
+      "description": "已写入日志但尚未并入文件的提交，其数据块只归该提交使用；其他此类提交和当前检查点都不会使用它（REQ-9）。"
+    },
+    "property:readersKeepTheirSpace": {
+      "version": "sha256:52660e133723da8c",
+      "title": "读取方所需的数据块得到保留",
+      "description": "进行中的读取方仍可能读取的数据块，一个也不会被释放（REQ-13）。"
+    },
+    "property:recordedSpaceHeld": {
+      "version": "sha256:bd93f89a73ecd53a",
+      "title": "日志中提交的数据块保持占用",
+      "description": "引擎提供服务期间，已写入日志但尚未并入文件的提交，其数据块不会变为空闲，因此不会再次分配（REQ-9）。"
+    },
+    "property:safety": {
+      "version": "sha256:c24dd657ccb61b13",
+      "title": "不丢失、不重复、不共用数据块",
+      "description": "任何时刻都同时满足：数据库能够打开；已告知成功的提交不丢失；没有提交被重复应用；没有数据块同时归属两方；日志中提交的数据块保持占用；进行中的读取方所需的数据块得到保留（REQ-2、REQ-9、REQ-10、REQ-11、REQ-13）。"
+    },
+    "target:witnessCheckpointAfterRecovery": {
+      "version": "sha256:d535628f9db6afdb",
+      "title": "重启后再次执行检查点",
+      "description": "重启过的引擎在此前已发布的检查点基础上，宣布新的检查点（REQ-10）。"
+    },
+    "target:witnessCrashAfterPublication": {
+      "version": "sha256:b08519cd56a29222",
+      "title": "检查点刚发布就崩溃",
+      "description": "引擎发布检查点后、日志移除其涵盖的提交之前崩溃。这些提交不能再次应用，其间已告知成功的提交必须能够恢复（REQ-10）。"
+    },
+    "target:witnessCrashDuringCheckpoint": {
+      "version": "sha256:1759fe1bebd61b89",
+      "title": "检查点发布前崩溃",
+      "description": "引擎宣布检查点后、发布之前崩溃。其间写入日志的一个提交已告知成功，必须能够恢复（REQ-11）。"
+    },
+    "target:witnessCrashWithUnsynced": {
+      "version": "sha256:60cb109ca2efb783",
+      "title": "落盘前崩溃",
+      "description": "引擎崩溃时，日志中仍有提交在等待落盘。打开日志时，这些提交可能缺失。"
+    },
+    "target:witnessNewRowsBesideRecovered": {
+      "version": "sha256:76bdefc22ab58b83",
+      "title": "恢复后写入新数据",
+      "description": "恢复后，引擎开始写入新数据，而恢复出的提交，其数据块尚未并入检查点。新数据不能覆盖这些数据块（REQ-9）。"
+    },
+    "target:witnessReaderDelaysReuse": {
+      "version": "sha256:3454a4b7345f42fa",
+      "title": "读取方推迟数据块重用",
+      "description": "进行中的读取方可能仍要读取的数据块已转为待回收。引擎刚执行过一次释放，这些数据块得到保留（REQ-13）。"
+    },
+    "target:witnessRecoveryHalfDone": {
+      "version": "sha256:412f7ebf1f0e46dc",
+      "title": "恢复尚未完成",
+      "description": "恢复过程已把提交并回主日志段，但还没有清除另一份副本。此时再次崩溃，恢复会重新开始（REQ-11）。"
+    },
+    "var:acknowledged": {
+      "version": "sha256:63d6d7c1829f323e",
+      "title": "已告知成功的提交",
+      "description": "客户端已得知完成的提交。引擎崩溃后，客户端仍会依赖这些提交。"
+    },
+    "var:epoch": {
+      "version": "sha256:e874c475d8b837e0",
+      "title": "引擎运行轮次",
+      "description": "记录引擎的运行次数。从 0 开始，每次崩溃重启加 1。"
+    },
+    "var:file": {
+      "version": "sha256:a5d2b3b12f7edeea",
+      "title": "数据库文件",
+      "description": "最新检查点、它包含的提交，以及每个数据块的用途。崩溃后仍然保留。"
+    },
+    "var:log": {
+      "version": "sha256:fb3d1fffd3d37db1",
+      "title": "预写日志",
+      "description": "数据库文件尚未包含的提交。崩溃只可能使其中尚未落盘的提交丢失。"
+    },
+    "var:readers": {
+      "version": "sha256:9f1508e69e6958a8",
+      "title": "进行中的读取方",
+      "description": "每个进行中的读取方从哪个检查点开始读取，以及仍可能读取哪些数据块。引擎崩溃或落盘失败时，读取方随之结束。"
+    },
+    "var:serving": {
+      "version": "sha256:461d664062104075",
+      "title": "正在提供服务的引擎",
+      "description": "当前接受请求的引擎运行轮次。崩溃或落盘失败后为空，直到恢复完成。"
+    },
+    "var:toAcknowledge": {
+      "version": "sha256:954c494fe23464d7",
+      "title": "等待告知客户端的提交",
+      "description": "已写入日志、但尚未告知客户端完成的提交。崩溃时丢失这一待办。"
+    },
+    "var:toImage": {
+      "version": "sha256:4270b2a9e12f3e64",
+      "title": "等待写入内容的检查点",
+      "description": "已宣布检查点、但尚未写入其内容的引擎运行轮次。崩溃时丢失。"
+    },
+    "var:toOpen": {
+      "version": "sha256:20c60eb58060dba9",
+      "title": "重启后等待打开日志",
+      "description": "崩溃后已重启、但尚未打开日志的引擎运行轮次。"
+    },
+    "var:toPublish": {
+      "version": "sha256:8f31610973ade84d",
+      "title": "等待发布的检查点",
+      "description": "保存着检查点完整内容、但检查点尚未发布的数据块。崩溃时丢失这一待办。"
+    },
+    "var:toRecord": {
+      "version": "sha256:7c0840c7cf7ae4bf",
+      "title": "等待写入日志的提交",
+      "description": "数据已写入预留数据块、但尚未写入日志的提交。崩溃时丢失。"
+    },
+    "var:toRotate": {
+      "version": "sha256:fb11b86242340aa7",
+      "title": "等待移除已并入文件的提交",
+      "description": "已发布检查点、但日志仍保留其涵盖提交的引擎运行轮次。崩溃时丢失。"
+    },
+    "var:toSettle": {
+      "version": "sha256:93ff842952144c67",
+      "title": "重启后等待处理检查点",
+      "description": "已打开日志，但还要处理中断的检查点并恢复数据块用途，之后才能接受请求的引擎运行轮次。"
+    }
+  }
+}

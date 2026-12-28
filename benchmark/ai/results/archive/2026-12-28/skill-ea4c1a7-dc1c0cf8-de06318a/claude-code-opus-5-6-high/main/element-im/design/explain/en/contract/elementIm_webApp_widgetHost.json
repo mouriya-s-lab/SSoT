@@ -1,0 +1,289 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "elementIm_webApp_widgetHost",
+  "items": {
+    "field:answers": {
+      "version": "sha256:e3cdb0b2090e1eec",
+      "title": "Remembered Answers",
+      "description": "For each combination of access, place and web address, the latest answer of the user (REQ-34)."
+    },
+    "fn:loadsUnasked": {
+      "version": "sha256:418093a22569f2db",
+      "title": "Address May Load Without Asking",
+      "description": "Open question: whether any web address may load without asking the user first. Asking for every address is allowed."
+    },
+    "gherkin": {
+      "version": "sha256:9d69e2d307cf6a2a",
+      "title": "Web App Permissions",
+      "gherkin": {
+        "feature": "Web App Permissions",
+        "background": [
+          {
+            "keyword": "Given",
+            "text": "a user's device that remembers which web apps the user allowed"
+          }
+        ],
+        "rules": [
+          {
+            "title": "The user's answer is followed",
+            "description": "An answer applies to exactly one kind of access, one place and one web address (REQ-33, REQ-34).",
+            "sourceKeys": [
+              "op:remember",
+              "op:request"
+            ],
+            "scenarios": [
+              {
+                "title": "The user allowed the request",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the user allowed a web app to access a room"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the same web app address asks for the same access in the same room"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the access is granted without asking again"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:remember",
+                  "op:request"
+                ]
+              },
+              {
+                "title": "The user denied the request",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the user denied a web app access to a room"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the same web app address asks for the same access in the same room"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the access is refused"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:remember",
+                  "op:request"
+                ]
+              },
+              {
+                "title": "The user changes the answer",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the user allowed a web app to access a room"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the user later denies the same access"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the next request for it is refused"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:remember",
+                  "op:request"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "Without an answer the user is asked",
+            "description": "Room access and identity are never granted without an answer given on this device (REQ-33).",
+            "sourceKeys": [
+              "op:request",
+              "fn:loadsUnasked"
+            ],
+            "scenarios": [
+              {
+                "title": "A web app asks for the identity for the first time",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the user has never answered on this device whether a web app may learn their identity"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the web app asks for it"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the user is asked"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:request"
+                ]
+              },
+              {
+                "title": "A web app is opened for the first time",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the user has never answered whether a web address may load in a room"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the web app is opened there"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the user is asked, unless this address is exempt from asking"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "which addresses are exempt, if any, is still an open question"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:request",
+                  "fn:loadsUnasked"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "An answer never carries over",
+            "description": "A different place, address or kind of access needs its own answer (REQ-34, REQ-35).",
+            "sourceKeys": [
+              "op:request",
+              "type:Use"
+            ],
+            "scenarios": [
+              {
+                "title": "An edited web app does not keep its permission",
+                "kind": "forbidden",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the user allowed a web app to access a room"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "someone edits the web app so that it loads a different address"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the edited web app asks to access the room"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the earlier permission does not apply"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "the user is asked, unless they already answered for the new address"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:request"
+                ]
+              },
+              {
+                "title": "Permission in one room does not apply in another",
+                "kind": "forbidden",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "the user allowed a web app to access one room and has given no answer for a second room"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "the same web app asks to access the second room"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "the user is asked"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:request"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:42bee0f8438ef0af",
+      "title": "Web App Permissions",
+      "summary": "Rooms and accounts can include third-party web apps. This device remembers what the user allowed each web app to do, where it is used and which address it loads (REQ-33, REQ-34, REQ-35). How the question is shown and how the web app exchanges messages with Element are not covered."
+    },
+    "op:remember": {
+      "version": "sha256:c30713b03a0fa9fe",
+      "title": "Remember the User's Answer",
+      "description": "Stores the answer for exactly this access, place and web address. A newer answer replaces the older one."
+    },
+    "op:request": {
+      "version": "sha256:fd3834248af4ee76",
+      "title": "Decide on a Web App Request",
+      "description": "If the user has already answered for exactly this access, place and web address, that answer applies. Otherwise the user is asked. Only plain loading may be granted without asking, for addresses that are exempt. Access to the room or to the identity always needs an answer given on this device (REQ-33). An answer for another place or address does not count, so an edited web app is asked about again (REQ-34, REQ-35)."
+    },
+    "state:Approvals": {
+      "version": "sha256:e2872fbc1a1792df",
+      "title": "Answers Remembered on This Device",
+      "description": "The answers the user has given on this device. They are never taken from anything the homeserver could write (REQ-33). A new device starts with none."
+    },
+    "type:Access": {
+      "version": "sha256:1dfe26128741afa8",
+      "title": "Kind of Access",
+      "description": "What a web app asks for: to load at all, to access the room, or to learn who the user is.",
+      "quotes": {
+        "Load": "Load the web app",
+        "RoomAccess": "Access the room",
+        "Identity": "Learn the user's identity"
+      }
+    },
+    "type:Address": {
+      "version": "sha256:4fa68a6c92fc5c4d",
+      "title": "Address the Web App Loads",
+      "description": "The full web address the web app loads, after its own details have been filled in (REQ-34)."
+    },
+    "type:Answer": {
+      "version": "sha256:79098a553d5232be",
+      "title": "User's Answer",
+      "description": "What the user answered when asked about a web app.",
+      "quotes": {
+        "Allow": "Allow",
+        "Deny": "Deny"
+      }
+    },
+    "type:Decision": {
+      "version": "sha256:ae16752451442130",
+      "title": "Decision on a Request",
+      "description": "What happens when a web app asks for access: it is granted, refused, or the user is asked.",
+      "quotes": {
+        "Granted": "Granted",
+        "Refused": "Refused",
+        "AskUser": "Ask the user"
+      }
+    },
+    "type:Place": {
+      "version": "sha256:ac75d89e768613f2",
+      "title": "Where the Web App Is Used",
+      "description": "The room or the account in which the web app is used (REQ-34)."
+    },
+    "type:Use": {
+      "version": "sha256:38b3e5e7cd5e6fff",
+      "title": "Web App Request",
+      "description": "What an answer of the user is about: one kind of access, in one place, for one web address. The name or ID the web app carries does not count (REQ-34)."
+    }
+  }
+}

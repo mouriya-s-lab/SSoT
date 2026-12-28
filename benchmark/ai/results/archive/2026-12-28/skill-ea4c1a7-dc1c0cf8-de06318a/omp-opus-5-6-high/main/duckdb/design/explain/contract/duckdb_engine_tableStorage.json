@@ -1,0 +1,767 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "duckdb_engine_tableStorage",
+  "items": {
+    "field:ready": {
+      "version": "sha256:81fddcbfe2832c0c",
+      "title": "已就绪的索引",
+      "description": "可以用于查找的索引，每个都注明是唯一索引还是允许重复的索引。仍在构建的索引不在其中。"
+    },
+    "field:rows": {
+      "version": "sha256:9c21c30cf4fd741b",
+      "title": "存储的行",
+      "description": "所有已提交的行，包括后来被删除或更新、但更早的快照仍可能看到的行。"
+    },
+    "fn:claimedBy": {
+      "version": "sha256:412b52f927381eb0",
+      "title": "事务正在修改的行",
+      "description": "某个未结束的事务已删除或更新、但尚未提交的行。"
+    },
+    "fn:committed": {
+      "version": "sha256:56b68173d78e79ca",
+      "title": "提交后的表",
+      "description": "一次提交之后表中的行：事务删除或更新的行在提交位置失效，新添加的行从该位置起生效。"
+    },
+    "fn:distinctKeys": {
+      "version": "sha256:8bb7fd679b2428e5",
+      "title": "没有重复键",
+      "description": "判断给定的一组行中，每一行的键是否都不相同。"
+    },
+    "fn:live": {
+      "version": "sha256:d73268539530af7a",
+      "title": "当前行",
+      "description": "没有被已提交的事务删除或更新的行，包括正被未结束的事务修改的行。"
+    },
+    "fn:seenAt": {
+      "version": "sha256:5f6adbc24a769dfa",
+      "title": "快照能否看到该行",
+      "description": "判断某个快照能否看到一行：该行的添加位置不晚于快照位置，并且到快照位置为止尚未失效，快照就能看到它。"
+    },
+    "fn:withoutClaims": {
+      "version": "sha256:42164addca4f2a22",
+      "title": "解除占用后的行",
+      "description": "事务放弃尚未提交的删除和更新之后表中的行。受影响的行恢复为当前有效，其他事务可以修改它们。"
+    },
+    "gherkin": {
+      "version": "sha256:62b25fb49fc25b20",
+      "gherkin": {
+        "feature": "表与索引存储",
+        "narrative": "同一张表上的行冲突、提交、索引构建和索引查找（REQ-15、REQ-16、REQ-17、REQ-18、REQ-19、REQ-40、REQ-41）。",
+        "rules": [
+          {
+            "title": "唯一键始终唯一",
+            "description": "唯一索引就绪后，任何两个当前行的键都不相同。",
+            "sourceKeys": [
+              "inv:state"
+            ],
+            "scenarios": [
+              {
+                "title": "有唯一索引时，两个当前行的键不会相同",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "客户编号上的唯一索引已就绪"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "两个当前行的客户编号都是 42"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "这种情况不允许出现，因为唯一索引保证每个键最多对应一个当前行"
+                  }
+                ],
+                "sourceKeys": [
+                  "inv:state"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "删除或更新一行",
+            "description": "两个事务修改同一行时发生冲突，无论它们修改哪些列（REQ-15）。",
+            "sourceKeys": [
+              "op:claimRow"
+            ],
+            "scenarios": [
+              {
+                "title": "占用没有其他事务在修改的行",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "事务的快照能看到一个当前行"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "该事务更新这一行"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "该行由本事务占用"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:claimRow"
+                ]
+              },
+              {
+                "title": "与尚未结束的事务冲突",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "另一个未结束的事务已经更新了该行"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "能看到该行的事务要删除它"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "结果为冲突"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "该行仍由另一个事务占用"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:claimRow"
+                ]
+              },
+              {
+                "title": "与快照之后提交的事务冲突",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "另一个事务更新了该行，并在本事务取得快照之后提交"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "本事务更新同一行"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "结果为冲突"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "表中数据保持不变"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:claimRow"
+                ]
+              },
+              {
+                "title": "在同一个事务中两次修改同一行",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "一个事务已经更新了某一行"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "同一个事务又删除该行"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "该行仍由本事务占用"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:claimRow"
+                ]
+              },
+              {
+                "title": "不能修改快照看不到的行",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "某一行是在事务取得快照之后添加的"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "该事务请求更新这一行"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "该请求无效，因为事务只能修改自己的快照能看到的行"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:claimRow"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "提交行的修改",
+            "description": "全部修改要么一起生效，要么都不生效（REQ-16、REQ-18、REQ-19、REQ-40）。",
+            "sourceKeys": [
+              "op:publish"
+            ],
+            "scenarios": [
+              {
+                "title": "一次性提交更新",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "一个事务更新了某一行"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "新版本的键与其他当前行都不相同"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "该事务在位置 8 提交"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "旧行在位置 8 失效，新行从位置 8 起生效"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "所有已就绪的索引都同时反映这两项变化"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:publish"
+                ]
+              },
+              {
+                "title": "提交时因键重复而拒绝",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "唯一索引已就绪，并且有一个当前行的键为 42"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "一个事务新添加了一行键为 42 的数据，还删除了另一条无关的行"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "该事务提交"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "提交因键重复而被拒绝"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "新行没有进入表中，那条无关的行恢复为当前有效"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "其他事务可以继续使用这张表"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:publish"
+                ]
+              },
+              {
+                "title": "在同一事务中删除旧行后重新使用它的键",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "唯一索引已就绪，并且只有一个当前行的键为 42"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "一个事务删除了该行，又添加了一行键为 42 的新数据"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "该事务提交"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "提交成功，因为提交后只有新行是当前行"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:publish"
+                ]
+              },
+              {
+                "title": "其他事务的删除尚未提交时，键仍被占用",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "唯一索引已就绪，并且有一个当前行的键为 42"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "另一个未结束的事务删除了该行，但尚未提交"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "添加了键为 42 的新行的事务提交"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "提交因键重复而被拒绝"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:publish"
+                ]
+              },
+              {
+                "title": "仍在构建的索引不会使提交被拒绝",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "一个唯一索引仍在构建，并且没有已就绪的唯一索引"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "一个事务添加了一行，其键与某个当前行相同"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "该事务提交"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "提交成功"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "重复的键只可能使索引构建失败"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:publish"
+                ]
+              },
+              {
+                "title": "提交不能使用更早的位置",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "表中已有一行是在位置 8 添加的"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "一个事务请求在位置 8 或更早的位置提交"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "该请求无效，因为每次提交的位置都必须晚于此前的所有提交"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:publish"
+                ]
+              },
+              {
+                "title": "被拒绝的提交不得留下任何行",
+                "kind": "forbidden",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "一次提交因键重复而被拒绝"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "它的某个新行仍留在表中"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "这一结果不允许出现，因为被拒绝的提交不会留下任何行、键或占用"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:publish"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "放弃行的修改",
+            "description": "回滚后，事务占用的行全部解除占用（REQ-18）。",
+            "sourceKeys": [
+              "op:revert"
+            ],
+            "scenarios": [
+              {
+                "title": "回滚尚未提交的删除",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "一个事务删除了某一行，但尚未提交"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "该事务回滚"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "该行恢复为当前有效"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "能看到该行的其他事务可以修改它"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:revert"
+                ]
+              },
+              {
+                "title": "回滚没有修改任何行的事务",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "一个事务没有删除或更新任何行"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "该事务回滚"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "表中数据保持不变"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:revert"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "构建索引",
+            "description": "构建可能失败，但不会影响表中数据，也不会使提交失败（REQ-19、REQ-41）。",
+            "sourceKeys": [
+              "op:buildIndex"
+            ],
+            "scenarios": [
+              {
+                "title": "没有重复键时构建唯一索引",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "任何两个当前行的键都不相同"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "用 SQL 创建唯一索引"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "允许结果 1：索引就绪，可以用于查找"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "允许结果 2：构建因其他错误而失败，表中数据保持不变"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:buildIndex"
+                ]
+              },
+              {
+                "title": "存在重复键时拒绝构建唯一索引",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "有两个当前行的键相同"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "用 SQL 创建唯一索引"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "允许结果 1：因当前行存在重复键而拒绝构建"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "允许结果 2：构建因其他错误而失败"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "无论哪种结果，索引都没有就绪，表中数据保持不变"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:buildIndex"
+                ]
+              },
+              {
+                "title": "不能重复构建已有的索引",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "该索引已经就绪"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "用 SQL 再次构建同一个索引"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "该请求无效，因为该索引已经存在"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:buildIndex"
+                ]
+              },
+              {
+                "title": "存在重复键时唯一索引不得就绪",
+                "kind": "forbidden",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "有两个当前行的键相同"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "唯一索引的构建却报告索引已就绪"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "这一结果不允许出现，因为表中的数据并不满足索引所保证的唯一性"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:buildIndex"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "按键查找行",
+            "description": "通过索引查找的结果与读取整张表相同（REQ-16、REQ-17）。",
+            "sourceKeys": [
+              "op:lookup"
+            ],
+            "scenarios": [
+              {
+                "title": "通过索引找到一行",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "索引已就绪，并且快照能看到一个键为 42 的行"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "查询通过该索引查找键 42"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "结果包含该行"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:lookup"
+                ]
+              },
+              {
+                "title": "更早的快照仍能找到后来被删除的行",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "键为 42 的行在位置 3 添加，在位置 8 删除"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "该键上的索引已就绪"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "快照位于位置 5 的查询查找键 42"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "结果包含该行，因为它是在快照之后才被删除的"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:lookup"
+                ]
+              },
+              {
+                "title": "未就绪的索引不能用于查找",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "该索引仍在构建"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "查询请求通过它查找"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "该请求无效，因为只有已就绪的索引才能用于查找"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:lookup"
+                ]
+              },
+              {
+                "title": "查找不得遗漏符合条件的行",
+                "kind": "forbidden",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "快照能看到一个键为 42 的行"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "查找键 42 时没有返回任何行"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "这一结果不允许出现，因为读取整张表能够找到该行"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:lookup"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "inv:state": {
+      "version": "sha256:26d44cfdc37b3bb4",
+      "title": "唯一键始终唯一",
+      "description": "只要有唯一索引已就绪，表中任何两个当前行的键都不相同。未结束的事务正在删除或更新的行，在该事务提交之前仍算作当前行。"
+    },
+    "module": {
+      "version": "sha256:5ae45a3b1d0ffdc9",
+      "title": "表与索引存储",
+      "summary": "保存一张表中已提交的行，记录哪些未结束的事务正在删除或更新它们，并让同一个键上的所有索引与这些行保持一致（REQ-16、REQ-17）。两个事务修改同一行时发生冲突（REQ-15）。提交时发现重复键，只会使该事务失败（REQ-40）；仍在构建的索引不会使任何提交失败（REQ-19）。本规则只涉及行的身份、键和有效期，不涉及其他列、NULL 键和索引的内部结构。"
+    },
+    "op:buildIndex": {
+      "version": "sha256:f3de87023c07b5bf",
+      "title": "构建索引",
+      "description": "在表上构建一个新索引。如果当前行中存在重复键，则拒绝构建唯一索引（REQ-41）；发生任何其他错误时，构建以失败结束。这两种情况下，索引都不会就绪，表中的行保持不变，也没有任何提交因这次构建而失败（REQ-19）。"
+    },
+    "op:claimRow": {
+      "version": "sha256:7824ba02668dd2ef",
+      "title": "删除或更新一行",
+      "description": "事务要删除或更新快照中可见的一行时，先占用该行。如果另一个未结束的事务已经修改了该行，或者有事务在本事务的快照之后提交了对该行的修改，则发生冲突，数据保持不变。两个事务修改的是哪些列并不影响结果（REQ-15）。事务可以再次修改自己已占用的行。"
+    },
+    "op:lookup": {
+      "version": "sha256:eb2a31066db5f881",
+      "title": "按键查找行",
+      "description": "通过已就绪的索引，找出快照能看到的、具有指定键的全部行。无论这些行是在索引构建之前、期间还是之后提交的，结果都与在同一快照下读取整张表相同（REQ-16、REQ-17）。"
+    },
+    "op:publish": {
+      "version": "sha256:ac76952c8cbbd118",
+      "title": "提交行的修改",
+      "description": "让事务对行的全部修改一次性生效，并对所有索引同样生效（REQ-16）。如果有唯一索引已就绪，而这些修改会使两个当前行的键相同，则拒绝提交：事务的新行和键都不会留下，它占用的行全部解除占用，表仍可正常使用（REQ-18、REQ-40）。仍在构建的索引不会导致提交被拒绝（REQ-19）。每次提交的位置都必须晚于此前的所有提交，新行必须使用未用过的行编号。"
+    },
+    "op:revert": {
+      "version": "sha256:7caa7655a18ca8fd",
+      "title": "放弃行的修改",
+      "description": "回滚事务尚未提交的删除和更新。它占用的行全部解除占用，其他事务可以修改（REQ-18）。"
+    },
+    "state:Table": {
+      "version": "sha256:34c34e81a06e9b8a",
+      "title": "表及其索引",
+      "description": "一张表的全部行，以及可以用于查找的索引。新建的表没有行，也没有索引。"
+    },
+    "type:BuildResult": {
+      "version": "sha256:234b83eabd8da98b",
+      "title": "索引构建结果",
+      "description": "说明一次索引构建如何结束。",
+      "quotes": {
+        "Ready": "索引已就绪",
+        "DuplicatesFound": "因当前行存在重复键而拒绝",
+        "Failed": "构建失败"
+      }
+    },
+    "type:ClaimResult": {
+      "version": "sha256:5044e0096b897cc0",
+      "title": "修改行的结果",
+      "description": "说明事务能否删除或更新该行。",
+      "quotes": {
+        "Claimed": "该行已由本事务占用",
+        "Conflict": "与其他事务冲突"
+      }
+    },
+    "type:Claimed": {
+      "version": "sha256:7d5a3454f8cf5b61",
+      "title": "正在被修改的行",
+      "description": "一个未结束的事务已删除或更新该行，但尚未提交。行上记录了这个事务。"
+    },
+    "type:Ended": {
+      "version": "sha256:9df34e120fce2e1c",
+      "title": "已失效的行",
+      "description": "一个已提交的事务删除或更新了该行，行上记录了那次提交的位置。更早的快照仍能看到该行。"
+    },
+    "type:Enforcement": {
+      "version": "sha256:4ddbebd9858cbfa5",
+      "title": "索引类型",
+      "description": "说明索引是否禁止重复键。使用唯一索引时，每个键最多对应一个当前行。",
+      "quotes": {
+        "Unique": "唯一索引",
+        "NonUnique": "允许重复的索引"
+      }
+    },
+    "type:IndexId": {
+      "version": "sha256:3e433e7181308115",
+      "title": "索引编号",
+      "description": "标识表上的一个索引。"
+    },
+    "type:Key": {
+      "version": "sha256:3195bff97c9093a5",
+      "title": "索引键",
+      "description": "一行中被索引的一列或多列的值。"
+    },
+    "type:PublishResult": {
+      "version": "sha256:4253538808d3c7ee",
+      "title": "提交结果",
+      "description": "说明事务对行的修改是否已在表中生效。",
+      "quotes": {
+        "Published": "修改已提交",
+        "DuplicateKey": "因键重复而拒绝"
+      }
+    },
+    "type:Row": {
+      "version": "sha256:e8a1f79deebe786b",
+      "title": "存储的行",
+      "description": "一条行记录，包括键、添加该行的提交位置，以及目前的状况：当前有效、正被未结束的事务修改，或已因后来的提交而失效。失效位置总是晚于添加位置。",
+      "quotes": {
+        "Current": "当前有效，未被修改"
+      }
+    },
+    "type:RowId": {
+      "version": "sha256:b80bfb12036eeacc",
+      "title": "行编号",
+      "description": "标识一条存储的行。新行总是使用这张表从未用过的编号。"
+    }
+  }
+}

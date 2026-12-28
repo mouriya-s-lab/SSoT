@@ -1,0 +1,54 @@
+-- @title: Main Database File
+-- Holds one published checkpoint at a time and the blocks that checkpoint is made of.
+-- Precision stops at which commits and blocks a checkpoint holds; block contents and header layout stay unspecified.
+module duckdb_mainFile
+imports
+  from duckdb_log
+    types TxId
+exports
+  types
+    BlockId; struct Image; struct Reserved
+  operations
+    writeBlock : BlockId ==> ();
+    publish : Image ==> ();
+    release : BlockId ==> ()
+definitions
+types
+  BlockId = token;
+  -- A checkpoint: its generation, the commits it contains, and the blocks it consists of.
+  Image ::
+    generation : nat1
+    covers : set of duckdb_log`TxId
+    blocks : set of BlockId;
+  -- A block outside the published checkpoint: written for the next one, or left over from an earlier one.
+  Reserved = <Staged> | <Freed>;
+
+state Blocks of
+  image : Image
+  spare : map BlockId to Reserved
+inv mk_Blocks(im, sp) == im.blocks inter dom sp = {}
+init s == s = mk_Blocks(mk_Image(1, {}, {}), {|->})
+end
+
+operations
+  -- REQ-5: neither a block of the published checkpoint nor a freed block that was not released may be overwritten.
+  writeBlock(b : BlockId)
+  ext rd image
+      wr spare
+  pre b not in set image.blocks and (b in set dom spare => spare(b) = <Staged>)
+  post spare = spare~ ++ {b |-> <Staged>};
+
+  -- Replaces the checkpoint in one step and frees the blocks that only the old one used.
+  publish(im : Image)
+  ext wr image, spare
+  pre im.generation > image.generation and image.covers subset im.covers and
+      forall b in set im.blocks \ image.blocks & b in set dom spare and spare(b) = <Staged>
+  post image = im and
+       spare = (im.blocks <-: spare~) munion {b |-> <Freed> | b in set image~.blocks \ im.blocks};
+
+  release(b : BlockId)
+  ext wr spare
+  pre b in set dom spare and spare(b) = <Freed>
+  post spare = {b} <-: spare~;
+
+end duckdb_mainFile

@@ -1,0 +1,30 @@
+-- @title: Lakehouse Data Files
+-- Which immutable data files exist; precision stops at presence, so contents, paths, and formats stay unspecified.
+module duckdb_lakeFiles
+exports
+  types
+    FileId
+  operations
+    addFile : FileId ==> ();
+    removeFile : FileId ==> ()
+definitions
+types
+  FileId = token;
+
+state Files of
+  stored : set of FileId
+init s == s = mk_Files({})
+end
+
+operations
+  addFile(f : FileId)
+  ext wr stored
+  pre f not in set stored
+  post stored = stored~ union {f};
+
+  removeFile(f : FileId)
+  ext wr stored
+  pre f in set stored
+  post stored = stored~ \ {f};
+
+end duckdb_lakeFiles

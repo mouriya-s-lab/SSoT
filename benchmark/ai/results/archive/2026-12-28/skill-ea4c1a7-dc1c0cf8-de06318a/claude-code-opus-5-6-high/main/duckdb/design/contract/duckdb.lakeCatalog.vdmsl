@@ -1,0 +1,86 @@
+-- @title: Lakehouse Catalog
+-- Authoritative record of lakehouse versions and of the files each version consists of.
+-- Precision stops at whole files; rows kept in the catalog, branches, tags, and retry pacing stay unspecified.
+module duckdb_lakeCatalog
+imports
+  from duckdb_lakeFiles
+    types FileId,
+  from version_visibility
+    types Committed; Lifetime
+    functions live
+exports
+  types
+    struct Change; struct Accepted; struct PublishResult; struct Record
+  functions
+    filesAt : map duckdb_lakeFiles`FileId to Record * nat1 +> set of duckdb_lakeFiles`FileId
+  operations
+    publish : Change ==> PublishResult;
+    expire : nat1 ==> ();
+    forget : duckdb_lakeFiles`FileId ==> ()
+definitions
+types
+  -- Files one commit brings in and the files whose contents they supersede.
+  Change ::
+    adds : set of duckdb_lakeFiles`FileId
+    replaces : set of duckdb_lakeFiles`FileId;
+  Accepted :: version : nat1;
+  PublishResult = Accepted | <Refused>;
+  -- A file belongs to a run of versions, or no version needs it and it awaits removal from storage.
+  Record = version_visibility`Lifetime | <Released>;
+
+state Lakehouse of
+  newest : nat
+  retained : set of nat1
+  files : map duckdb_lakeFiles`FileId to Record
+inv mk_Lakehouse(top, keep, fs) ==
+  (forall v in set keep & v <= top) and
+  (top > 0 => top in set keep) and
+  forall f in set dom fs & fs(f) <> <Released> =>
+    is_version_visibility`Committed(fs(f).began) and
+    (fs(f).ended = nil or is_version_visibility`Committed(fs(f).ended)) and
+    exists v in set keep & version_visibility`live(fs(f), v)
+init s == s = mk_Lakehouse(0, {}, {|->})
+end
+
+functions
+  -- REQ-12: reading a version yields the files live at that version.
+  filesAt : map duckdb_lakeFiles`FileId to Record * nat1 +> set of duckdb_lakeFiles`FileId
+  filesAt(fs, v) ==
+    {f | f in set dom fs &
+         cases fs(f):
+           mk_version_visibility`Lifetime(b, e) -> version_visibility`live(mk_version_visibility`Lifetime(b, e), v),
+           <Released> -> false
+         end};
+
+operations
+  -- REQ-13, REQ-15: a change becomes one new version as a whole or not at all, and its files enter only once.
+  -- REQ-14: a change that replaces a file no longer in the newest version is never accepted.
+  publish(c : Change) r : PublishResult
+  ext wr newest, retained, files
+  pre c.adds <> {} and c.adds inter dom files = {} and c.adds inter c.replaces = {}
+  post (newest = newest~ + 1 and r = mk_Accepted(newest) and retained = retained~ union {newest} and
+        (forall f in set c.replaces & f in set dom files~ and files~(f) <> <Released> and files~(f).ended = nil) and
+        files = files~ ++
+          {f |-> mk_version_visibility`Lifetime(files~(f).began, mk_version_visibility`Committed(newest))
+           | f in set c.replaces} ++
+          {f |-> mk_version_visibility`Lifetime(mk_version_visibility`Committed(newest), nil)
+           | f in set c.adds}) or
+       (r = <Refused> and newest = newest~ and retained = retained~ and files = files~);
+
+  -- REQ-19: the newest version is never expired.
+  -- REQ-17: expiry releases exactly the files that no remaining version contains.
+  expire(v : nat1)
+  ext rd newest
+      wr retained, files
+  pre v in set retained and v <> newest
+  post retained = retained~ \ {v} and
+       files = {f |-> if exists w in set retained & f in set filesAt(files~, w) then files~(f) else <Released>
+                | f in set dom files~};
+
+  -- A released file leaves the record after it has been removed from storage.
+  forget(f : duckdb_lakeFiles`FileId)
+  ext wr files
+  pre f in set dom files and files(f) = <Released>
+  post files = {f} <-: files~;
+
+end duckdb_lakeCatalog

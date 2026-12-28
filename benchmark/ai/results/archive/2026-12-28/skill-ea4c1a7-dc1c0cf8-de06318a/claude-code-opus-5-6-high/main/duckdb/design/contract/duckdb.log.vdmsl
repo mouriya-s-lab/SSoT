@@ -1,0 +1,73 @@
+-- @title: Write-Ahead Log
+-- Durable record of commits that the main file does not contain yet, kept as one segment per checkpoint generation.
+-- Precision stops at whole commits; record contents, checksums, and segment merging stay unspecified.
+module duckdb_log
+exports
+  types
+    TxId; struct Segment; struct SyncResult
+  operations
+    recordCommit : nat1 * TxId ==> ();
+    sync : nat1 ==> SyncResult;
+    openSegment : nat1 ==> ();
+    retire : nat1 ==> ();
+    recover : () ==> ()
+definitions
+types
+  -- The transaction whose commit a record carries.
+  TxId = token;
+  -- The first synced records are durable; the rest may be lost in a crash.
+  Segment ::
+    records : seq of TxId
+    synced : nat
+  inv mk_Segment(rs, n) == n <= len rs;
+  SyncResult = <Synced> | <Failed>;
+
+state LogFiles of
+  segments : map nat1 to Segment
+  stopped : bool
+inv mk_LogFiles(segs, -) ==
+  forall g, h in set dom segs & forall i in set inds segs(g).records, j in set inds segs(h).records &
+    segs(g).records(i) = segs(h).records(j) => g = h and i = j
+init s == s = mk_LogFiles({1 |-> mk_Segment([], 0)}, false)
+end
+
+operations
+  -- A commit is recorded once, in one segment, and is not yet durable.
+  recordCommit(g : nat1, t : TxId)
+  ext rd stopped
+      wr segments
+  pre not stopped and g in set dom segments and
+      forall h in set dom segments & t not in set elems segments(h).records
+  post segments = segments~ ++ {g |-> mk_Segment(segments~(g).records ^ [t], segments~(g).synced)};
+
+  -- REQ-4: one sync covers every record of the segment; after a failed one the log accepts no more work until recovery.
+  sync(g : nat1) r : SyncResult
+  ext wr segments, stopped
+  pre not stopped and g in set dom segments
+  post (r = <Synced> and not stopped and
+        segments = segments~ ++ {g |-> mk_Segment(segments~(g).records, len segments~(g).records)}) or
+       (r = <Failed> and stopped and segments = segments~);
+
+  openSegment(g : nat1)
+  ext rd stopped
+      wr segments
+  pre not stopped and forall h in set dom segments & h < g
+  post segments = segments~ munion {g |-> mk_Segment([], 0)};
+
+  -- The newest segment always remains, so later commits have a place to go.
+  retire(g : nat1)
+  ext wr segments
+  pre g in set dom segments and exists h in set dom segments & h > g
+  post segments = {g} <-: segments~;
+
+  -- REQ-3: every durable record survives a restart; records after them survive only as an unbroken run.
+  recover()
+  ext wr segments, stopped
+  post not stopped and dom segments = dom segments~ and
+       forall g in set dom segments &
+         segments(g).synced = len segments(g).records and
+         segments(g).synced >= segments~(g).synced and
+         segments(g).synced <= len segments~(g).records and
+         segments(g).records = segments~(g).records(1, ..., segments(g).synced);
+
+end duckdb_log

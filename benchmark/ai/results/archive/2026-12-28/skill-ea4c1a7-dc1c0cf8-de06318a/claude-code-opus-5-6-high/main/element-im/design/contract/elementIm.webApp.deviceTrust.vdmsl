@@ -1,0 +1,80 @@
+-- @title: Device and Identity Trust
+-- Remembers the identity seen for each contact and what the user accepted or confirmed, and applies the recipient rule.
+-- Everything received from the homeserver counts as a claim; the first identity seen for a contact is taken as it comes.
+module elementIm_webApp_deviceTrust
+imports
+  from device_trust
+    types DeviceStanding; ContactStanding
+    functions mayReceiveKeys,
+  from elementIm_homeserver_keyDirectory
+    types UserId; DeviceKey; IdentityKey; Listing
+exports
+  types
+    struct Pin; struct Selection
+  functions
+    contactStanding : Pin +> device_trust`ContactStanding;
+    deviceStanding : Pin * set of elementIm_homeserver_keyDirectory`IdentityKey +> device_trust`DeviceStanding
+  operations
+    observeIdentity : elementIm_homeserver_keyDirectory`UserId * elementIm_homeserver_keyDirectory`IdentityKey ==> ();
+    acceptIdentity : elementIm_homeserver_keyDirectory`UserId * elementIm_homeserver_keyDirectory`IdentityKey ==> ();
+    confirmContact : elementIm_homeserver_keyDirectory`UserId * elementIm_homeserver_keyDirectory`IdentityKey ==> ();
+    chooseReaders : elementIm_homeserver_keyDirectory`UserId * elementIm_homeserver_keyDirectory`Listing ==> Selection
+definitions
+types
+  -- known is the identity last presented; accepted is the one the user relies on.
+  -- confirmed tells that the user compared the accepted identity with the contact.
+  Pin ::
+    known     : elementIm_homeserver_keyDirectory`IdentityKey
+    accepted  : elementIm_homeserver_keyDirectory`IdentityKey
+    confirmed : bool;
+
+  Selection ::
+    readers : set of elementIm_homeserver_keyDirectory`DeviceKey
+    notice  : <Quiet> | <Warned>;
+
+state Contacts of
+  pins : map elementIm_homeserver_keyDirectory`UserId to Pin
+init c == c = mk_Contacts({|->})
+end
+
+functions
+  contactStanding : Pin +> device_trust`ContactStanding
+  contactStanding(p) ==
+    if p.known = p.accepted then <Unchanged>
+    elseif p.confirmed then <ChangedConfirmed>
+    else <ChangedUnconfirmed>;
+
+  deviceStanding : Pin * set of elementIm_homeserver_keyDirectory`IdentityKey +> device_trust`DeviceStanding
+  deviceStanding(p, signers) ==
+    if p.known in set signers then <Vouched> else <Unvouched>;
+
+operations
+  -- REQ-1: a newly presented identity is noted, but never replaces what the user accepted or confirmed.
+  observeIdentity(u : elementIm_homeserver_keyDirectory`UserId, k : elementIm_homeserver_keyDirectory`IdentityKey)
+  ext wr pins
+  post pins = pins~ ++ {u |-> if u in set dom pins~ then mu(pins~(u), known |-> k) else mk_Pin(k, k, false)};
+
+  -- REQ-1: the user settles for exactly the changed identity shown, not whichever is known by then; an earlier confirmation ends.
+  -- An unchanged identity cannot be accepted again, so a confirmation is only lost to a real change.
+  acceptIdentity(u : elementIm_homeserver_keyDirectory`UserId, k : elementIm_homeserver_keyDirectory`IdentityKey)
+  ext wr pins
+  pre u in set dom pins and pins(u).known = k and pins(u).accepted <> k
+  post pins = pins~ ++ {u |-> mk_Pin(k, k, false)};
+
+  -- REQ-1: the user confirms exactly the identity compared with the contact, not whichever is known by then.
+  confirmContact(u : elementIm_homeserver_keyDirectory`UserId, k : elementIm_homeserver_keyDirectory`IdentityKey)
+  ext wr pins
+  pre u in set dom pins and pins(u).known = k
+  post pins = pins~ ++ {u |-> mk_Pin(k, k, true)};
+
+  -- REQ-1: readers follow the recipient rule, and the user is warned whenever a reader is unvouched or the contact has changed.
+  chooseReaders(u : elementIm_homeserver_keyDirectory`UserId, offer : elementIm_homeserver_keyDirectory`Listing) r : Selection
+  ext rd pins
+  pre u in set dom pins and pins(u).known = offer.identity
+  post r.readers = {x.device | x in set offer.devices &
+         device_trust`mayReceiveKeys(deviceStanding(pins(u), x.vouchedBy), contactStanding(pins(u)))} and
+       (r.notice = <Warned> <=>
+          (contactStanding(pins(u)) <> <Unchanged> or
+           exists x in set offer.devices &
+             x.device in set r.readers and deviceStanding(pins(u), x.vouchedBy) = <Unvouched>));
+end elementIm_webApp_deviceTrust

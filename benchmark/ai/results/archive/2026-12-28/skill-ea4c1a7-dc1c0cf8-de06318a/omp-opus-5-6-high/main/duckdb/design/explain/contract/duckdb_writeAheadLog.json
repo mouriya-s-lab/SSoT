@@ -1,0 +1,670 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "duckdb_writeAheadLog",
+  "items": {
+    "field:announced": {
+      "version": "sha256:1f41402ee2be9251",
+      "title": "是否已宣布检查点",
+      "description": "为“是”时，表示已宣布一个涵盖主日志段的检查点，此后的新提交写入后续日志段（REQ-11）。"
+    },
+    "field:base": {
+      "version": "sha256:a4ca72cf11ca2dcf",
+      "title": "起始检查点",
+      "description": "主日志段以哪个检查点为起点。据此判断日志与数据库文件是否匹配（REQ-12）。"
+    },
+    "field:followUp": {
+      "version": "sha256:0ea2eae49daf6e37",
+      "title": "后续日志段",
+      "description": "宣布检查点之后依次记录的提交（REQ-11）。没有已宣布的检查点时，这里如有提交，也只是主日志段已包含的多余副本。"
+    },
+    "field:main": {
+      "version": "sha256:1d929e52129ef720",
+      "title": "主日志段",
+      "description": "在起始检查点之后依次记录的提交。宣布检查点时，涵盖的正是这些提交。"
+    },
+    "field:syncFailed": {
+      "version": "sha256:15963853c2e609a1",
+      "title": "落盘是否已失败",
+      "description": "为“是”时，表示落盘失败过。此后日志不再接受提交、落盘或宣布检查点，直到重新打开（REQ-6）。"
+    },
+    "field:unsynced": {
+      "version": "sha256:99ef2e99f4f7bfb6",
+      "title": "尚未落盘的提交",
+      "description": "已记录、但还没有任何一次成功落盘覆盖到的提交，崩溃时仍可能丢失。"
+    },
+    "fn:belongsTo": {
+      "version": "sha256:9a82ba9aff816f04",
+      "title": "判断日志与文件是否匹配",
+      "description": "判断一份日志与一个数据库文件是否属于彼此（REQ-12）。文件必须正好处于日志的起始检查点，或者因已宣布的检查点已经完成而恰好领先一个检查点。"
+    },
+    "fn:commitsIn": {
+      "version": "sha256:b302b204f0278e86",
+      "title": "列出日志段中的提交",
+      "description": "列出一组日志记录包含哪些提交。"
+    },
+    "fn:distinctCommits": {
+      "version": "sha256:ea003e37be66fbe2",
+      "title": "检查提交不重复",
+      "description": "检查一组日志记录中每个提交最多出现一次。"
+    },
+    "fn:isCut": {
+      "version": "sha256:bce0f7fdf5e8d75a",
+      "title": "检查是否只缺少末尾提交",
+      "description": "检查剩余日志与原日志的内容和顺序一致，只在末尾缺少提交，而且缺少的都是崩溃时允许丢失的提交。"
+    },
+    "fn:replay": {
+      "version": "sha256:c9e8d6df4a680a7a",
+      "title": "确定启动时要应用的提交",
+      "description": "确定启动时要在数据库文件之上应用哪些提交，以及应用顺序。已宣布的检查点已完成时，只应用后续日志段（REQ-10）；未完成时，先应用主日志段，再应用后续日志段（REQ-11）。没有已宣布的检查点时，只应用主日志段。日志必须与文件匹配。"
+    },
+    "gherkin": {
+      "version": "sha256:f7ce94f68ab306d1",
+      "gherkin": {
+        "feature": "预写日志",
+        "narrative": "日志保存数据库文件尚未包含的每个提交，以便崩溃后启动时重新应用（REQ-2）。",
+        "rules": [
+          {
+            "title": "提交完整记录，落盘之前仍可能丢失（REQ-2、REQ-3）",
+            "sourceKeys": [
+              "op:record",
+              "op:sync"
+            ],
+            "scenarios": [
+              {
+                "title": "记录提交",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "没有已宣布的检查点"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "记录一个提交"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "该提交追加到主日志段末尾"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "崩溃仍可能使它丢失"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:record"
+                ]
+              },
+              {
+                "title": "已宣布检查点时记录提交（REQ-11）",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "已宣布一个检查点"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "记录一个提交"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "该提交追加到后续日志段末尾"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "检查点涵盖的提交保持不变"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:record"
+                ]
+              },
+              {
+                "title": "拒绝日志中已有的提交",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "日志中已有某个提交"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "准备再次记录同一个提交"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "请求被拒绝"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:record"
+                ]
+              },
+              {
+                "title": "落盘成功（REQ-3）",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "有已记录的提交在等待落盘"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "日志成功落盘"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "崩溃不会再使任何已记录的提交丢失"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:sync"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "落盘失败后日志停止使用（REQ-6）",
+            "sourceKeys": [
+              "op:sync",
+              "op:record"
+            ],
+            "scenarios": [
+              {
+                "title": "落盘失败",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "有已记录的提交在等待落盘"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "落盘失败"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "这些提交仍可能丢失"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "日志不再接受提交、落盘或宣布检查点，直到重新打开"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:sync"
+                ]
+              },
+              {
+                "title": "落盘失败后拒绝提交",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "此前有一次落盘失败"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "日志尚未重新打开"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "准备记录另一个提交"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "请求被拒绝"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:record"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "只有提交全部安全落盘后才能宣布检查点（REQ-11）",
+            "sourceKeys": [
+              "op:announce"
+            ],
+            "scenarios": [
+              {
+                "title": "宣布检查点",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "所有已记录的提交都已安全落盘"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "后续日志段没有多余副本"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "没有其他已宣布的检查点"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "落盘没有失败过"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "宣布一个检查点"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "该检查点涵盖主日志段的全部提交"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:announce"
+                ]
+              },
+              {
+                "title": "有提交尚未落盘时拒绝宣布检查点",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "有一个已记录的提交在等待落盘"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "准备宣布检查点"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "请求被拒绝"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:announce"
+                ]
+              },
+              {
+                "title": "仍有多余副本时拒绝宣布检查点",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "后续日志段仍有多余副本"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "准备宣布检查点"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "请求被拒绝"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:announce"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "无论检查点是否完成，都不丢失提交（REQ-10、REQ-11）",
+            "sourceKeys": [
+              "op:rotate",
+              "op:mergeFollowUp",
+              "op:dropFollowUp"
+            ],
+            "scenarios": [
+              {
+                "title": "已宣布的检查点已经发布（REQ-10）",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "一个检查点已宣布并发布"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "日志移除该检查点已包含的提交"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "后续日志段成为新的主日志段"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "日志以新检查点为起点"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:rotate"
+                ]
+              },
+              {
+                "title": "已宣布的检查点始终没有完成（REQ-11）",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "一个检查点已宣布但没有完成"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "所有已记录的提交都已安全落盘"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "把后续日志段的提交并回主日志段"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "主日志段先是原有的提交，随后是后续日志段的提交"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "不再有已宣布的检查点"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:mergeFollowUp"
+                ]
+              },
+              {
+                "title": "清除多余副本",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "没有已宣布的检查点"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "后续日志段保存着主日志段中提交的副本"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "清除多余副本"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "后续日志段为空"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "主日志段不变"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:dropFollowUp"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "启动时只应用文件缺少的提交（REQ-10、REQ-11、REQ-12）",
+            "sourceKeys": [
+              "fn:replay",
+              "fn:belongsTo"
+            ],
+            "scenarios": [
+              {
+                "title": "检查点完成后启动（REQ-10）",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "已宣布一个检查点"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "文件比日志的起始检查点领先一个检查点"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "确定要应用的提交"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "只应用后续日志段"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:replay"
+                ]
+              },
+              {
+                "title": "检查点未完成时启动（REQ-11）",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "已宣布一个检查点"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "文件仍处于日志的起始检查点"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "确定要应用的提交"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "先应用主日志段"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "再应用后续日志段"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:replay"
+                ]
+              },
+              {
+                "title": "拒绝与文件不匹配的日志（REQ-12）",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "文件比日志的起始检查点领先两个检查点"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "核对日志与文件是否匹配"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "两者不匹配"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "不应用日志中的任何提交"
+                  }
+                ],
+                "sourceKeys": [
+                  "fn:belongsTo",
+                  "fn:replay"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "崩溃只会使日志末尾尚未落盘的提交丢失（REQ-7、REQ-8）",
+            "sourceKeys": [
+              "op:reopen",
+              "fn:isCut"
+            ],
+            "scenarios": [
+              {
+                "title": "崩溃后重新打开日志",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "日志末尾有尚未落盘的提交"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "重新打开日志"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "这些提交可能全部缺失、部分缺失，也可能都在"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "已安全落盘的提交全部都在"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "不会缺失中间的提交却保留其后的提交"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:reopen",
+                  "fn:isCut"
+                ]
+              },
+              {
+                "title": "已落盘的提交无法读取时拒绝打开（REQ-8）",
+                "kind": "refusal",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "某个已安全落盘的提交无法读回"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "准备重新打开日志"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "打开操作不会成功"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:reopen"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "两个日志段始终保持一致",
+            "sourceKeys": [
+              "inv:state"
+            ],
+            "scenarios": [
+              {
+                "title": "同一日志段内没有重复的提交",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "日志中已有提交"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "日志以任何允许的方式变化"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "两个日志段内都没有重复的提交"
+                  }
+                ],
+                "sourceKeys": [
+                  "inv:state"
+                ]
+              },
+              {
+                "title": "已宣布检查点时两个日志段没有相同的提交",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "已宣布一个检查点"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "记录一个提交"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "没有任何提交同时出现在两个日志段中"
+                  }
+                ],
+                "sourceKeys": [
+                  "inv:state"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "inv:state": {
+      "version": "sha256:efacbbb63157d2e0",
+      "title": "两个日志段保持一致",
+      "description": "每个日志段内都没有重复的提交。尚未落盘的提交只会出现在当前写入的日志段中。已宣布检查点时，两个日志段没有相同的提交；否则，后续日志段只包含主日志段中已安全落盘的提交的副本。"
+    },
+    "module": {
+      "version": "sha256:76c6c337511571cb",
+      "title": "预写日志",
+      "summary": "一个已附加数据库中尚未并入文件的提交，以及其中哪些能在崩溃后保留下来。每个提交都先写入日志才算完成，启动时再依据日志重新应用（REQ-2）。规则只涉及完整的提交；记录格式、校验方式以及由谁触发落盘不作规定。"
+    },
+    "op:announce": {
+      "version": "sha256:7ba9e2c8c14b7b32",
+      "title": "宣布检查点",
+      "description": "宣布一个涵盖主日志段的检查点。只有所有已记录的提交都已安全落盘、没有其他已宣布的检查点、后续日志段没有多余副本，并且落盘没有失败过，才允许宣布（REQ-11）。"
+    },
+    "op:dropFollowUp": {
+      "version": "sha256:bf84ef2567facfcd",
+      "title": "清除多余副本",
+      "description": "清空后续日志段中主日志段已包含的多余副本。已宣布检查点期间不允许执行。"
+    },
+    "op:mergeFollowUp": {
+      "version": "sha256:0814e89290bf3960",
+      "title": "检查点未完成时并回提交",
+      "description": "已宣布的检查点始终没有完成时，把其间记录的提交追加到主日志段末尾，避免丢失（REQ-11）。执行时不能有等待落盘的提交。后续日志段中的副本会保留，直到另行清除。"
+    },
+    "op:record": {
+      "version": "sha256:372a051f0437039c",
+      "title": "记录提交",
+      "description": "把一个完整的提交追加到日志末尾（REQ-2）。在下一次成功落盘之前，崩溃仍可能使它丢失。已宣布检查点时，提交写入后续日志段，与检查点涵盖的提交分开（REQ-11）。日志中已有的提交会被拒绝；落盘失败后，任何提交都会被拒绝。"
+    },
+    "op:reopen": {
+      "version": "sha256:a68c40c8c8587dbd",
+      "title": "崩溃后重新打开日志",
+      "description": "打开日志时，末尾的提交可能缺失，但只限于尚未落盘的提交，而且不会缺失中间的提交却保留其后的提交（REQ-7）。如果已安全落盘的提交无法读回，打开操作不会成功，而不是悄悄丢弃它和之后的所有提交（REQ-8）。打开成功后，剩余提交都已安全落盘，日志恢复正常使用。"
+    },
+    "op:rotate": {
+      "version": "sha256:429a81e43c15f3fe",
+      "title": "移除已并入检查点的提交",
+      "description": "已宣布的检查点发布后，文件已包含主日志段的全部提交。后续日志段成为新的主日志段，日志改以新检查点为起点（REQ-10）。"
+    },
+    "op:sync": {
+      "version": "sha256:31f67b455bada4b0",
+      "title": "日志落盘",
+      "description": "允许结果 1：落盘成功，所有已记录的提交都不会再丢失（REQ-3）。允许结果 2：落盘失败，相关提交仍可能丢失，日志不再接受提交、落盘或宣布检查点，直到重新打开（REQ-6）。每次调用都可能出现其中任一结果。"
+    },
+    "state:Log": {
+      "version": "sha256:c11a31889c9c21f1",
+      "title": "预写日志内容",
+      "description": "日志保存的信息：以哪个检查点为起点、主日志段和后续日志段、是否已宣布检查点、哪些提交仍可能因崩溃丢失，以及落盘是否失败过。新日志为空，以 0 号检查点为起点。"
+    },
+    "type:Entry": {
+      "version": "sha256:a34e5f7837d6ccca",
+      "title": "日志中的提交",
+      "description": "日志中的一个提交：包含提交编号，以及数据库文件中已存有该提交数据的数据块。"
+    },
+    "type:SyncResult": {
+      "version": "sha256:518d949b00157910",
+      "title": "落盘结果",
+      "description": "日志落盘是否成功。成功后，已记录的提交不会再丢失（REQ-3）；失败后，日志停止使用，直到重新打开（REQ-6）。",
+      "quotes": {
+        "Durable": "已安全落盘",
+        "Failed": "落盘失败"
+      }
+    }
+  }
+}

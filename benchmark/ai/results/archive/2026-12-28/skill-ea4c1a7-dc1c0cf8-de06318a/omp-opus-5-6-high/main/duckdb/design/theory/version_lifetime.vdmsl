@@ -1,0 +1,45 @@
+-- @title: Version Lifetime
+-- Half-open span of commit positions or lake versions at which a stored item can be seen.
+-- Precision stops at which positions see an item; what the item holds stays with its owner.
+module version_lifetime
+exports
+  types
+    struct Lifetime
+  functions
+    visibleAt : Lifetime * nat +> bool;
+    neededBy : Lifetime * set of nat +> bool;
+    law_replacementLeavesNoGap : nat * nat * nat +> bool;
+    law_retainingMoreReleasesNothing : Lifetime * set of nat * set of nat +> bool
+definitions
+types
+  -- ended = nil while no later position has replaced or removed the item.
+  Lifetime ::
+    born : nat
+    ended : [nat]
+  inv mk_Lifetime(b, e) == e <> nil => b < e;
+
+functions
+  -- An item is seen from the position that adds it up to, but excluding, the position that ends it.
+  visibleAt : Lifetime * nat +> bool
+  visibleAt(l, p) ==
+    l.born <= p and (l.ended = nil or p < l.ended);
+
+  -- An item is needed while at least one kept position still sees it.
+  neededBy : Lifetime * set of nat +> bool
+  neededBy(l, kept) ==
+    exists p in set kept & visibleAt(l, p);
+
+  -- When one item replaces another at position m, every position from b on sees exactly one of them.
+  law_replacementLeavesNoGap : nat * nat * nat +> bool
+  law_replacementLeavesNoGap(b, m, p) ==
+    visibleAt(mk_Lifetime(b, m), p) <> visibleAt(mk_Lifetime(m, nil), p)
+  pre b < m and b <= p
+  post RESULT;
+
+  -- Keeping further positions never makes a needed item removable.
+  law_retainingMoreReleasesNothing : Lifetime * set of nat * set of nat +> bool
+  law_retainingMoreReleasesNothing(l, kept, more) ==
+    neededBy(l, kept) => neededBy(l, kept union more)
+  post RESULT;
+
+end version_lifetime

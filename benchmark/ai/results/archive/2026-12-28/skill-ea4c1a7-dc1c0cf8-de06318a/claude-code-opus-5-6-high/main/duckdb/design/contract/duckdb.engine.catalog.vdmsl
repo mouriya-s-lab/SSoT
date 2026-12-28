@@ -1,0 +1,109 @@
+-- @title: Catalog
+-- Schema objects with the objects they depend on, changed under the same views as rows.
+-- Precision stops at existence and dependency; object kinds, alterations, and cascading drops stay unspecified.
+module duckdb_engine_catalog
+imports
+  from duckdb_log
+    types TxId,
+  from duckdb_engine_transactions
+    types Author; Observer
+    functions standing,
+  from version_visibility
+    types Committed; Lifetime
+    functions live
+exports
+  types
+    ObjectId; struct CreateResult; struct DropResult; struct CommitResult
+  operations
+    create : duckdb_engine_transactions`Observer * ObjectId * set of ObjectId ==> CreateResult;
+    drop : duckdb_engine_transactions`Observer * ObjectId ==> DropResult;
+    commitChanges : duckdb_log`TxId * nat1 ==> CommitResult;
+    revert : duckdb_log`TxId ==> ()
+definitions
+types
+  -- One incarnation of a schema object; dropping and creating again yields a new one.
+  ObjectId = token;
+  Entry ::
+    creator : duckdb_engine_transactions`Author
+    dropper : [duckdb_engine_transactions`Author]
+    uses : set of ObjectId
+  -- An object is dropped only by its own creator or after its creation has committed.
+  inv mk_Entry(c, d, -) ==
+    d <> nil and d <> c =>
+      is_version_visibility`Committed(c) and
+      (is_version_visibility`Committed(d) => c.at <= d.at);
+  CreateResult = <Created> | <Conflict>;
+  DropResult = <Dropped> | <Conflict> | <InUse>;
+  CommitResult = <Committed> | <Refused>;
+
+state Schema of
+  entries : map ObjectId to Entry
+inv mk_Schema(es) == sound(es)
+init s == s = mk_Schema({|->})
+end
+
+functions
+  -- The object exists for everyone: its creation is committed and no drop of it is.
+  standsCommitted : Entry +> bool
+  standsCommitted(e) ==
+    is_version_visibility`Committed(e.creator) and
+    not is_version_visibility`Committed(e.dropper);
+
+  -- Every object that exists for everyone depends only on such objects.
+  sound : map ObjectId to Entry +> bool
+  sound(es) ==
+    forall o in set dom es & standsCommitted(es(o)) =>
+      forall u in set es(o).uses & u in set dom es and standsCommitted(es(u));
+
+  visible : duckdb_engine_transactions`Observer * Entry +> bool
+  visible(v, e) ==
+    version_visibility`live(
+      mk_version_visibility`Lifetime(
+        duckdb_engine_transactions`standing(v.self, e.creator),
+        if e.dropper = nil then nil else duckdb_engine_transactions`standing(v.self, e.dropper)),
+      v.asOf);
+
+  settleChanges : map ObjectId to Entry * duckdb_log`TxId * nat1 +> map ObjectId to Entry
+  settleChanges(es, t, n) ==
+    {o |-> mk_Entry(
+             if es(o).creator = t then mk_version_visibility`Committed(n) else es(o).creator,
+             if es(o).dropper = t then mk_version_visibility`Committed(n) else es(o).dropper,
+             es(o).uses)
+     | o in set dom es}
+  pre follows(es, n);
+
+  -- Commit n comes no earlier than any commit already recorded.
+  follows : map ObjectId to Entry * nat1 +> bool
+  follows(es, n) ==
+    forall e in set rng es & is_version_visibility`Committed(e.creator) => e.creator.at <= n;
+
+operations
+  create(v : duckdb_engine_transactions`Observer, o : ObjectId, uses : set of ObjectId) r : CreateResult
+  ext wr entries
+  pre o not in set dom entries
+  post if forall u in set uses & u in set dom entries~ and visible(v, entries~(u))
+       then r = <Created> and entries = entries~ munion {o |-> mk_Entry(v.self, nil, uses)}
+       else r = <Conflict> and entries = entries~;
+
+  drop(v : duckdb_engine_transactions`Observer, o : ObjectId) r : DropResult
+  ext wr entries
+  pre o in set dom entries and visible(v, entries(o))
+  post if entries~(o).dropper <> nil then r = <Conflict> and entries = entries~
+       elseif exists d in set dom entries~ & o in set entries~(d).uses and visible(v, entries~(d))
+       then r = <InUse> and entries = entries~
+       else r = <Dropped> and entries = entries~ ++ {o |-> mu(entries~(o), dropper |-> v.self)};
+
+  -- REQ-6: changes that would leave a committed object without something it uses are refused at commit.
+  commitChanges(t : duckdb_log`TxId, n : nat1) r : CommitResult
+  ext wr entries
+  pre follows(entries, n)
+  post let next = settleChanges(entries~, t, n)
+       in if sound(next) then r = <Committed> and entries = next
+          else r = <Refused> and entries = entries~;
+
+  revert(t : duckdb_log`TxId)
+  ext wr entries
+  post entries = {o |-> if entries~(o).dropper = t then mu(entries~(o), dropper |-> nil) else entries~(o)
+                  | o in set dom entries~ & entries~(o).creator <> t};
+
+end duckdb_engine_catalog

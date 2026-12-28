@@ -1,0 +1,396 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "elementIm_homeserver_keyVault",
+  "items": {
+    "field:backups": {
+      "version": "sha256:3190d9d43a0ec053",
+      "title": "现有的密钥备份",
+      "description": "所有未删除的密钥备份，按编号保存。"
+    },
+    "field:envelope": {
+      "version": "sha256:342cd439482b84af",
+      "title": "密封的密钥",
+      "description": "账号当前存放的密封密钥，也可能没有。只保留一个，新的会取代旧的。"
+    },
+    "field:newest": {
+      "version": "sha256:c586beb09f5edc2b",
+      "title": "用过的最大编号",
+      "description": "有史以来最新一份密钥备份的编号。即使这份备份被删除，编号也不会变。"
+    },
+    "fn:activeIn": {
+      "version": "sha256:bbd17796c484b291",
+      "title": "当前使用哪份密钥备份？",
+      "description": "最新建立的那份就是当前使用的密钥备份。如果它被删除，即使还有早先的备份，也没有任何一份处于使用中。REQ-24"
+    },
+    "gherkin": {
+      "version": "sha256:e3c57c553411fbc1",
+      "gherkin": {
+        "feature": "在主服务器上保管密钥备份",
+        "narrative": "同一账号的设备共用密钥备份，只有最新的一份处于使用中。",
+        "rules": [
+          {
+            "title": "新的密钥备份取代早先的备份",
+            "description": "REQ-24",
+            "scenarios": [
+              {
+                "title": "新建第一份密钥备份",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小李还没有密钥备份"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "小李的手机新建一份密钥备份"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "这份密钥备份立即启用"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:createBackup",
+                  "fn:activeIn"
+                ]
+              },
+              {
+                "title": "更换密钥备份",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小李有一份正在使用的密钥备份"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "小李的笔记本电脑新建一份密钥备份"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "新的密钥备份立即启用"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "早先的密钥备份不再接收消息密钥"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:createBackup",
+                  "op:uploadKeys"
+                ]
+              },
+              {
+                "title": "删除后再新建",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小李删除了最新的密钥备份"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "小李的手机新建一份密钥备份"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "新备份的编号比以往任何一份都大"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:createBackup"
+                ]
+              },
+              {
+                "title": "重复使用旧编号",
+                "kind": "forbidden",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小李有过的最新密钥备份编号是 3"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "小李的手机新建一份密钥备份"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "新备份的编号绝不能是 3 或更小"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:createBackup",
+                  "inv:state"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "只有当前使用的密钥备份接收消息密钥",
+            "description": "REQ-24",
+            "scenarios": [
+              {
+                "title": "上传到当前的密钥备份",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小李的手机使用的是当前的密钥备份"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "手机向它上传消息密钥"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "主服务器确认消息密钥已存好"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:uploadKeys"
+                ]
+              },
+              {
+                "title": "上传到已被取代的密钥备份",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小李的手机还在使用一份已被取代的密钥备份"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "手机向它上传消息密钥"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "主服务器拒绝接收"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "主服务器告诉手机这份密钥备份已停用"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:uploadKeys"
+                ]
+              },
+              {
+                "title": "上传到不存在的密钥备份",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小李的手机还在使用一份已被删除的密钥备份"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "手机向它上传消息密钥"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "主服务器拒绝接收"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "主服务器告诉手机这份密钥备份不存在"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:uploadKeys"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "删除不会让早先的密钥备份重新启用",
+            "description": "REQ-24、REQ-26",
+            "scenarios": [
+              {
+                "title": "删除当前的密钥备份",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小李有一份正在使用的密钥备份和一份早先的备份"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "小李删除正在使用的备份"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "小李没有任何正在使用的密钥备份"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "早先的备份仍然不接收消息密钥"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:deleteBackup",
+                  "fn:activeIn"
+                ]
+              },
+              {
+                "title": "重试中断的删除操作",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "一份密钥备份已经删除，但设备没有收到答复"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "设备再次删除它"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "不会再有任何变化，删除已经完成"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:deleteBackup"
+                ]
+              }
+            ]
+          },
+          {
+            "title": "账号的所有设备看到相同的密钥备份和密封的密钥",
+            "scenarios": [
+              {
+                "title": "存放密封的密钥",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小李已经存放了一个密封的密钥"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "小李的笔记本电脑存放一个新的密封密钥"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "新的密封密钥取代旧的"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:storeEnvelope"
+                ]
+              },
+              {
+                "title": "查看存放情况",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小李有正在使用的密钥备份和密封的密钥"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "一台新设备查看存放情况"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "它得知当前使用的是哪份密钥备份"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "它拿到密封的密钥"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:describe"
+                ]
+              },
+              {
+                "title": "什么都没有存放",
+                "kind": "behavior",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小李从未设置过密钥备份和密封的密钥"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "一台设备查看存放情况"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "它得知既没有正在使用的密钥备份，也没有密封的密钥"
+                  }
+                ],
+                "sourceKeys": [
+                  "op:describe"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "inv:state": {
+      "version": "sha256:4903cc05832b74bd",
+      "title": "任何密钥备份都不会比记录中最新的更新",
+      "description": "每份现有密钥备份的编号，都不会超过用过的最大编号。主服务器因此总能判断哪份备份最新。"
+    },
+    "module": {
+      "version": "sha256:ec875be3bfb2b7c5",
+      "title": "存放在主服务器上的密钥备份",
+      "summary": "保管一个账号的密钥备份和密封的密钥，只有最新的密钥备份接收消息密钥。",
+      "description": "主服务器保管用户的密钥备份和密封的密钥，让用户能在新设备上找回历史消息。主服务器自己打不开其中任何内容。只有最新的密钥备份才接收新的消息密钥。"
+    },
+    "op:createBackup": {
+      "version": "sha256:39dde365ced24b60",
+      "title": "新建密钥备份",
+      "description": "新的密钥备份立即启用，并得到一个从未用过的编号。早先的备份仍然保留，但不再接收消息密钥。这一步不会更换密封的密钥，需要另外存放。REQ-24"
+    },
+    "op:deleteBackup": {
+      "version": "sha256:712cf087a44680e2",
+      "title": "删除密钥备份",
+      "description": "删除一份密钥备份。删除当前使用的备份后，早先的备份不会重新启用。如果备份已经删除，再删一次也不会有任何变化，因此中断的删除操作可以直接重试。密封的密钥仍然保留。REQ-24、REQ-26"
+    },
+    "op:describe": {
+      "version": "sha256:5c51bdbad5e2332a",
+      "title": "查看存放情况",
+      "description": "告诉设备当前使用哪份密钥备份，以及存放了哪个密封的密钥。两者都可能没有。"
+    },
+    "op:storeEnvelope": {
+      "version": "sha256:0c7b954333b2a1e6",
+      "title": "存放密封的密钥",
+      "description": "为账号存放一个密封的密钥，并取代之前的那个。主服务器无法检查它是否与当前的密钥备份对应。"
+    },
+    "op:uploadKeys": {
+      "version": "sha256:469cb2fa06160a98",
+      "title": "向密钥备份添加消息密钥",
+      "description": "设备向指定的密钥备份添加消息密钥。只有当前使用的备份才会接收。如果备份已被取代或不存在，设备会得知被拒绝的原因。REQ-24"
+    },
+    "state:Vault": {
+      "version": "sha256:2f636962c3c13613",
+      "title": "已存放的密钥备份和密封的密钥",
+      "description": "主服务器为一个账号保管的内容。最初既没有密钥备份，也没有密封的密钥。"
+    },
+    "type:BackupNo": {
+      "version": "sha256:a05a9182244172ce",
+      "title": "密钥备份编号",
+      "description": "主服务器给每份密钥备份的编号。后建的备份编号总是更大，编号不会重复使用。"
+    },
+    "type:Holdings": {
+      "version": "sha256:96c5e69d28f36941",
+      "title": "账号的存放情况",
+      "description": "账号的每台设备都能看到的内容：当前使用哪份密钥备份，以及密封的密钥。两者都可能没有。"
+    },
+    "type:UploadOutcome": {
+      "version": "sha256:10d3038ea38d4576",
+      "title": "上传结果",
+      "description": "设备向密钥备份添加消息密钥时，主服务器给出的答复。",
+      "quotes": {
+        "Stored": "消息密钥已存好",
+        "Superseded": "已拒绝，这份密钥备份已停用",
+        "Unknown": "已拒绝，这份密钥备份不存在"
+      }
+    }
+  }
+}

@@ -1,0 +1,454 @@
+{
+  "schema": 1,
+  "carrier": "quint",
+  "module": "hostile_directory",
+  "items": {
+    "action:acceptChange": {
+      "version": "sha256:d0c77194c5742e3d",
+      "title": "小李接受变更的身份",
+      "description": "收到提醒后，小李没有与小王比对，就决定信赖新身份。此后，这次身份变更不再触发提醒。"
+    },
+    "action:addDevice": {
+      "version": "sha256:08ca026b9188005f",
+      "title": "小王添加设备",
+      "description": "小王公布自己的手机或笔记本电脑，可以为设备做担保，也可以不做。"
+    },
+    "action:answerFalsely": {
+      "version": "sha256:5089edcb0f95d09c",
+      "title": "主服务器给出虚假答复",
+      "description": "主服务器把自己的设备列在小王名下。它还可能用自己的身份冒充小王，用这个身份为自己的设备签名，并隐瞒小王的真实设备。但它无法让自己的设备看起来像是由小王担保的。"
+    },
+    "action:answerHonestly": {
+      "version": "sha256:9f5d3fca2ccaac13",
+      "title": "主服务器如实答复",
+      "description": "主服务器给出小王的真实身份，以及小王公布过的全部设备，不多也不少。"
+    },
+    "action:confirmCompared": {
+      "version": "sha256:5e3e395d9516e9a3",
+      "title": "小李核实比对过的身份",
+      "description": "小李确认小王当面出示的身份。只有主服务器仍给出同一个身份时，才能完成核实。"
+    },
+    "action:dropOutdated": {
+      "version": "sha256:a7e72e4cedfd7d17",
+      "title": "小李的应用丢弃过时的设备列表",
+      "description": "收到列表之后，主服务器又给出了不同的身份。应用丢弃这份列表，不用它发送。"
+    },
+    "action:publishSelf": {
+      "version": "sha256:851a71e85084dae6",
+      "title": "小王公布身份",
+      "description": "小王在主服务器上公布自己的身份，只公布一次。"
+    },
+    "action:receiveAnswer": {
+      "version": "sha256:6c6bbbe18adff3bc",
+      "title": "小李的应用收到答复",
+      "description": "应用记下答复中的身份，并保留设备列表供发送使用。如果这个身份与小李信赖的不同，就算作已变更。"
+    },
+    "action:sendMessageKey": {
+      "version": "sha256:87f0a89fa945b1d3",
+      "title": "小李的应用发送消息密钥",
+      "description": "应用把消息密钥发给所选设计方案允许的设备。如果小王的身份变了，或者收到密钥的设备中有未经担保的，小李会收到提醒。"
+    },
+    "action:showIdentityInPerson": {
+      "version": "sha256:4e4be5e516930931",
+      "title": "小王当面出示身份",
+      "description": "小王直接向小李出示真实身份，主服务器无法干预。"
+    },
+    "gherkin": {
+      "version": "sha256:0a304163578e81ae",
+      "gherkin": {
+        "feature": "在不可信的主服务器上发送消息",
+        "narrative": "小李给小王发消息，两人之间的主服务器可能在小王的身份和设备上说谎。",
+        "rules": [
+          {
+            "title": "已核实的身份始终是真实身份",
+            "description": "REQ-1",
+            "scenarios": [
+              {
+                "title": "无论主服务器如何答复",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "主服务器关于小王的答复可能真，也可能假"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "小李已核实小王"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "记录中的身份是小王自己公布的那个"
+                  }
+                ],
+                "sourceKeys": [
+                  "property:confirmedIsGenuine"
+                ]
+              },
+              {
+                "title": "比对期间身份被换掉",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小李信赖小王的真实身份"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "小王正在当面向小李出示真实身份"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "主服务器用自己的身份冒充小王"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "小王的身份算作已变更"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "在虚假身份消失之前，小李无法核实小王"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessSwapWhileComparing",
+                  "action:confirmCompared"
+                ],
+                "traceTarget": "witnessSwapWhileComparing"
+              }
+            ]
+          },
+          {
+            "title": "虚假设备不会悄悄收到消息密钥",
+            "description": "REQ-1",
+            "scenarios": [
+              {
+                "title": "无论主服务器列出什么",
+                "kind": "invariant",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "主服务器可能把自己的设备列在小王名下"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "其中一台设备收到消息密钥，而小李没有收到提醒"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "主服务器当时给出的一定是小王的虚假身份"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "小李的应用初次接触小王时见到的就是这个身份，或者小李此前收到过关于它的提醒"
+                  }
+                ],
+                "sourceKeys": [
+                  "property:noSilentLeak"
+                ]
+              },
+              {
+                "title": "主服务器把自己的设备加入小王的列表",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "主服务器给出小王的真实身份"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "它把自己的设备也列在小王名下"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "小李给小王发消息"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "如果虚假设备收到消息密钥，小李会收到提醒"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessForeignDeviceListed"
+                ],
+                "traceTarget": "witnessForeignDeviceListed"
+              },
+              {
+                "title": "未核实联系人的身份被换掉",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小李从未核实过小王"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "主服务器现在用自己的身份和设备冒充小王"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "小李给小王发消息，虚假设备收到了消息密钥"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "小李收到小王身份已变更的提醒"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessForeignReader"
+                ],
+                "traceTarget": "witnessForeignReader"
+              },
+              {
+                "title": "已核实联系人的身份被换掉",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小李核实过小王"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "主服务器现在用自己的身份冒充小王"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "小李给小王发消息"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "小李收到小王身份已变更的提醒"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "是否有设备收到消息密钥，由所选的设计方案决定"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessSendAfterBrokenConfirmation"
+                ],
+                "traceTarget": "witnessSendAfterBrokenConfirmation"
+              },
+              {
+                "title": "小李接受了虚假身份",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小李收到过小王身份已变更的提醒"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "小李没有与小王比对就接受了新身份"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "可以收到消息密钥的设备都由新身份担保"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "小李再发一条消息"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "消息在没有提醒的情况下发出"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessAcceptedSwap",
+                  "action:acceptChange"
+                ],
+                "traceTarget": "witnessAcceptedSwap"
+              }
+            ]
+          },
+          {
+            "title": "正常使用时不会有提醒",
+            "scenarios": [
+              {
+                "title": "给已核实的联系人发消息",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小李核实过小王"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "主服务器给出的是小王的真实身份"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "小王为名下列出的所有设备都做了担保"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "小李给小王发消息"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "小王的设备收到消息密钥"
+                  },
+                  {
+                    "keyword": "And",
+                    "text": "小李不会收到提醒"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessQuietDelivery"
+                ],
+                "traceTarget": "witnessQuietDelivery"
+              }
+            ]
+          },
+          {
+            "title": "过时的设备列表不会使用",
+            "scenarios": [
+              {
+                "title": "发送之前身份变了",
+                "kind": "witness",
+                "steps": [
+                  {
+                    "keyword": "Given",
+                    "text": "小李的应用收到了小王的设备列表"
+                  },
+                  {
+                    "keyword": "When",
+                    "text": "消息发出之前，主服务器给出了不同的身份"
+                  },
+                  {
+                    "keyword": "Then",
+                    "text": "应用不会用过时的列表发送"
+                  }
+                ],
+                "sourceKeys": [
+                  "target:witnessOutdatedList",
+                  "action:dropOutdated"
+                ],
+                "traceTarget": "witnessOutdatedList"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "module": {
+      "version": "sha256:7f2fd85ec8c8bec1",
+      "title": "在不可信的主服务器上发送消息",
+      "summary": "不诚实的主服务器既不能悄悄拿到消息密钥，也不能让自己的身份被当成联系人的身份而得到核实。",
+      "description": "小王公布自己的身份和设备，小李的应用向主服务器查询。主服务器可能说谎：把自己的身份说成小王的，添加自己的设备，隐瞒小王的设备，或者让答复迟到。但它无法用小王的身份签名。这里检查两条规则。第一，小李核实过的身份始终是小王的真实身份。第二，小王从未公布过的设备不会在没有提醒的情况下收到消息密钥，除非小李初次接触小王时见到的就是虚假身份，或者小李已经收到过关于这个身份的提醒。两条规则在每种设计方案中都成立。",
+      "concern": [
+        "主服务器可能换掉用户已知联系人的身份，或者把自己的设备加入联系人的设备列表，从而在用户没有收到提醒的情况下读到消息。它还可能在用户比对身份时换掉身份，让用户核实了错误的身份。REQ-1"
+      ]
+    },
+    "participant:client": {
+      "version": "sha256:024b6b0d8af6860e",
+      "title": "小李的应用",
+      "description": "接收答复，剔除过时的内容，并把消息密钥发给可以接收的设备。"
+    },
+    "participant:contact": {
+      "version": "sha256:838155a416fc2bac",
+      "title": "联系人小王",
+      "description": "公布自己的身份和设备，为其中一些设备做担保，并当面向小李出示真实身份。"
+    },
+    "participant:homeserver": {
+      "version": "sha256:c4a88482b8cb3d3b",
+      "title": "主服务器，可能诚实也可能不诚实",
+      "description": "答复关于小王的查询。它可能说实话，也可能编造，但无法用小王的身份签名。"
+    },
+    "participant:user": {
+      "version": "sha256:29eb0e31cedd8a83",
+      "title": "用户小李",
+      "description": "与小王比对身份并核实，或者在收到提醒后接受变更的身份。"
+    },
+    "property:confirmedIsGenuine": {
+      "version": "sha256:bd20bd023c3ef761",
+      "title": "已核实的身份始终是真实身份",
+      "description": "只要小李核实过小王，无论主服务器如何答复，记录中的身份都是小王自己公布的那个。REQ-1"
+    },
+    "property:noSilentLeak": {
+      "version": "sha256:658fa5e31c868fe3",
+      "title": "虚假设备不会悄悄收到消息密钥",
+      "description": "如果小王从未公布过的设备收到了消息密钥，小李会收到提醒。有两种例外：初次接触时给出的就是虚假身份，应用无法察觉；小李收到过关于虚假身份的提醒并接受了它，应用不再重复提醒。只要主服务器给出的是小王的真实身份，就一定会提醒。REQ-1"
+    },
+    "property:safety": {
+      "version": "sha256:dd9811d0a452f192",
+      "title": "不诚实的主服务器无法悄悄欺骗用户",
+      "description": "两条规则始终成立：已核实的身份就是联系人的真实身份；消息密钥不会在没有提醒的情况下发到虚假设备，但该规则中写明的两种例外除外。REQ-1"
+    },
+    "target:witnessAcceptedSwap": {
+      "version": "sha256:a192a61f0adffb15",
+      "title": "小李接受了虚假身份",
+      "description": "小李收到身份变更的提醒，没有比对就接受了。之后有消息在没有提醒的情况下发出。"
+    },
+    "target:witnessForeignDeviceListed": {
+      "version": "sha256:3db69f8f440c3213",
+      "title": "主服务器把自己的设备加入小王的列表",
+      "description": "主服务器给出小王的真实身份，但同时列出了自己的设备。小李用这份列表发送消息。"
+    },
+    "target:witnessForeignReader": {
+      "version": "sha256:10735e90d3fa298c",
+      "title": "虚假设备收到消息密钥，但有提醒",
+      "description": "小李从未核实过小王，主服务器换掉了小王的身份，主服务器自己的设备收到了消息密钥。每种设计方案都可能出现这种情况，但小李会收到提醒。"
+    },
+    "target:witnessOutdatedList": {
+      "version": "sha256:e443356aee1d2ce6",
+      "title": "设备列表在发送前已过时",
+      "description": "小李的应用收到了设备列表，但主服务器此后又给出了不同的身份。"
+    },
+    "target:witnessQuietDelivery": {
+      "version": "sha256:7406eee9080e805a",
+      "title": "给已核实的联系人正常发消息",
+      "description": "小李核实过小王。消息密钥至少到达一台设备，没有需要提醒的情况。"
+    },
+    "target:witnessSendAfterBrokenConfirmation": {
+      "version": "sha256:22c46189a36bc943",
+      "title": "已核实的身份变更后发送消息",
+      "description": "小李核实过小王，而主服务器现在给出了另一个身份。小李发送消息时收到提醒，是否有设备收到密钥由所选的设计方案决定。"
+    },
+    "target:witnessSwapWhileComparing": {
+      "version": "sha256:da03a6612378d974",
+      "title": "比对期间身份被换掉",
+      "description": "小李信赖小王的真实身份，正在与小王比对。与此同时，主服务器给出了自己的身份。"
+    },
+    "var:answers": {
+      "version": "sha256:96e7c3ffa69213ef",
+      "title": "途中的答复",
+      "description": "主服务器已发出、小李的应用尚未收到的答复。到达顺序不固定。"
+    },
+    "var:compared": {
+      "version": "sha256:6b6656f207dd0b68",
+      "title": "小李与小王比对过的身份",
+      "description": "小王当面向小李出示的身份，小李还没有用它完成核实。"
+    },
+    "var:contacts": {
+      "version": "sha256:14b5c887dcda1479",
+      "title": "小李的应用记住的小王信息",
+      "description": "最近一次给出的身份、小李信赖的身份，以及小李是否已核实。"
+    },
+    "var:directory": {
+      "version": "sha256:d373fcd4fe138649",
+      "title": "小王真正公布的内容",
+      "description": "小王的真实身份和设备。除此之外，列在小王名下的都是假的。"
+    },
+    "var:firstSeen": {
+      "version": "sha256:53aee2de170dfeed",
+      "title": "初次接触时的身份",
+      "description": "小李的应用第一次见到小王时，主服务器给出的身份。应用只能先采用它。"
+    },
+    "var:sent": {
+      "version": "sha256:f919092a7fb9ddd8",
+      "title": "已发送的消息密钥",
+      "description": "每条消息的记录：用了哪份设备列表、小王是否已核实、小王的身份是否变更、哪些设备收到密钥，以及小李是否收到提醒。"
+    },
+    "var:toSend": {
+      "version": "sha256:174aad9dee0bdcf4",
+      "title": "准备用于发送的设备列表",
+      "description": "小李的应用已经收到、即将用来发送消息的设备列表。"
+    },
+    "var:told": {
+      "version": "sha256:5cdc493643309e62",
+      "title": "提醒过小李的身份",
+      "description": "小李发送消息并收到提醒时，主服务器给出的小王身份。"
+    }
+  }
+}

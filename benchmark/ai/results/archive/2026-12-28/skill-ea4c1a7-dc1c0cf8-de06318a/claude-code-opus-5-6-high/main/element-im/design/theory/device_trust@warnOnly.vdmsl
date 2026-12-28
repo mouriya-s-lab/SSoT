@@ -1,0 +1,32 @@
+-- @title: Message Key Recipients
+-- Value algebra deciding which devices of a contact may receive the key of a new message.
+-- Undecided point: how strict the client is with devices it cannot attribute. This variant: every device receives the key and the user is only warned.
+module device_trust
+exports
+  types
+    struct DeviceStanding; struct ContactStanding
+  functions
+    mayReceiveKeys : DeviceStanding * ContactStanding +> bool;
+    law_everyDeviceReceives : DeviceStanding * ContactStanding +> bool
+definitions
+types
+  -- Whether the identity the client knows for the contact has signed the device.
+  DeviceStanding = <Vouched> | <Unvouched>;
+  -- An identity counts as changed until the user accepts or confirms the new one.
+  -- ChangedConfirmed: the user had compared the earlier identity with the contact in person.
+  ContactStanding = <Unchanged> | <ChangedUnconfirmed> | <ChangedConfirmed>;
+
+values
+  -- Combinations that never receive a key.
+  refused : set of (DeviceStanding * ContactStanding) =
+    {};
+
+functions
+  -- REQ-27, REQ-28: no device is refused; leaving out unverified devices is read as a setting each user may turn on, outside this rule.
+  mayReceiveKeys : DeviceStanding * ContactStanding +> bool
+  mayReceiveKeys(d, c) == mk_(d, c) not in set refused;
+
+  law_everyDeviceReceives : DeviceStanding * ContactStanding +> bool
+  law_everyDeviceReceives(d, c) == mayReceiveKeys(d, c)
+  post RESULT;
+end device_trust

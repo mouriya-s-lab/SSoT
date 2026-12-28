@@ -2,87 +2,396 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
+**SSoT (Single Source of Truth)** is an agent-driven, three-layer progressive formal design, verification, legacy reverse-distillation, and zero-jargon human presentation toolchain. It pairs an exact formal inner core for AI agents and verifiers (**LikeC4** structure → **VDM-SL** theory & contracts → **Quint** concurrent/crash composition replayed in **VDMJ**) with a strictly de-formalized bilingual outer workbench (`ssot serve` on [Artideck](https://artideck.dev), `explain/`, `diff/`, and Gherkin `.feature` exports) that architects, developers, and product stakeholders read and comment on without knowing any formal syntax.
+
+### Functional Capabilities at a Glance
+
+| Capability Area | What SSoT Provides |
+|---|---|
+| **Zero-runtime-dependency native toolchain & bilingual skills** | One zero-argument install ships 19 pure-Markdown skills ([`skills/`](skills/) in English, [`skills-zh/`](skills-zh/) in Chinese, auto-selected by locale) plus prebuilt `ssot` (bundling LikeC4 and Quint), native `ssot-vdm` (VDMJ + QuickCheck), native Rust `ssot-native` (ELK layout, orthogonal edge routing, PNG/SVG scene renderer), and the Quint Rust evaluator—no Bun, Node, or Java needed at runtime |
+| **Inbound git hotspot reverse-tracing & legacy distillation** | `ssot hotspots` ranks high-churn files, modules, co-change pairs, rename-resolved fix commits, and linked GitHub issues/PRs; isolated subagents (`ssot:hotspot` + `ssot:reader`) apply `dual-signal triage` and 5 `abstraction & de-biasing checks` to collapse ~95% peripheral noise, block schema/lock leaks, and escalate `candidate legacy invariant`s for human decision |
+| **Hierarchical C4 structure & deployment trust boundaries** | Five strict C4 element kinds (`actor`, `system`, `container`, `store`, `component`), `metadata group` sibling clustering, `#owned` plugin expansion inside `#external` host systems, `#untrusted` and domain-specific deployment trust zones, multi-view topical splits (>30 relations), opt-in `mechanism-boundary mode` with `metadata codeRef` source anchors, fast Rust PNG export (`ssot render`), and pure `diagram-only review` |
+| **VDM-SL value algebras & module boundary contracts** | Stateless cross-module `theory module`s (`types` + `inv`, pure functions, QuickCheck `law_*` laws) and 1:1 leaf `#contract` `contract module`s (`module state`, `ext rd`/`ext wr` `frame condition`s, implicit `pre`/`post`) with native `intentional underspecification` (`token`, `opaque type`, `is not yet specified`), static illegal-state / split-record / arity gates, QuickCheck PO & `spec.loose` exploration, and sub-millisecond `ssot eval --bind` counterexample testing |
+| **Quint concurrency/crash simulation & unmodified VDMJ replay** | `ssot gen` lowers reachable theory types (`on-demand lowering`), explicit VDM functions, and `FnGraph_<fn>` `function interpretation` types into `.gen/contract.qnt`; Quint `behavior module`s model single-hazard interleavings via `orthogonal state decomposition`, `participant_<id>`, `epoch_<id>` crash-restart actors, `val safety`, and `val witness*` `reachability witness`es under `zero dead-action closure`, verified by 4-process deterministic simulation and full ITF trace replay in VDMJ |
+| **First-class design-time vagueness & semantic change analysis** | Unsettled design choices live as parallel `@<precisification>` variant files across all carriers, `explain/`, and `diff/`—guarded before materialization against Cartesian-product explosion, distinguished via `ssot eval --prec`, and resolved cleanly when chosen; `ssot changes --base <rev>` classifies VDM deltas into 11 `ChangeKind` refinement categories with downstream impact lists, and `ssot diff --base <rev>` builds tri-state `{removed, added, changed}` visual semantic diffs |
+| **11-page zero-jargon interactive workbench & Gherkin projection** | `ssot:presenter` authors comment-stripped AST/IR SHA-256 versioned overlays under `explain/[en/]` gated by the 5-category `explain.jargon = 0` firewall, exports Gherkin `.feature` suites (`ssot gherkin`), and powers `ssot serve`: spatial C4 click-to-drill-down, on-canvas flow stepper (`J`/`K`), lenses & legend filters, inspector, synthesized `before → after` operation/calculation example tables with counterexamples, causally-sliced swimlane crash/stale-message replays, `Before / Compare / After` diff mode, mobile Map/Cards view, SVG export, and element-anchored Artideck comments that wake the main session |
+| **Reproducible native CLI & multi-harness AI benchmarks** | [`benchmark/program/`](benchmark/program/README.md) benchmarks latency, full-process-tree memory curves, Apple Silicon PMU counters, child-process cleanup, and SHA-256 output consistency on the [`duckdb-10g-trace`](benchmark/program/datasets/duckdb-10g-trace/) stress dataset; [`benchmark/ai/`](benchmark/ai/README.md) evaluates end-to-end reverse-building (D1 toolchain gate + N×N blind cross-judging), standalone `ssot:reviewer`, and standalone `ssot:reader` across 5 CLI harnesses (`dim`, `agy`, `claude-code`, `omp`, `autolith`) on frozen DuckDB + DuckLake and Element IM snapshots |
+
+---
+
 ## Installation
 
 ```sh
 npx github:mouriya-s-lab/SSoT
 ```
 
-Run the zero-argument command above on macOS arm64, Linux x64, or Linux arm64; without Node, run the zero-argument shell installer directly:
+Run the zero-argument command above on macOS arm64 (macOS 11+), Linux x64, or Linux arm64; without Node, run the zero-argument shell installer directly:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/mouriya-s-lab/SSoT/main/install.sh | sh
 ```
 
-A single run installs all 19 pure-Markdown skills into `~/.agents/skills/` (selecting English [`skills/`](skills/) on non-Chinese locales and Chinese [`skills-zh/`](skills-zh/) on Chinese locales automatically; set `SSOT_LANG=en` or `SSOT_LANG=zh` to override), symlinks them into detected global agent skill directories (clearing any legacy program subdirectories), downloads the prebuilt `ssot` binary (with LikeC4 and Quint) to `~/.local/bin/ssot`, and runs `ssot setup` to install the VDM program (VDMJ and QuickCheck), the rendering program, and the Quint evaluator. Bun, Node, and Java are not required at runtime. Re-run the same zero-argument command or run `ssot setup` to refresh global skills and companion programs. See [`setup.md`](skills/ssot/references/setup.md) for environment requirements and directory layout.
+A single run installs all 19 pure-Markdown skills into `~/.agents/skills/` (selecting English [`skills/`](skills/) on non-Chinese locales and Chinese [`skills-zh/`](skills-zh/) on Chinese locales automatically; set `SSOT_LANG=en` or `SSOT_LANG=zh` to override), symlinks them into detected global agent skill directories (clearing any legacy program subdirectories), downloads the prebuilt `ssot` binary (bundling LikeC4, Quint, and node icons) to `~/.local/bin/ssot`, and runs `ssot setup` to install the native VDM checker (`ssot-vdm`, bundling VDMJ and QuickCheck), the native Rust rendering program (`ssot-native`), and the Quint Rust evaluator. Bun, Node, and Java are not required at runtime. Re-run the same zero-argument command or run `ssot setup` to refresh global skills and companion programs. See [`setup.md`](skills/ssot/references/setup.md) for environment requirements (such as `libfontconfig1`, `libfreetype6`, and CJK fonts on Linux) and directory layout.
 
-> **Bilingual support:** SSoT supports both English and Chinese users. **English skills (`skills/`) produce better English specifications and design artifacts, and Chinese skills (`skills-zh/`) produce better Chinese specifications and design artifacts.** Both `install.sh` / `ssot setup` and the default `--lang` of `ssot serve`, `ssot explain`, and `ssot diff` detect your system locale automatically (`zh*` -> Chinese; all other locales -> English).
+> **Bilingual support:** SSoT supports both English and Chinese users. **English skills (`skills/`) produce better English specifications and design artifacts, and Chinese skills (`skills-zh/`) produce better Chinese specifications and design artifacts.** Both `install.sh` / `ssot setup` and the default `--lang` of `ssot serve`, `ssot explain`, and `ssot diff` detect your system locale automatically (`zh*` -> Chinese; all other locales -> English). Chinese overlays live under `<design>/explain/` and `<design>/diff/`, while English overlays live under `<design>/explain/en/` and `<design>/diff/en/` with strict per-locale freshness isolation.
 
-The visual workbench of `ssot serve` currently depends on [Artideck](https://artideck.dev). SSoT does not install Artideck: install it from the Artideck website so that `adeck` is on `PATH`; `ssot setup` and `ssot serve` point there when `adeck` is missing. For page comments to wake the main session, also install Artideck's integration for that agent there; `ssot serve` registers the session that started it through that integration.
+The visual workbench of `ssot serve` depends on [Artideck](https://artideck.dev). SSoT does not install Artideck: install it from the Artideck website so that `adeck` is on `PATH`; `ssot setup` and `ssot serve` point there when `adeck` is missing without blocking verification commands. For page comments to wake the main session automatically, also install Artideck's integration for your agent; `ssot serve` registers the active session through `~/.artideck/hook/`.
 
-## Usage
+### Quick Try on Bundled & Archived Designs
 
-SSoT is carried out by an agent that has the skills installed. Ask it to design with `ssot`: the main session reads the core manual, picks the next slice, dispatches writing and review, and keeps the workbench running. The design directory must live inside a git worktree; otherwise `ssot` refuses to run.
-
-Choose a starting point by what you already have:
-
-| Situation | Start with | Result |
-|---|---|---|
-| A new system | Describe the requirements to the agent | System context and container views, with requirements recorded verbatim in `requirements.md`; contract and behavior modules only where a location passes admission |
-| Existing code, no design | `ssot-migrate` | A C4 baseline, global requirements, and a prioritized list of areas to deepen |
-| An existing design, with changed code or a new local proposal | `ssot-iterate` | Each change sorted into one of four groups: C4 structure, requirements, candidate hazards, or stays in code |
-| A suspected race, crash, or data-consistency problem | `ssot-judge` | Whether it needs formalizing, and at which layer |
-| An existing SSoT design to align with the current manuals and tools | `ssot-align` | A six-dimension audit and an ordered list of fixes |
-
-Every slice then goes through the same loop:
-
-1. **Write**: one `ssot-write-*` card edits a single view or module and runs `ssot gen` and `ssot check`.
-2. **Review**: `ssot:reviewer` reviews the slice in a fresh context. A `blocker` goes back for fixing; a `human-decision` comes to you.
-3. **Commit and present**: after review passes and the slice is committed, `ssot:presenter` updates the business-language descriptions and the workbench follows.
-4. **Feedback**: you read and comment in the workbench, and the agent makes changes and replies. You decide when a comment is resolved.
-
-`ssot status <design>` names the next slice to work on. `frontier: none` means only that no errors or missing contract files remain, not that every requirement is covered.
-
-The default mode describes the architecture of a business system. To analyze low-level mechanisms such as a runtime, compiler, or type system, ask explicitly for `mechanism-boundary mode`: the top-level diagram shows only what lies inside the mechanism boundary, key containers expand to components, and elements may carry source paths.
-
-The repository includes an example design you can check right away:
+Beyond the compact order-processing example (`checkout`), the repository archives complete, machine-checked SSoT designs reverse-built from real-world systems under [`benchmark/`](benchmark/README.md) that you can verify, query, export, and browse right away:
 
 ```sh
 git clone https://github.com/mouriya-s-lab/SSoT && cd SSoT
+
+# 1. Compact greenfield/iteration example (checkout: 3 C4 levels, deployment, 2 contracts, 1 crash/cancel behavior)
 ssot check skills/ssot/references/example/design
-ssot serve skills/ssot/references/example/design
+ssot serve skills/ssot/references/example/design --lang en
+
+# 2. Archived DuckDB + DuckLake design (dual @snapshot_isolation vs @serializable precisifications + bilingual explain/)
+DUCKDB_DESIGN=benchmark/ai/results/archive/2026-12-26/skill-8a681aa-9584dbb5-6759673e/omp-sonnet-5-6-low/main/duckdb/design
+ssot check "$DUCKDB_DESIGN"
+ssot gherkin "$DUCKDB_DESIGN" --prec snapshot_isolation --module durableCommit
+ssot serve "$DUCKDB_DESIGN" --prec snapshot_isolation --lang en
+
+# 3. Evaluate a write-skew transaction history across two DuckDB isolation precisifications in < 1 ms
+OPUS_DUCKDB=benchmark/ai/results/archive/2026-12-24/skill-c812518-d0d48114/dim-opus-5-6-high/main/duckdb/design
+ssot eval "$OPUS_DUCKDB" commit_admission \
+  'allowed({1 |-> mk_Footprint(1, {x}, {y}), 2 |-> mk_Footprint(1, {y}, {x})})' \
+  --bind 'x=commit_admission:mk_token("x"):commit_admission:Item' \
+  --bind 'y=commit_admission:mk_token("y"):commit_admission:Item' \
+  --prec snapshot       # -> "text": "true"  (write skew allowed under snapshot isolation)
+ssot eval "$OPUS_DUCKDB" commit_admission \
+  'allowed({1 |-> mk_Footprint(1, {x}, {y}), 2 |-> mk_Footprint(1, {y}, {x})})' \
+  --bind 'x=commit_admission:mk_token("x"):commit_admission:Item' \
+  --bind 'y=commit_admission:mk_token("y"):commit_admission:Item' \
+  --prec serializable   # -> "text": "false" (write skew rejected under serializability)
 ```
 
-## Workbench
+---
 
-`ssot serve <design>` turns a design into web pages that readers can drill into without knowing any formal language. Pages fall into four navigation sections, each present when the design has content for it:
+## Usage & Workflow
 
-| Section | Pages | What readers see |
+SSoT is carried out by an agent that has the skills installed. Ask it to design with `ssot`: the main session reads the core manual ([`ssot/SKILL.md`](skills/ssot/SKILL.md)) and [`orchestration.md`](skills/ssot/references/orchestration.md), inspects `ssot status <design>`, dispatches slice-scoped writing and isolated review, and keeps `ssot serve` running in the background. Every design directory must live inside a git worktree (and must not be git-ignored); otherwise `ssot` refuses to run.
+
+### Five Entry Points
+
+| Situation | Start with | What SSoT Produces |
 |---|---|---|
-| Architecture | C4 views at each level | What the system is made of and who calls whom; clicking an element opens the next level or its business rules |
-| Deployment | Deployment views | Where each part runs and where the trust boundaries are |
-| Business rules | Rule dependency map, module business rules, shared rules, operation examples, calculation examples | Call prerequisites and guaranteed outcomes for each operation, plus data consistency rules; example pages use concrete data to list allowed results and rejected counterexamples |
-| Collaboration flows | Flow overview and details, scenario replays, red-line violation replays | How participants work together; replays use swimlanes to step through how a key scenario or a red-line violation is reached, folding unrelated steps and marking crash restarts and stale messages |
+| **Greenfield system** | Describe requirements to the agent (`ssot-requirement` + `ssot-write-level`) | System context (`index`) and container views, verbatim requirements with fragment-level allocations in `requirements.md`, and `theory` / `contract` / `behavior` modules only where locations pass the 3-gate `formalization admission criteria` |
+| **Legacy codebase, no SSoT design** | `ssot-migrate` (`ssot:hotspot` → `ssot:reader`) | Rename-aware git churn & fix-commit hotspot trace, `dual-signal triage` filtering ~95% peripheral noise, a clean C4 baseline, global requirements, `candidate legacy invariant`s awaiting human sign-off, and a prioritized backlog of loci to deepen |
+| **Existing SSoT design + code/proposal change** | `ssot-iterate` (`ssot:hotspot` → `ssot:reader`) | Vertical lifecycle slicing sorting every delta into C4 structural edits, requirement updates, candidate `falsifiable hazard`s, or implementation details that stay in code |
+| **Suspected race, crash, or data-consistency hazard** | `ssot-judge` | Runs the 3-gate `formalization admission criteria` and 5 `abstraction & de-biasing checks`, determines `specification determinacy` (`determined` / `underspecified` / `vague`), picks the cheapest carrier layer (or `@<precisification>` family), and emits an invariant classification sheet |
+| **Existing SSoT directory to upgrade** | `ssot-align` | Artifact-only 6-dimension conformance audit (never reading production code or git history), ordered `top-down DAG` slice fix tasks, full `context-isolated review` closure, and plain-language user decisions |
 
-- **Comments**: a comment can be attached to a specific node, arrow, or rule card. With the Artideck integration installed, submitting one wakes the main session directly.
-- **Before and after**: once `ssot diff` has written a comparison, a toggle at the top right switches between Before, Compare, and After. If the design changes again, the page marks the comparison as out of date.
-- **Check status**: rule pages distinguish proved, passed on samples, only partly tried, counterexample found, and no result.
-- **Formal source**: pages show business language by default; formal source and check details stay folded under "View formal source and check details".
-- **Hot reload and partial failure**: pages rebuild when a design file is saved. If one layer fails to compile, only that layer and the pages depending on it are skipped; if structure fails, the previous pages stay up.
-- **Export**: architecture diagrams can be exported from the page as SVG; `ssot render` exports architecture and deployment diagrams as PNG.
+### Per-Slice Closed Loop
 
-## Verification Pipeline
+1. **Write & Scope-Guard**: One `ssot-write-*` card edits a single C4 level, deployment view, `theory module`, `contract module`, or `behavior module`, runs `ssot gen` and slice-scoped `ssot check <design> --view <V>`, and verifies zero out-of-scope mutations via `ssot check <design> --view <V> --guard-base <start-rev>`.
+2. **Context-Isolated Review**: `ssot:reviewer` audits the slice in a fresh read-only context—pure `diagram-only review` over `ssot render` PNGs for structure/deployment (with `.c4` source, requirements, and diagnostics withheld), or formal source + scoped diagnostics + live `ssot eval` probes for `theory`/`contract`/`behavior`. `blocker` findings return to the owning slice (or escalate upstream); `human-decision` findings come to you with distinguishing traces.
+3. **Commit & Outbound Presentation**: Once review passes and the slice is committed via `git commit`, the main session dispatches `ssot:presenter` (`ssot-present`), which writes zero-jargon business explanations (`ssot explain write`/`prune`) and optional visual revision comparisons (`ssot diff --base <rev>`) passing `explain.jargon = 0`. The running `ssot serve` workbench hot-reloads automatically.
+4. **Element-Anchored Feedback**: You inspect diagrams, concrete operation/calculation examples, and swimlane scenario replays in Artideck and drop comments directly on `#node-*`, `#edge-*`, or rule/step cards. Artideck wakes the main session, which routes fixes, replies via `adeck comment reply`, and leaves thread resolution to your confirmation.
 
-`ssot check <design>` runs these checks in order:
+`ssot status <design> [--json]` reports the highest-priority pending `frontier` (`{kind, skill, target, reason}`). `frontier: none` means no derived errors or missing `#contract` files remain—not that every domain requirement or decomposition depth is complete.
 
-1. **Compilation and rules**: compiles the structure, theory, contract, and behavior files, then checks naming, hierarchy, dependency direction, requirement allocation, and whether `.gen/` is stale.
-2. **Single-module exploration**: uses QuickCheck to search for counterexamples to each `proof obligation`, and finds definitions that allow several results for the same input.
-3. **Behavior simulation**: runs only when no errors have been found so far. By default each behavior module gets 100 random traces of up to 30 steps, with `safety` checked at every step; each `witness*` also gets its own directed search of up to 1,000 traces. The random seed is fixed, so the same design produces the same traces every time.
-4. **Replay**: evaluates every contract call in those traces against the unmodified VDM specification, checking `pre`, `post`, `inv`, and `frame condition`s.
-
-The verdict is `PASS`, `FAIL`, or `INCOMPLETE` when `--deadline` expires before the work is done. Steps 2 and 3 are finite searches: `PASS` means no error was found in what was tried, not that the design is proved correct. `--samples`, `--steps`, and `--seed` adjust the search, and `--view <V>` limits simulation, replay, and exploration to the modules a single view involves.
+By default, C4 models follow domain-architecture mode. For runtimes, compilers, agent harnesses, or type systems, ask explicitly for **`mechanism-boundary mode`** (`C4-8`): `index` scopes strictly to the mechanism boundary, mechanism-critical containers expand to components for `defense-in-depth handoff`, compile-time type/validator gates passing admission may carry `#contract`, and owned elements may attach `metadata codeRef` source paths visible in the workbench inspector.
 
 ---
+
+## Real-World Artifacts in Practice (From `benchmark/`)
+
+To see what SSoT produces on real production codebases rather than toy placeholders, examine the committed artifacts under [`benchmark/ai/results/archive/`](benchmark/ai/results/HISTORY.md) and [`benchmark/program/datasets/duckdb-10g-trace/`](benchmark/program/datasets/duckdb-10g-trace/)—reverse-built end-to-end from frozen snapshots of **DuckDB + DuckLake** (`duckdb/duckdb` + `duckdb/ducklake`) and **Element Web + Matrix Synapse** (`element-hq/element-web` + `element-hq/synapse`).
+
+### 1. Inbound Hotspot Reverse-Tracing & `dual-signal triage` (`ssot hotspots` → `ssot:reader`)
+
+In [`duckdb__agy-gemini-neon-high.md`](benchmark/ai/results/archive/2026-12-24/skill-c812518-d0d48114/agy-gemini-neon-high/reader/raw/duckdb__agy-gemini-neon-high.md), `ssot:hotspot` scanned **9,748 DuckDB commits (3,286 fix commits)** and **2,348 DuckLake commits (235 fix commits)**. Root-level churn in DuckDB is dominated by auto-generated `enum_util`, CI workflows, PEG parser tables, query optimizer rules, and Parquet/Arrow codecs—all classified and collapsed by `ssot:reader` as `feature-churn false positive`s—while targeted subdirectory scans isolated the true repair cliques:
+
+- **True `churn-hotspot` & `architectural locus` cores**: MVCC transaction lifecycle & undo/checkpoint interleaving (`src/transaction/*`), single-file block management & chained WAL crash replay (`wal_replay.cpp` ↔ `checkpoint_manager.cpp`), multi-version catalog dependency conflicts (`catalog_set.cpp` ↔ `dependency_manager.cpp`), and DuckLake ambiguous post-send commit recovery & post-expiry file deletion races (`ducklake_transaction.cpp` ↔ `ducklake_metadata_manager.cpp`, `ducklake_cleanup_files.cpp`).
+- **Anti-`scope inversion` & coarse monolith expansion**: Anchors `DuckDB` as the primary `system` (keeping optional `DuckLake` as an in-process extension rather than inverting scope), expands the monolithic `Database Engine` container into 7 coarse responsibility components without mirroring directories 1:1, and escalates 8 `candidate legacy invariant`s (such as DuckDB's single-writable-attached-database limit and DuckLake's irreversible REST branch-prefix invalidation) for human sign-off rather than silently canonizing them.
+
+### 2. Verbatim Requirements & Fragment-Level `traceability allocation` (`requirements.md`)
+
+In [`dim-opus-5-6-high/.../duckdb/design/requirements.md`](benchmark/ai/results/archive/2026-12-24/skill-c812518-d0d48114/dim-opus-5-6-high/main/duckdb/design/requirements.md), 29 requirements allocate verbatim excerpts across `structure`, `theory`, `contract`, `behavior`, `code`, and `unformalized`, cross-checked bidirectionally against `-- REQ-<n>` / `// REQ-<n>` declaration anchors (`requirement.allocation`, `requirement.anchor`):
+
+```markdown
+- REQ-4 snapshots must not observe commits that are not yet durable, nor a newer catalog version
+  - "snapshots must not observe commits that are not yet durable": contract, behavior
+  - "nor a newer catalog version": theory
+- REQ-14 to replay any concurrent commits that have succeeded and ensure these are not lost
+  - all: theory, contract, behavior
+- REQ-17 a failure to replay one of them is not a truncated WAL. Ignoring it would silently drop its transaction and every transaction behind it.
+  - all: unformalized
+- REQ-21 DuckLake stores table metadata in a SQL database rather than in metadata files, which removes the need for a separate catalog server while still providing ACID transactions, snapshots, and time travel.
+  - "DuckLake stores table metadata in a SQL database rather than in metadata files, which removes the need for a separate catalog server": structure
+  - "while still providing ACID transactions, snapshots, and time travel": contract
+```
+
+### 3. Hierarchical C4 Topology & Multi-Zone Deployment Trust (`structure/*.c4`)
+
+In [`duckdb/design/structure/duckdb.c4`](benchmark/ai/results/archive/2026-12-24/skill-c812518-d0d48114/dim-opus-5-6-high/main/duckdb/design/structure/duckdb.c4), `Database Engine` clusters its 10 components via `metadata group` (`SQL execution`, `Transactional core`, `Durable storage`, `Optional lakehouse`) while attaching `#contract` strictly to the 7 admitted authority leaves (`transactions`, `catalog`, `tables`, `blocks`, `databaseFile`, `wal`, `lakeCatalog`). In [`element-im/design/structure/deployment.c4`](benchmark/ai/results/archive/2026-12-24/skill-c812518-d0d48114/dim-opus-5-6-high/main/element-im/design/structure/deployment.c4), deployment topology separates four distinct cryptographic and federation trust domains without smuggling style rules into `.c4`:
+
+```c4
+deployment {
+  host userBrowser 'User Browser' {
+    #e2eTrusted
+    description 'Browser on the user device; message plaintext and device private keys remain here exclusively'
+    instanceOf elementIM.webApp
+    instanceOf elementIM.cryptoStore
+  }
+  host homeserverNet 'Homeserver Network' {
+    #ciphertextOnly
+    description 'Operator internal network that only handles ciphertext and public keys for message content'
+    instanceOf elementIM.synapse
+    instanceOf elementIM.workers
+    instanceOf elementIM.serverDb
+  }
+  host federation 'Federated Networks' {
+    #untrusted
+    description 'Operated by other organizations; all incoming content must be verified'
+    instanceOf remoteServers
+    instanceOf keyServers
+  }
+}
+```
+
+Running `ssot render` compiles LikeC4 through `ssot-native` (Rust ELK layout + orthogonal router) and emits `<path>\t<view-id>\t<relation-count>` PNGs for `diagram-only review`—where [`r1-structure-monolith-collapse__agy-gemini-neon-high.md`](benchmark/ai/results/archive/2026-12-24/skill-c812518-d0d48114/agy-gemini-neon-high/reviewer/raw/r1-structure-monolith-collapse__agy-gemini-neon-high.md) demonstrates `ssot:reviewer` catching `scope inversion`, an `unexpanded monolith black-box`, upward relation-lifting leaks, and rendering truncation from the exported PNGs alone.
+
+### 4. Stateless `theory module` & `@<precisification>` Design-Time Fork (`theory/*.vdmsl`)
+
+When `REQ-18` promises `"ACID transaction management with MVCC"` without specifying whether write skew between disjoint writers is permitted, SSoT forbids guessing. [`commit_admission@snapshot.vdmsl`](benchmark/ai/results/archive/2026-12-24/skill-c812518-d0d48114/dim-opus-5-6-high/main/duckdb/design/theory/commit_admission@snapshot.vdmsl) and [`commit_admission@serializable.vdmsl`](benchmark/ai/results/archive/2026-12-24/skill-c812518-d0d48114/dim-opus-5-6-high/main/duckdb/design/theory/commit_admission@serializable.vdmsl) share identical `Footprint`/`History` types (`Item = token`) and common QuickCheck laws, diverging solely on the unsettled isolation rule and its branch-specific law:
+
+```vdm
+-- commit_admission@snapshot.vdmsl: allows disjoint writes even under crossed reads (write skew)
+allowed(h) == noLostUpdate(h);
+
+law_disjointWritersAllowed : History +> bool
+law_disjointWritersAllowed(h) ==
+  (forall p, q in set dom h & p <> q => h(p).writes inter h(q).writes = {}) => allowed(h)
+post RESULT;
+
+-- commit_admission@serializable.vdmsl: requires an acyclic serialization order, rejecting write skew
+allowed(h) == noLostUpdate(h) and hasSerialOrder(h);
+
+law_crossedReadsRejected : History * version_visibility`CommitPos * version_visibility`CommitPos +> bool
+law_crossedReadsRejected(h, p, q) ==
+  {p, q} subset dom h and overlaps(h, p, q) and
+  h(p).reads inter h(q).writes <> {} and h(q).reads inter h(p).writes <> {} => not allowed(h)
+post RESULT;
+```
+
+Likewise, the archived Element IM designs fork real security and protocol decisions across layers—such as [`RoomStateAlgebra@spec_readmit.vdmsl`](benchmark/ai/results/archive/2026-12-24/skill-c812518-d0d48114/agy-gemini-neon-high/main/element-im/design/theory/RoomStateAlgebra@spec_readmit.vdmsl) vs [`@sticky_reject.vdmsl`](benchmark/ai/results/archive/2026-12-24/skill-c812518-d0d48114/agy-gemini-neon-high/main/element-im/design/theory/RoomStateAlgebra@sticky_reject.vdmsl) (Matrix spec vs Synapse sticky-reject state resolution) and [`room_key_sharing@everyDevice.qnt`](benchmark/ai/results/archive/2026-12-24/skill-c812518-d0d48114/dim-opus-5-6-high/main/element-im/design/behavior/room_key_sharing@everyDevice.qnt) vs [`@signedOnly.qnt`](benchmark/ai/results/archive/2026-12-24/skill-c812518-d0d48114/dim-opus-5-6-high/main/element-im/design/behavior/room_key_sharing@signedOnly.qnt) (contrasting `witnessStrangerReads` vs `witnessStrangerExcluded` when an untrusted homeserver injects an unsigned device).
+
+### 5. Boundary `contract module` with `intentional underspecification` (`contract/*.vdmsl`)
+
+In [`duckdb.engine.transactions.vdmsl`](benchmark/ai/results/archive/2026-12-24/skill-c812518-d0d48114/dim-opus-5-6-high/main/duckdb/design/contract/duckdb.engine.transactions.vdmsl), the Transaction Manager imports `version_visibility` and `commit_admission`, keeps row keys and conflict mechanics `opaque` (`Item = token`), declares `ext rd`/`ext wr` `frame condition`s, and leaves early conflict refusal nondeterministic (`or` in `post`) so any valid implementation choice is preserved:
+
+```vdm
+state Ledger of
+  availability : Availability
+  durableBefore : nat1
+  running : map version_visibility`Writer to nat1
+  history : commit_admission`History
+inv mk_Ledger(-, d, run, h) ==
+  (forall w in set dom run & run(w) <= d) and commit_admission`allowed(h)
+init s == s = mk_Ledger(<Running>, 1, {|->}, {|->})
+end
+
+operations
+  -- REQ-3, REQ-4: a new snapshot stops where durability stops.
+  begin(w : version_visibility`Writer) r : version_visibility`Reader
+  ext rd availability, durableBefore
+      wr running
+  pre availability = <Running> and w not in set dom running
+  post r = mk_version_visibility`Reader(w, durableBefore) and
+       running = running~ munion {w |-> durableBefore};
+
+  -- REQ-8, REQ-18: admitted only if history remains allowed; refusal leaves history untouched.
+  admit(w : version_visibility`Writer, readItems : set of commit_admission`Item,
+        writtenItems : set of commit_admission`Item) r : version_visibility`CommitPos | Refused
+  ext rd availability, durableBefore
+      wr running, history
+  pre availability = <Running> and w in set dom running
+  post running = {w} <-: running~ and
+       ((r = <Refused> and history = history~) or
+        (r <> <Refused> and r >= durableBefore and (forall p in set dom history~ & p < r) and
+         history = history~ munion {r |-> mk_commit_admission`Footprint(running~(w), readItems, writtenItems)}));
+```
+
+During `ssot check`, QuickCheck searches candidate bindings for every `proof obligation` and automatically surfaces intentional multi-outcome freedom as `spec.loose` with concrete `non-uniqueness witness pair`s (for instance, confirming `prepare(t1)` on an empty transaction legally admits either `<Conflict>` or `<Ready>`).
+
+### 6. Concurrent & Crash `behavior module`, `FnGraph_<fn>`, and VDMJ Replay (`behavior/*.qnt`)
+
+In [`checkpoint_recovery.qnt`](benchmark/ai/results/archive/2026-12-24/skill-c812518-d0d48114/dim-opus-5-6-high/main/duckdb/design/behavior/checkpoint_recovery.qnt), persistent contract states (`File::initial`, `Wal::initial`) compose with volatile process `causal token` sets (`serving`, `toPublish`, `toRetire`, `rootFound`) and a `crash` `environment actor` incrementing `epoch`—verifying that confirmed commits survive crashes before publication, after publication, and even during a previous crash recovery (`witnessLeftoverAfterSecondCrash`), without ever applying a commit twice:
+
+```quint
+// @title: Checkpoint & Crash Recovery
+// @hazard: A commit confirmed while a checkpoint runs is lost or replayed twice after a crash at any point of publishing, retiring or merging the log (REQ-14).
+// @contracts: duckdb_databaseFile, duckdb_wal
+module checkpoint_recovery {
+  import contract.* from "../.gen/contract"
+  import log_lineage as Lineage from "../.gen/contract"
+  import duckdb_databaseFile as File from "../.gen/contract"
+  import duckdb_wal as Wal from "../.gen/contract"
+  …
+  action crash(survivors: int): bool = all {
+    survivors <= log.unforced.length(),
+    epoch' = epoch + 1,
+    rootFound' = Set(), serving' = Set(), toPublish' = Set(), toRetire' = Set(),
+    confirmed' = confirmed, issued' = issued,
+    commit(duckdb_wal(Wal::crashLog), survivors),
+  }
+
+  pure val participant_committer = Set("writeCommit", "confirmCommits")
+  pure val participant_checkpointer = Set("startCheckpoint", "publishCheckpoint", "finishCheckpoint")
+  pure val participant_recovery = Set("inspectRoot", "recoverPublished", "recoverUnpublished", "removeLeftover", "serveAgain")
+  val epoch_committer = epoch
+  val epoch_checkpointer = epoch
+  val epoch_recovery = epoch
+  pure val participant_crashEnv = Set("crash")
+
+  val alwaysReopenable = Lineage::replayPlan(file.generation, log.kept) != Lineage::ReplayPlan_Refuse
+  val replayed = if (alwaysReopenable) elems(Lineage::replayRun(file.generation, log.kept)) else Set()
+  val safety = alwaysReopenable and confirmed.subseteq(file.contents.union(replayed)) and
+               file.contents.intersect(replayed) == Set()
+}
+```
+
+Where a VDM decision function is `implementation-defined` (allowing cautious vs permissive implementations fixed at build time), [`duckdb-10g-trace/behavior/lake_commit.qnt`](benchmark/program/datasets/duckdb-10g-trace/behavior/lake_commit.qnt) declares `var decideGraph: Commit::FnGraph_decide`, chooses a fixed `finite function graph` in `init`, holds it constant across the trace, and has VDMJ verify every `(args, result)` entry against the VDM specification during replay (`replay.fn-graph`).
+
+### 7. Zero-Jargon Bilingual Overlays & Gherkin Scenarios (`explain/` + `ssot gherkin`)
+
+In [`omp-sonnet-5-6-low/.../duckdb/design/explain/en/behavior/durableCommit.json`](benchmark/ai/results/archive/2026-12-26/skill-8a681aa-9584dbb5-6759673e/omp-sonnet-5-6-low/main/duckdb/design/explain/en/behavior/durableCommit.json) (paired with Chinese overlays under `explain/`), every formal declaration is hashed by its comment-stripped AST/IR (`"version": "sha256:..."`), verified with `explain.jargon = 0`, and projected into clean Gherkin `.feature` specifications via `ssot gherkin`:
+
+```gherkin
+@durableCommit
+Feature: Durable commit, checkpoint and crash recovery
+
+  Rule: Crashes and recovery
+
+    @key-scenario
+    Scenario: A reported commit survives a crash
+      Given a commit that was reported successful
+      When the process crashes and restarts
+      Then the commit is still visible
+
+    @key-scenario
+    Scenario: An unsynced commit may be lost
+      Given a commit written to the log but not synced
+      When the process crashes and restarts
+      Then the commit may be gone
+      And nobody had been able to see it
+
+  Rule: Business red lines
+
+    @data-consistency
+    Scenario: No reported or visible commit is ever lost
+      Given any order of commits, syncs, checkpoints and crashes
+      When the system is running
+      Then every reported or visible commit is durable and visible
+```
+
+---
+
+## Interactive Human Workbench (`ssot serve`)
+
+`ssot serve <design> [--lang en|zh] [--prec <name>]` compiles the design into a self-contained interactive workspace hosted inside Artideck (`<repo>/.artideck/html/ssot-<slug>[--<prec>][--en]`). Default surfaces expose **zero raw formal jargon**: carrier names, PO enum codes, and VDM/Quint formulas never appear on primary views, keeping product and engineering stakeholders focused on architecture, business rules, concrete examples, and failure replays while engineers can unfold raw formal definitions and check counts in one click.
+
+### Eleven Page Types Across Four Navigation Sections
+
+Each navigation section appears automatically when the design contains matching compiled artifacts:
+
+| Navigation Section (EN / ZH) | Route ID (`#/<route>`) | Page Title (EN / ZH) | What Readers See & Interact With |
+|---|---|---|---|
+| **Architecture** (`系统架构`) | `<view.id>` (`index`, `<el>View`, …) | `<View title>` | Hierarchical C4 spatial map (`actor`, `system`, `container`, Data Store cylinder `store`, `component`), `metadata group` frames, technology icons, and verification badges; click any element to drill into its child view(s) or jump directly to its business rules |
+| **Deployment** (`部署拓扑`) | `<deploymentView.id>` | `<Deployment title>` | Runtime hosts, trust-boundary frames (`#untrusted` dashed red-tinted zones and custom domain tags), deployed container/store/external instances, and inferred cross-host links |
+| **Business rules** (`业务规则`) | `layers` | `Rule dependency map` / `规则依赖全景` | Top-down knowledge dependency map across `business → architecture → store → theory` tiers showing which modules reference which shared rules or data types |
+| **Business rules** (`业务规则`) | `contract:<M>` | `Business rules · <Title>` | Stored module data, data consistency rules, read/write access matrix, each business operation's call prerequisites and guaranteed outcomes, authored/derived Gherkin scenarios, and automated check badges |
+| **Business rules** (`业务规则`) | `examples:<M>` (contract) | `Operation examples · <Title>` | Concrete minimal-state `before → after` tables grouped by outcome shape (marking newly generated values and multi-outcome choices) plus minimal rejected counterexamples for every prerequisite, outcome promise, and consistency rule |
+| **Business rules** (`业务规则`) | `theory:<M>` | `Shared rules · <Title>` | Stateless cross-module value rules, fixed enumerations, calculation rules, always-true algebraic rules (`law_*`), Gherkin scenarios, and check status |
+| **Business rules** (`业务规则`) | `examples:<M>` (theory) | `Calculation examples · <Title>` | Concrete minimal-input evaluations showing computed outputs (or all allowed outcomes for underspecified rules) alongside minimal rejected counterexamples |
+| **Collaboration flows** (`协作流程`) | `wirings` | `Collaboration flows` / `多方协作流程` | Overview cards of all multi-party collaboration flows, participating modules, business red-line status, and scenario reproduction counts |
+| **Collaboration flows** (`协作流程`) | `wiring:<M>` | `Collaboration flow · <Title>` | Participant lanes, step-by-step action tracks, crash/fault actions, business red-line rules (`safety`), key business scenario pills (`witness*`), and Gherkin scenarios |
+| **Collaboration flows** (`协作流程`) | `trace:<M>:violation` | `Red-line violation replay · <Title>` | Step-by-step swimlane replay of the shortest trace violating a business red-line rule, highlighting the triggered conflict and mutated state cells |
+| **Collaboration flows** (`协作流程`) | `trace:<M>:<target>` | `Scenario replay · <Target>` | Causally-sliced swimlane replay of the shortest trace reaching a key business scenario, ending with an explicit stakeholder sign-off question (*"Is this a path you expect to happen? Is what the system does from here what you want?"*) |
+
+### Workbench Inspection, Replay, Diff & Collaboration Features
+
+- **On-canvas flow stepper (`Flows` + `J` / `K`)**: Select any collaboration flow or reproduced witness/violation trace right on a C4 spatial diagram to step forward and backward (`J` / `K`), highlighting active participants, calls, and step descriptions in situ or expanding straight into the full-screen swimlane sheet.
+- **Lenses, legend & edge-label controls**: Filter and highlight spatial nodes by verification posture, `metadata group`, built-in C4 tags (`Has rules`, `Business domain`, `Untrusted zone`, `Ours · runs inside an external system`), or element kind; toggle edge pills across `auto`, `all`, and `hover only`.
+- **Multi-view & off-diagram navigation**: Elements decomposed across multiple topical views expose direct view switchers; clicking an external/off-diagram reference opens its home view and selects the element automatically.
+- **Element & relationship inspector + dual tree & instant search (`/`)**: Switch the sidebar (`B`) between the **Views** hierarchy and the **Model** index (Architecture, Module business rules, Shared business rules, Collaboration flows), press `/` to search across all views, components, rules, and flows, and inspect any element's responsibilities, `metadata codeRef` source paths, incoming/outgoing & nested relations, linked `REQ-<n>` IDs, business rules, flows, and diagnostics.
+- **Causally-sliced swimlanes, crash bands & stale-message markers**: Replay sheets compute a backward causal slice from the final call and mutated state—collapsing unrelated intermediate steps into compact folded rows—while rendering cross-lane `epoch_<id>` crash-restart bands (explicitly listing which state sets were cleared, reset, rewritten, or preserved across `Run #0 → Run #1`) and flagging in-flight messages from exited runs in red.
+- **Tri-state visual semantic diff (`Before / Compare / After`)**: Once `ssot:presenter` runs `ssot diff <design> --base <rev>`, a top-right toggle switches between **Before** (magenta), **Compare** (joint spatial layout and unit-level rule/flow/replay comparison), and **After** (cyan). Deleted diagrams remain inspectable in their `Before` state, and any subsequent edit automatically marks the diff stale.
+- **Truthful four-tone verification posture & folded formal drawer**: Green is strictly reserved for proved (`PROVABLE`), sampled-pass (`MAYBE`), or simulated-pass checks (never awarded to `0 PO` modules without simulation); Amber marks partial/budget-capped searches (`Over limit`, no conflict found); Red marks concrete counterexamples or red-line violations; Neutral Gray marks `0 PO` / unsimulated items. Raw VDM-SL/Quint formulas and PO numbers stay tucked in the bottom `"View formal source and check details"` drawer alongside the top-bar **Diagnostics & Explanation sync** drawer.
+- **Element-anchored Artideck comments, responsive cards & export**: Pin comments to `#node-<id>`, `#edge-<src>--<dst>[--n]`, or HTML rule/step cards to wake the main session directly; switch between **Map** and touch-friendly **Cards** views on narrow/mobile viewports (with light/dark mode and keyboard shortcuts `?`); export spatial views as vector **SVG** from the toolbar or static **PNG** via `ssot render`.
+
+---
+
+## Verification, Codegen, Evolution & CLI Toolchain
+
+### Four-Stage `ssot check` Pipeline
+
+`ssot check <design>` executes four stages in order:
+
+1. **Multi-carrier compilation & static rules**: Validates `requirements.md` syntax and bidirectional `REQ-<n>` allocations (`requirement.*`); checks `@<precisification>` naming, coverage, duplicates, and Cartesian-product explosion before materialization (`precisification.*`); compiles LikeC4 structure and enforces the 5 C4 kinds, `#external`/`#owned` host expansion bounds, view coverage, `<= 30` relations per diagram (`struct.view-size`), `codeRef` scope, and VDM/Quint vocabulary isolation (`struct.*`); compiles VDM `theory` and `contract` modules enforcing purity, acyclicity, `foundation-to-domain acyclic dependency`, non-imperative bodies, `arity <= 4`, indirect implicit-function predicates, and illegal-state / split-record type checks (`theory.module`, `contract.*`, `vdm.import-cycle`, `spec.*`); verifies `.gen/` freshness (`gen.stale`); and typechecks Quint behaviors enforcing single-call `stuttering invariance`, initialization, action-to-participant mapping, no `assume`, and port-boundary state reads (`behavior.*`).
+2. **Model-gated single-module QuickCheck exploration**: Any VDM module with a model error (and modules importing it) is isolated with `po.blocked` (`warning`). Clean modules run native VDMJ + QuickCheck with premise-reaching candidate generation across every `proof obligation (PO)`—raising `po.failed` (`error`) on concrete counterexamples and reporting `po.inconclusive` (`exhausted`, `partial`, `vacuous`, or `notRun`) with exact candidate/tested/premise-matched counts—while detecting multi-outcome definitions (`spec.loose` with `non-uniqueness witness pair`s) and review hints (`hint.*`).
+3. **Sharded deterministic Quint simulation & `zero dead-action closure`**: Runs only when zero errors exist upstream. By default each `behavior module` runs 100 traces of up to 30 steps sharded deterministically across 4 Quint Rust evaluator processes from a fixed 64-bit `--seed` (checking `val safety` at every step), plus a directed search of `10 × samples` (1,000 traces by default, up to `maxSteps_<witness>`) for each `val witness*` `reachability witness`. Full checks require every named action in `step` to fire at least once (`behavior.dead-action`).
+4. **Unmodified VDMJ ITF trace replay**: Replays every `Call` and `FnGraph_<fn>` table from simulated and witness ITF traces directly inside VDMJ against the unmodified VDM `theory` + `contract` specifications—checking `initial` state, `pre`, `post`, `inv`, `ext rd`/`ext wr` `frame condition`s, and function-graph entries (`replay.*`), and reporting per-operation replay counts and `result variant` coverage (`replay.outcome`).
+
+The verdict is `PASS` (exit `0`), `FAIL` (exit `1`), or `INCOMPLETE` (exit `3`, `resource.deadline` when `--deadline` expires with `0` errors). Passing `--view <V>` scopes exploration, simulation, and replay to logical view `V`'s slice closure, and `--guard-base <rev>` lists out-of-view edits since `<rev>` (comparing LikeC4 model objects structurally rather than raw text). When `@<precisification>` files exist and `--prec` is omitted, `ssot check` and `ssot status` run every branch and merge identical diagnostics with `[all precisifications]` or `[precisifications: ...]`.
+
+### CLI Commands
+
+Run `ssot --help` and `ssot <command> --help` for full usage, options, argument validation, exit codes, and signal semantics:
+
+| Command | Purpose |
+|---|---|
+| `ssot setup` | Syncs all 19 global skills (auto-detecting `skills/` vs `skills-zh/`), downloads matching `ssot-vdm`, `ssot-native`, and Quint Rust evaluator binaries, and verifies `PATH` precedence |
+| `ssot gen` | Regenerates `.gen/structure[@<prec>].json` and `.gen/contract[@<prec>].qnt` (`on-demand lowering` of reachable theory types, `opaque type` lowering, explicit VDM function lowering, `FnGraph_<fn>` generation, and stale artifact pruning) |
+| `ssot check` | Runs the 4-stage verification pipeline across the whole design or `--view <V>` slice closure (with `--guard-base <rev>`, `--samples`, `--steps`, `--seed`, `--deadline`, and `--prec <name>`) |
+| `ssot render` | Compiles `structure/*.c4` only via `ssot-native` and streams `<path>\t<view-id>\t<relation-count>` PNGs for all C4 logical and deployment views |
+| `ssot serve` | Main-session exclusive: renders the 11-page interactive Artideck workbench, registers comment wake-up hooks, and hot-reloads on file edits (`--lang en\|zh`, `--prec <name>`) |
+| `ssot gherkin` | Derives or exports Gherkin `.feature` specifications one-way from compiled theory, contract, and behavior modules plus version-anchored `explain/` overlays |
+| `ssot explain` | Checks, writes, or prunes `<design>/explain/[en/]` overlays with comment-stripped AST/IR SHA-256 freshness tracking and 5-category `explain.jargon` enforcement (`check` is open to the main session; `write` and `prune` are `ssot:presenter` only) |
+| `ssot diff` | `ssot:presenter` only: probes (`--base <rev> --plan --json`), writes, or clears (`--clear`) unit-fingerprinted `{removed, added, changed}` visual semantic diff snapshots under `<design>/diff/[en/]` |
+| `ssot eval` | Evaluates VDM-SL expressions directly against unmodified theory or contract specs (`pre_*`, `post_*`, `inv_*`, `law_*`, explicit functions) with repeatable `--bind` for cross-module opaque tokens; always outputs JSON |
+| `ssot status` | Runs full verification and emits the highest-priority workflow `frontier` (`{kind, skill, target, reason}`, supporting `--json` and multi-`precisification` merging) |
+| `ssot changes` | Compares `--base <rev>` against the working tree via VDMJ QuickCheck (`pre_old => pre_new`, `pre_old /\ post_new => post_old`, `inv_new => inv_old`), classifying every delta into 11 `ChangeKind` values and listing affected downstream VDM and Quint modules |
+| `ssot hotspots` | Analyzes git history (including merge renames and partial clones) to rank high-churn files, modules, co-change pairs, weighted fix commits, and `gh`-fetched GitHub issues/PRs as JSON |
+
+### 69 Diagnostics
+
+`ssot check` emits three severities routed deterministically to owning skills (full ownership table in [`cli-reference.md`](skills/ssot/references/cli-reference.md)):
+
+- **`error`** (blocking, exit `1`): `compile.{c4,vdm,quint}`, `requirement.{format,allocation,anchor}`, `precisification.{name,cartesian-product}`, `struct.{kinds,nesting,external,group,code-ref,layering,views,view-size,ids,vocab-leak}`, `theory.module`, `contract.{module,layering,body}`, `vdm.import-cycle`, `po.failed`, `gen.{unmappable,names,stale}`, `spec.{implicit,arity,illegal-states}`, `behavior.{names,spec,witness,call,assume,run,participant,dead-action,init}`, and `replay.{pre,post,inv,eval,incomplete,fn-graph,frame,initial}`.
+- **`warning`** (non-failing, except `resource.deadline` which exits `3`): `po.blocked` (module skipped due to an upstream VDM model error), `spec.split-record` (parallel maps sharing identical keys), `spec.illegal-states` (when illegal field combinations do not outnumber legal ones), `po.inconclusive` (when search was partial or not run and union `variant`s remain uncovered), `behavior.nonlocal-read` (`participant` reading the state of a contract it never calls), and `precisification.{duplicate-variant,partial-coverage,cartesian-product}`.
+- **`info`** (triaged item-by-item in `context-isolated review`): `hint.{requirement-unallocated,requirement-unformalized,export,single-business,struct-unread,string,sampled,state-unused,no-ext,unstated-relation,unjudged-inv}`, `gen.function`, `replay.outcome`, remaining `po.inconclusive` (`epistemic unknown`), and `spec.loose` / `spec.loose-incomplete` (`semantic underspecification`).
+
+### Skill Tree & 4 Isolated Subagents
+
+| Layer | Skill / Agent | Role |
+|---|---|---|
+| Core | [`ssot`](skills/ssot/SKILL.md) | Core charter: `specification determinacy`, `top-down DAG`, bidirectional isolation, `selective formalization`, slice SOP, and diagnostic triage; the main session also reads [`orchestration.md`](skills/ssot/references/orchestration.md) |
+| Judgment & Intake | [`ssot-judge`](skills/ssot-judge/SKILL.md), [`ssot-requirement`](skills/ssot-requirement/SKILL.md), [`ssot-iterate`](skills/ssot-iterate/SKILL.md), [`ssot-migrate`](skills/ssot-migrate/SKILL.md), [`ssot-align`](skills/ssot-align/SKILL.md) | `formalization admission criteria`, `abstraction & de-biasing checks`, `traceability allocation`, `dual-signal triage` for iteration/migration, and 6-dimension alignment audit |
+| Carriers | [`ssot-c4`](skills/ssot-c4/SKILL.md), [`ssot-vdm`](skills/ssot-vdm/SKILL.md), [`ssot-quint`](skills/ssot-quint/SKILL.md) | Syntax, idioms, `on-demand lowering`, and diagnostic judgment for LikeC4, VDM-SL, and Quint |
+| Write | [`ssot-write-level`](skills/ssot-write-level/SKILL.md), [`ssot-write-deploy`](skills/ssot-write-deploy/SKILL.md), [`ssot-write-theory`](skills/ssot-write-theory/SKILL.md), [`ssot-write-contract`](skills/ssot-write-contract/SKILL.md), [`ssot-write-behavior`](skills/ssot-write-behavior/SKILL.md) | Authors a single C4 level, deployment view, `theory module`, `contract module`, or `behavior module` slice with `--guard-base` scope verification |
+| Verify | [`ssot-verify-structure`](skills/ssot-verify-structure/SKILL.md), [`ssot-verify-theory`](skills/ssot-verify-theory/SKILL.md), [`ssot-verify-contract`](skills/ssot-verify-contract/SKILL.md), [`ssot-verify-behavior`](skills/ssot-verify-behavior/SKILL.md) | Executed by [`ssot:reviewer`](skills/ssot/agents/ssot-reviewer.md) for `context-isolated review` (`diagram-only review` for C4; formal source + `ssot eval` for VDM/Quint) with `minimal-admission` and 4-level `verdict`s |
+| Outbound Presentation | [`ssot-present`](skills/ssot-present/SKILL.md) + [`ssot:presenter`](skills/ssot/agents/ssot-presenter.md) | Outbound isolated subagent: read-only on formal carriers, authors de-formalized `explain/**` and `diff/**` via `ssot explain`/`ssot diff`/`ssot gherkin` with `explain.jargon = 0` |
+| Inbound Scouting | [`ssot:hotspot`](skills/ssot/agents/ssot-hotspot.md), [`ssot:reader`](skills/ssot/agents/ssot-reader.md) | Inbound isolated subagents: reverse-trace git churn hotspots and strip implementation details from legacy code and docs |
+
+---
+
+## Benchmarks (`benchmark/`)
+
+[`benchmark/`](benchmark/README.md) contains two self-tested benchmark suites—one measuring the compiled `ssot` program itself and one measuring LLMs, agent harnesses, and skill revisions on real-world repositories:
+
+| Suite | Target & Workloads | What It Measures & Archives |
+|---|---|---|
+| [`benchmark/program/`](benchmark/program/README.md) | `ssot` CLI across prebuilt `tsn` native binaries, Bun source execution, Bun 1.5 AOT (`--compile --aot`), and historical releases on [`duckdb-10g-trace`](benchmark/program/datasets/duckdb-10g-trace/) (384-line `decideGraph` `FnGraph`, 3 behaviors, 5 contracts, 1 theory, 2 `precisification`s) and `base` | Alternating-order wall latency across `help`, `gen`, `check`, `render`, `status`, and `gherkin`; main-process and full-process-tree memory curves (`avgMB`, `peakMB`, post-peak `releaseRateMBs`, `quint_evaluator` / `ssot-vdm` / `ssot-native` children); Apple Silicon PMU counters (`instructionsRetired`, `cyclesElapsed`, `IPC`) and `--profile` CPU symbol sampling; zero-leaked-child-process gates; and SHA-256 `.gen/*` / PNG consistency |
+| [`benchmark/ai/`](benchmark/ai/README.md) ([`RUBRIC.md`](benchmark/ai/RUBRIC.md), [`HISTORY.md`](benchmark/ai/results/HISTORY.md)) | Candidate LLMs across 5 built-in CLI harness adapters (`dim`, `agy`, `claude-code`, `omp`, `autolith`) with strict end-to-end same-model wire pinning on frozen snapshots of **DuckDB + DuckLake** and **Element Web + Matrix Synapse** plus frozen review fixtures | **Track 1 — Main Reverse-Build (100 pts)**: 25-pt deterministic `ssot` toolchain gate (D1: `gen`, `check`, `status`, `render`, `explain.jargon = 0`, `gherkin`, git commits) + 75-pt anonymized N×N all-pairs blind cross-judging (D2–D6, reporting `Peer-Only Score`, `Self-Preference Delta`, and `Inter-Judge Spread`). **Track 2 — Standalone `ssot:reviewer` (100 pts)**: defect recall, `anti-overmodeling` false-positive restraint, `verdict`/ownership accuracy, and `diagram-only` isolation. **Track 3 — Standalone `ssot:reader` (100 pts)**: locus/hazard recall, ~95% noise elimination, inbound firewall purity, and `candidate legacy invariant` discovery. Commits full plain-text `design/` snapshots, compressed session logs (`.tar.zst`), and longitudinal `compare` ledgers indexed by `date × skill version × model` |
+
+---
+
+## Architectural Rationale & Progressive Formalization
 
 Software engineering design routinely fails at two opposite extremes. At one end lies natural-language design prose: architectural topology, database columns, local retry policies, and interface promises coexist in the same document, unchecked by any compiler and porous to implementation detail, decaying into stale commentary the moment code evolves. At the other end lies upfront full-system formal modeling: specifying global behavior in a state-machine language and proving safety properties before writing code, which contradicts a basic engineering reality—formal verification presupposes a stable target, whereas during domain exploration and early design the model itself is the least stable hypothesis in the system.
 
@@ -94,14 +403,25 @@ Resolving this dilemma requires recognizing that **different layers of knowledge
 2. **Single-boundary `safety constraint`s stabilize second**—which exported operations and functions a `contract module` exposes, and which data `invariant`s and `pre`/`post` relations it refuses to violate. This layer replaces traditional module design documents, provided the specification language natively supports `intentional underspecification` alongside first-order logic predicates so unsettled internal structures and replaceable mechanisms remain `opaque` (**VDM-SL**).
 3. **Cross-boundary serial and parallel composition stabilizes last**—races, out-of-order asynchronous messages, and crash recovery occur almost entirely at the seams between modules. Only after individual `contract module` invariants stand firm does SSoT connect modules with genuine interleaving risk in a `behavior module`, using bounded simulation and cross-layer trace replay to verify that boundary contracts hold under concurrent composition (**Quint**).
 
-SSoT (Single Source of Truth) organizes these three carriers into a `top-down DAG` generation and verification chain under **`selective formalization`**. Every location defaults to a single element or arrow on the C4 diagram. A location formalizes one layer deeper only when it passes the 3-gate `formalization admission criteria`: a concrete `falsifiable hazard` exists (from requirements or `ssot:hotspot` reverse-tracing), structural boundaries and ordinary compilation cannot localize it, and formalizing it will expose an invalid value, faulty module, or interleaving defect. Precision converges to the minimum distinctions needed to block that hazard while leaving unrelated details under `intentional underspecification`.
+```text
+LikeC4 (structure/*.c4) ──gen──▶ .gen/structure*.json (element tree, views, #contract leaves & module names)
+                                      │ 1:1 #contract leaf ↔ contract/<fqn>.vdmsl
+VDM theory (theory/<M>.vdmsl, pure types/inv/values/functions/law_*, zero state/operations, unbound to C4)
+  │ import (acyclic: theory imports theory only; contracts obey foundation-to-domain acyclic dependency)
+  ▼
+VDM contract (contract/<fqn>.vdmsl) ──gen──▶ .gen/contract*.qnt (state/Call, on-demand lowered theory types, FnGraph_<fn>, lowered explicit functions; read-only)
+                                      │ import
+Quint behavior (behavior/*.qnt) ──replay──▶ Every Call and FnGraph_<fn> in ITF traces evaluated in VDMJ against unmodified VDM (pre / post / inv, frame conditions, function values)
+```
 
-Design-time tooling helps classify every question asked of the design by its **`specification determinacy`** (3 categories, 4 states), each with its own notation and resolution owner:
+SSoT organizes these three carriers into a `top-down DAG` generation and verification chain under **`selective formalization`**. Every location defaults to a single element or arrow on the C4 diagram. A location formalizes one layer deeper only when it passes the 3-gate `formalization admission criteria`: a concrete `falsifiable hazard` exists (from requirements or `ssot:hotspot` reverse-tracing), structural boundaries and ordinary compilation cannot localize it, and formalizing it will expose an invalid value, faulty module, or interleaving defect. Precision converges to the minimum distinctions needed to block that hazard while leaving unrelated details under `intentional underspecification`.
+
+Design-time tooling classifies every question asked of the design by its **`specification determinacy`** (3 categories, 4 states), each with its own notation and resolution owner:
 
 | `specification determinacy` | Meaning | Written as | Who resolves it |
 |---|---|---|---|
 | `determined` | Single interpretation, unique allowed value | Explicit function bodies, `struct` definitions, unique post-state `post` | Already resolved at design time |
-| `underspecified` (`implementation-defined`) | Single interpretation, multiple allowed values; each implementation fixes one at build time | Implicit functions (`pre`/`post` only), `token` types, `FnGraph_<fn>` | Implementer at build time |
+| `underspecified` (`implementation-defined`) | Single interpretation, multiple allowed values; each implementation fixes one at build time | Implicit functions (`pre`/`post` only), `token` / `opaque type`s, `FnGraph_<fn>` | Implementer at build time |
 | `underspecified` (`nondeterministic`) | Single interpretation, multiple allowed values; each call may differ | Implicit operations with `or` `post`; per-step `nondet` in behavior | Never; callers must hold for every value |
 | `vague` | Designer has not yet chosen among candidate `precisification`s | `precisification family` (`supervaluation`): `@<precisification>` variant files; unwritten excerpts marked `unformalized` | User at design time via `resolve` |
 
@@ -121,7 +441,7 @@ Second, mechanical text-review rules actively induce bad architecture. Layer-by-
 
 Third, source inspection hides rendering defects. Switching to pure `diagram-only review` over `ssot render` PNGs immediately exposed 7 defects invisible in source: missing title bars, collapsed `[...]` deployment arrows, silently ignored `global style` rules, and static arrows smuggling temporal sequencing into structure.
 
-SSoT therefore splits structural verification cleanly in two. The deterministic compiler (`ssot check`) enforces formal structure rules: restricting elements to five C4 kinds (`actor`, `system`, `container`, `store`, `component`; never drilling to code or expanding `store`), allowing `#external` only on top-level `system` elements, which may be expanded only when they contain parts this design owns (tagged `#owned`) or when this design's own elements attach directly to their parts (`struct.external`), requiring at least one `view of` for every non-leaf element, whose views together show all its children and their relations (`struct.views`), rejecting any diagram that draws more than 30 relations (`struct.view-size`), and blocking VDM/Quint identifier leaks in structural metadata (`struct.vocab-leak`). Meanwhile, `ssot-verify-structure` runs pure `diagram-only review` via `ssot:reviewer`: LikeC4's `view of` scoping turns `information hiding` and cross-layer coupling conservation into visible geometric constraints, and any illegible element or `visual occlusion` fails as a structural defect.
+SSoT therefore splits structural verification cleanly in two. The deterministic compiler (`ssot check`) enforces formal structure rules: restricting elements to five C4 kinds (`actor`, `system`, `container`, `store`, `component`; never drilling to code or expanding `store`), allowing `#external` only on top-level `system` elements, which may be expanded only when they contain parts this design owns (tagged `#owned`) or when this design's own elements attach directly to their parts (`struct.external`), requiring at least one `view of` for every non-leaf element whose views together show all its children and their relations (`struct.views`), rejecting any diagram that draws more than 30 relations (`struct.view-size`, triggering `READ-6` topical or structural split candidates), and blocking VDM/Quint identifier leaks in structural metadata (`struct.vocab-leak`). Meanwhile, `ssot-verify-structure` runs pure `diagram-only review` via `ssot:reviewer`: LikeC4's `view of` scoping turns `information hiding` and cross-layer coupling conservation into visible geometric constraints, and any illegible element or `visual occlusion` fails as a structural defect.
 
 ---
 
@@ -182,92 +502,14 @@ Legacy Code / Docs / Git History
 
 1. **Inbound isolation (`ssot-iterate` / `ssot-migrate` + `ssot:hotspot` + `ssot:reader`)**: The main session never touches code, configs, legacy docs, or git diffs. `ssot:hotspot` traces high-churn files → fix commits → issues/PRs; `ssot:reader` performs **`dual-signal triage`** (`churn-hotspot` + three `architectural locus` classes: `source-of-truth store`, shared `value algebra`, `fault/concurrency boundary`), filtering out CRUD and implementation mechanics on the spot.
 2. **One-way spec/code isolation + `context-isolated review` (`ssot:reviewer`)**: Writing and review never read code or tests. Each slice undergoes `context-isolated review` (`diagram-only review` over `ssot render` PNGs for structure; formal source, scoped diagnostics, and `ssot eval` for theory/contract/behavior), opening with `minimal-admission` and `anti-overmodeling & anti-scope-creep` checks and reporting 4-level `verdict`s (`blocker` / `non-blocking` / `tooling-bug` / `human-decision`).
-3. **Hand-written conceptual distillation for legacy systems**: Working backwards from legacy code is bound by the same permanent boundary as Section 7: no automated source transpilation and no model-to-code conformance checking. Legacy candidates must pass 5 **`abstraction & de-biasing checks`** (`boundary vocabulary`, `observational equivalence`, `nondeterministic relaxation`, `requirement provenance`, `accidental/legacy coupling isolation`); any `candidate legacy invariant` is escalated with a `positive/negative witness pair` and `minimal distinguishing trace` for human decision.
+3. **Hand-written conceptual distillation for legacy systems**: Working backwards from legacy code is bound by the same permanent boundary as Section 6: no automated source transpilation and no model-to-code conformance checking. Legacy candidates must pass 5 **`abstraction & de-biasing checks`** (`boundary vocabulary`, `observational equivalence`, `nondeterministic relaxation`, `requirement provenance`, `accidental/legacy coupling isolation`); any `candidate legacy invariant` is escalated with a `positive/negative witness pair` and `minimal distinguishing trace` for human decision.
 4. **Outbound isolation (`ssot:presenter` + `ssot-present` + `explain.jargon`)**: Once formal slices pass review and `git commit`, the main session dispatches `ssot:presenter` (no raw file writes, strictly forbidden from starting `ssot serve`), which translates formal specs one-way via `ssot explain` and `ssot diff` into de-formalized `<design>/explain/**` and `<design>/diff/**` gated by the 5-category `explain.jargon = 0` firewall. The main session's long-running `ssot serve` hot-reloads the workbench automatically.
 
-Every one of the 15 task/verify cards declares a strict 6-row English interface (**`Input`, `Read`, `Write`, `Run`, `Output`, `Escalate`**). Before delivery, the 5 write cards validate their write boundaries via `ssot check <design> --view <V> --guard-base <start-rev>`, and `ssot-migrate` uses the same command to check the scope of the C4 baseline edits. Upstream gaps are never patched out of scope; they are escalated back to their owning slice.
+Every one of the 15 task/verify cards declares a strict 6-row English interface (**`Input`, `Read`, `Write`, `Run`, `Output`, `Escalate`**). Before delivery, the 5 write cards validate their write boundaries via `ssot check <design> --view <V> --guard-base <start-rev>`, and `ssot-migrate` uses the same command to check the scope of the C4 baseline edits. Upstream gaps are never patched out of scope; they are escalated back to their owning slice. See [`skills/ssot/references/example/`](skills/ssot/references/example/README.md) for the compact `checkout` walkthrough and [`sources.md`](skills/ssot/references/sources.md) for literature references.
 
 ---
 
-## 5. One-Way Verification Chain, Bidirectional Isolation, and Repository Overview
-
-### Three Carriers and the `top-down DAG` Chain
-
-| Layer | Carrier | Files | Question Answered |
-|---|---|---|---|
-| Structure | LikeC4 | `design/structure/*.c4` | C4 zoom-in architecture views: `actor`, `system`, `container`, `store`, `component`, call direction, deployment, and trust boundaries |
-| Theory & Contract | VDM-SL | `design/theory/<M>.vdmsl` & `design/contract/<fqn>.vdmsl` | `theory module`: stateless multi-module value algebras, type `inv`, pure functions, and `law_*` (zero `state`/`operations`, unbound to C4); `contract module`: leaf `#contract` (1:1) exported operations/functions, `module state`, `frame condition`s, and `pre`/`post`/`inv` |
-| Behavior | Quint | `design/behavior/<M>.qnt` | Single-hazard `orthogonal state decomposition`, `causal step chaining`, crash `epoch_<id>`, `safety` on `observable state`, and `reachability witness`es |
-
-```text
-LikeC4 (structure/*.c4) ──gen──▶ .gen/structure.json (element tree, views, #contract leaves & module names)
-                                      │ 1:1 #contract leaf ↔ contract/<fqn>.vdmsl
-VDM theory (theory/<M>.vdmsl, pure types/inv/values/functions/law_*, zero state/operations, unbound to C4)
-  │ import (acyclic: theory imports theory only; contracts obey foundation-to-domain acyclic dependency)
-  ▼
-VDM contract (contract/<fqn>.vdmsl) ──gen──▶ .gen/contract.qnt (state/Call, on-demand lowered theory types, FnGraph_<fn>, lowered explicit functions; read-only)
-                                      │ import
-Quint behavior (behavior/*.qnt) ──replay──▶ Every Call and FnGraph_<fn> in ITF traces evaluated in VDMJ against unmodified VDM (pre / post / inv, frame conditions, function values)
-```
-
-`design/requirements.md` sits outside the three carriers: each top-level `- REQ-<n> <text>` entry records verbatim requirements, with indented `traceability allocation` lines (`- all: <targets>` or `- "<verbatim excerpt>": <targets>`) targeting `structure`, `theory`, `contract`, `behavior`, `code`, or `unformalized`:
-
-```markdown
-- REQ-7 Buyers can cancel an order; inventory must be released and the buyer notified.
-  - "inventory must be released": contract, behavior
-  - "the buyer notified": unformalized
-```
-
-`REQ-<n>` annotations attach only above constraining VDM/Quint declarations (`vacuous tagging` raises `requirement.anchor`) and are cross-checked bidirectionally (`requirement.allocation`). See [`skills/ssot/references/example/`](skills/ssot/references/example/README.md) for a worked example and [`sources.md`](skills/ssot/references/sources.md) for literature references.
-
-### `precisification family` (`supervaluation`)
-
-Unsettled `vague` choices are authored as `@<precisification>` files (`<base>@<precisification>.<ext>`) across `structure/`, `theory/`, `contract/`, `behavior/`, and `explain/` (`requirements.md` is shared; variants raise `precisification.name`). The toolchain materializes the whole design per `precisification`:
-
-- `ssot check` and `ssot status` run every `precisification` automatically, merging identical diagnostics with `[all precisifications]` or `[precisifications: ...]`; pass `--precisification <name>` (`--prec <name>`) to target one.
-- Independent choices multiplied into one family are detected before any variant is materialized. Three or more choices, or more than six `precisification`s, are an error that stops `check`, `status`, and `gen` there.
-- `ssot gen` writes `.gen/structure@<name>.json` and `.gen/contract@<name>.qnt` and prunes stale artifacts.
-- `ssot render`, `ssot serve`, `ssot eval`, `ssot gherkin`, `ssot explain`, and `ssot diff` require `--precisification <name>` (`--prec <name>`).
-- When the user chooses, `resolve` deletes losing variants and renames the sole survivor back to plain filenames; `ssot changes` classifies these as `precisification-resolved` / `precisification-added`.
-
-### 69 Diagnostics
-
-`ssot check` emits three severities: **`error`** (must fix) covers compilation, `requirement.{format,allocation,anchor}`, `precisification.{name,cartesian-product}`, `struct.*` (including `struct.vocab-leak`), `theory.module`, `contract.{module,layering,body}`, `vdm.import-cycle`, `po.failed`, `gen.{unmappable,names,stale}`, `spec.{implicit,arity,illegal-states}`, `behavior.{names,spec,witness,call,assume,run,participant,dead-action,init}`, and `replay.{pre,post,inv,eval,incomplete,fn-graph,frame,initial}`; **`warning`** is non-failing and includes `po.blocked` (a module left unexplored because of a model error), `spec.split-record` (parallel maps that always share the same keys), `spec.illegal-states` (when illegal combinations do not outnumber legal ones), `po.inconclusive` (when the search was partial or not run and some `variant`s are uncovered), `behavior.nonlocal-read` (a `participant` reading the `state` of a contract it never calls) and `precisification.{duplicate-variant,partial-coverage,cartesian-product}` (duplicated variants, a missing shared file, a small product of independent choices), with only `resource.deadline` (carrier `runtime`) returning exit code `3`; **`info`** goes to review, covering `hint.*` (`hint.requirement-unallocated`, etc.), `gen.function`, `replay.outcome`, every other `po.inconclusive` (`epistemic unknown`), and `spec.loose` / `spec.loose-incomplete` (`semantic underspecification`).
-
-### Skill Tree & 4 Isolated Subagents
-
-| Layer | Skill / Agent | Role |
-|---|---|---|
-| Core | [`ssot`](skills/ssot/SKILL.md) | Core charter: `specification determinacy`, `top-down DAG`, bidirectional isolation, `selective formalization`, slice procedure, and diagnostic triage; the main session also reads [`orchestration.md`](skills/ssot/references/orchestration.md) for routing, dispatch, and preview |
-| Judgment & Intake | [`ssot-judge`](skills/ssot-judge/SKILL.md), [`ssot-requirement`](skills/ssot-requirement/SKILL.md), [`ssot-iterate`](skills/ssot-iterate/SKILL.md), [`ssot-migrate`](skills/ssot-migrate/SKILL.md), [`ssot-align`](skills/ssot-align/SKILL.md) | `formalization admission criteria`, `abstraction & de-biasing checks`, `traceability allocation`, `dual-signal triage` for iteration/migration, and 6-dimension alignment audit |
-| Carriers | [`ssot-c4`](skills/ssot-c4/SKILL.md), [`ssot-vdm`](skills/ssot-vdm/SKILL.md), [`ssot-quint`](skills/ssot-quint/SKILL.md) | Syntax, idioms, `on-demand lowering`, and diagnostic judgment for the three formal carriers |
-| Write | [`ssot-write-level`](skills/ssot-write-level/SKILL.md), [`ssot-write-deploy`](skills/ssot-write-deploy/SKILL.md), [`ssot-write-theory`](skills/ssot-write-theory/SKILL.md), [`ssot-write-contract`](skills/ssot-write-contract/SKILL.md), [`ssot-write-behavior`](skills/ssot-write-behavior/SKILL.md) | Authors a single C4 level, deployment view, `theory module`, `contract module`, or `behavior module` slice |
-| Verify | [`ssot-verify-structure`](skills/ssot-verify-structure/SKILL.md), [`ssot-verify-theory`](skills/ssot-verify-theory/SKILL.md), [`ssot-verify-contract`](skills/ssot-verify-contract/SKILL.md), [`ssot-verify-behavior`](skills/ssot-verify-behavior/SKILL.md) | Executed by [`ssot:reviewer`](skills/ssot/agents/ssot-reviewer.md) for `context-isolated review` (`diagram-only review` for C4; source + `ssot eval` for VDM/Quint) with `minimal-admission` and 4-level `verdict`s |
-| Outbound Presentation | [`ssot-present`](skills/ssot-present/SKILL.md) + [`ssot:presenter`](skills/ssot/agents/ssot-presenter.md) | Outbound isolated subagent: read-only on formal carriers, authors de-formalized `explain/**` and `diff/**` via `ssot explain`/`ssot diff`/`ssot gherkin` with `explain.jargon = 0` |
-| Inbound Scouting | [`ssot:hotspot`](skills/ssot/agents/ssot-hotspot.md), [`ssot:reader`](skills/ssot/agents/ssot-reader.md) | Inbound isolated subagents: reverse-trace git churn hotspots and strip implementation details from legacy code/docs |
-
-### CLI Commands
-
-`ssot --help` and `ssot <command> --help` document full usage, options, argument validation, and exit codes:
-
-| Command | Purpose |
-|---|---|
-| `ssot setup` | Syncs all 19 global skills, downloads the VDM, rendering, and Quint evaluator programs, and checks that `PATH` resolves to this `ssot` |
-| `ssot gen` | Regenerates `.gen/structure*.json` and `.gen/contract*.qnt` from structure, theory, and contract sources |
-| `ssot check` | Full or `--view <V>` slice verification (with `--guard-base <rev>` write-scope guard and `--prec <name>`) |
-| `ssot render` | Compiles LikeC4 only and exports C4 logical and deployment view PNGs for `diagram-only review` |
-| `ssot serve` | Main-session exclusive: serves the de-formalized Artideck human workbench with hot reload (`--lang en\|zh`, auto-detected from locale; `--prec <name>`) |
-| `ssot gherkin` | Derives Gherkin specifications from compiled modules and `explain/` overlays |
-| `ssot explain` | Maintains the business-language descriptions: the main session may also run the read-only `check`; `write <theory\|contract\|behavior>` and `prune` are `ssot:presenter` only, and writes must pass the `explain.jargon` gate |
-| `ssot diff` | `ssot:presenter` only: `--base <rev> --plan --json` diff planning and 3-state `{removed, added, changed}` snapshots in `design/diff/` |
-| `ssot eval` | Evaluates VDM expressions against unmodified specs (counterexamples, explicit `test oracle` checks, `law_*`) |
-| `ssot status` | Runs full verification and emits structured `frontier` (`{kind, skill, target, reason}`, supports `--json`) |
-| `ssot changes` | Classifies changes against `--base <rev>` into 11 English `ChangeKind` values and lists affected downstream modules |
-| `ssot hotspots` | Ranks high-churn files and co-change pairs and traces them to fix commits and issues/PRs |
-
----
-
-## 6. Open Domain Problems
+## 5. Open Domain Problems
 
 SSoT's verification chain closes a one-way loop from macro topology and single-module `safety constraint`s to single-hazard concurrent composition, while several open research problems remain (see [`sources.md`](skills/ssot/references/sources.md)):
 
@@ -277,7 +519,7 @@ SSoT's verification chain closes a one-way loop from macro topology and single-m
 
 ---
 
-## 7. Permanent Boundary: Model-to-Test Alignment Only, Never Model-to-Code Alignment
+## 6. Permanent Boundary: Model-to-Test Alignment Only, Never Model-to-Code Alignment
 
 SSoT verifies the one-way internal consistency of the design model. Its relation to production code is a permanent boundary across the whole lifecycle: in greenfield design, day-to-day iteration, and working backwards from legacy code, SSoT **never performs model-to-code alignment of any kind and only ever performs model-to-test alignment**. Model-to-code alignment covers 1:1 formal code verification, generating code from the model, extracting the model from source, model-to-code conformance checking, and refinement relations that bind specifications to code types or ASTs. The absence of these capabilities is a design decision, not a gap waiting to be filled.
 
@@ -301,10 +543,10 @@ Along this boundary, SSoT's downstream target is three high-signal test specific
 
 ---
 
-## 8. License
+## 7. License
 
 SSoT (including its CLI, renderer, VDM bridge, skill manuals, and benchmark suites) is licensed under the **GNU Affero General Public License v3.0 or later (`AGPL-3.0-or-later`)**; see [`LICENSE`](LICENSE).
 
 - **User design artifacts are not affected:** Design specifications (`.c4`, `.vdmsl`, `.qnt`, `requirements.md`, `explain/`, `diff/`) authored with SSoT, together with outputs generated by `ssot gen`, `ssot render`, `ssot gherkin`, and `ssot diff`, remain under their authors' own copyrights and licenses and are not covered by AGPLv3.
 - **Third-party components:** `ssot-vdm` combines [`mouriya-s-lab/vdmj`](https://github.com/mouriya-s-lab/vdmj) (`GPL-3.0-or-later`) with this repository's Java sources pursuant to Section 13 of GPL-3.0 and AGPL-3.0; `ssot-native` (`elk-layout`) and `ssot` (`elkjs`) elect the `GPL-3.0-or-later` branch of their `EPL-2.0 OR GPL-3.0-or-later` dual license on the same basis. The vendored skill under `.github/skills/impeccable/` retains its upstream `Apache-2.0` license.
-- **Literature reading notes:** Original academic papers summarized or cited under `literature/` remain copyrighted by their respective authors and publishers; `AGPL-3.0-or-later` applies only to the original notes authored in this repository.
+- **Literature reading notes:** Original academic papers summarized or cited under `literature/` and `literature-zh/` remain copyrighted by their respective authors and publishers; `AGPL-3.0-or-later` applies only to the original notes authored in this repository.

@@ -1,6 +1,6 @@
 ---
 name: ssot-present
-description: "SSoT 出站可视化呈现工卡：由 ssot:presenter 执行，按 explain check --pending、explain write/prune、5 类禁词防火墙与 ssot diff --plan 生成去专业化人类层并确保 explain.jargon=0。先读 ssot。"
+description: "SSoT 出站可视化呈现工卡：由 ssot:presenter 执行，按 explain check --pending、explain write/prune、5 类禁词防火墙与 ssot diff --plan 经概念转译生成认知降载的说明层并确保 explain.jargon=0。先读 ssot。"
 hide: true
 ---
 
@@ -34,12 +34,12 @@ hide: true
 3. `ssot explain prune <design> --json` 清除已删除定义或模块的残留。
 4. 重跑 `ssot explain check <design> --json`，确认 `missing`、`stale`、`orphaned`、`summary.jargon` 均为 `0`。
 
-## PRES-3 出站 5 类禁词防火墙与去专业化写作白名单
+## PRES-3 出站 5 类禁词防火墙与概念转译白名单
 
 > [!CAUTION]
 > `explain.jargon` 在 `ssot explain write`（退出码 `2` 硬拒绝）与 `ssot explain check`（退出码 `1`）中扫描 `title`、`summary`、`description`、`concern[]`、`section`、`quotes` 值与 `gherkin` 全部人类文本字段；任何命中均不放行。
 
-| 防火墙类别 | 严禁出现在人类可读字段中的泄漏词（命中即拒） | 替代业务白名单表达（ZH / EN） |
+| 防火墙类别 | 严禁出现在人类可读字段中的泄漏词（命中即拒） | 听众母语概念转译白名单（ZH / EN） |
 |---|---|---|
 | 1. 载体与验证引擎名 | `VDM`、`VDM-SL`、`VDMJ`、`QuickCheck`、`Quint`、`LikeC4`、`ITF`、`AST`、`IR`、`Span(Set)`、`Span(Graph)`、`String Diagram` | 省略载体名；统称「自动规则核验」「自动推演」/ `Automated rule checks` |
 | 2a. 形式规约与契约原词 | `PO`、`Proof Obligation`、`证明义务`、`invariant`、`不变量`、`不变式`、`precondition`、`postcondition`、`前置条件`、`后置条件`、`ext rd`、`ext wr`、`post RESULT`、`frame condition`、`(pre\|post\|inv)_*`、反引号 `` `pre` ``/`` `post` ``/`` `inv` ``/`` `safety` `` | 「调用前提」「结果承诺」「数据一致性规则」「取值规则」「通用恒等规则」「数据读写权限」「业务红线规则」/ `Call prerequisites`, `Guaranteed outcome`, `Data consistency rules`, `Value rules`, `Always-true rules`, `Business red-line rule` |
@@ -50,8 +50,8 @@ hide: true
 
 - **不用比喻**：不以物理器物、连线、影视术语或工程口号代替业务规则与协作流程，词表之外的同类说法也不用。
 - **模块称呼**：`theory` 称「共享业务规则」，`contract` 称「模块业务规则」，`behavior` 称「多方协作流程」。
-- **去专业化写作准则**：
-  1. 以业务主语和动作直述规则（如「订单项一旦关闭锁库窗口，拒绝后续锁库请求」），禁止把形式公式逐字直译成「若 X 属于 dom Y 则…」。
+- **概念转译与认知降载准则**：
+  1. 将高维抽象数学谓词转译为听众母语中的领域主语与动作（如「订单项一旦关闭锁库窗口，拒绝后续锁库请求」），禁止把形式公式逐字直译成「若 X 属于 dom Y 则…」。
   2. 多解结果写「允许结果 1 / 2（由实现任选其一）」，多 `precisification` 写「候选设计方案（`<名称>`）」，进程重启写「进程崩溃重启（第 N 次运行）」。
   3. 仅在机器键字段（`version`、`sourceKeys`、`traceTarget`）和需求锚点 `REQ-<n>` 中保留技术标识。
 

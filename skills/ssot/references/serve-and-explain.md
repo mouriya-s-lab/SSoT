@@ -1,6 +1,6 @@
 # Live Preview, Comment Loop, and Human Presentation Manual
 
-This manual defines the main session's exclusive persistent `ssot serve` lifecycle, the Artideck comment workflow, the clean two-layer boundary between formal sources and `explain/`, outbound de-formalized authoring with `explain.jargon`, the 11 interactive page types, and the `ssot diff` visual review workflow.
+This manual defines the main session's exclusive persistent `ssot serve` lifecycle, the Artideck comment workflow, the clean two-layer boundary between formal sources and `explain/`, outbound conceptual translation with `explain.jargon`, the 11 interactive page types, and the `ssot diff` visual review workflow.
 
 ## SERVE-1 Main-Session Exclusive Live Preview and Lifecycle
 
@@ -45,11 +45,11 @@ This manual defines the main session's exclusive persistent `ssot serve` lifecyc
 
 ## SERVE-3 Clean Two-Layer Boundary Between Formal Sources and `explain/`
 
-Formal sources and human presentation are strictly separated along the outbound isolation boundary; never embed lay-reader prose inside formal files:
+Formal sources and human presentation are strictly separated along the outbound isolation boundary; never embed narrative conceptual translations inside formal files:
 
 | Layer | Location and writer | Content and override rules |
 |---|---|---|
-| **1. Formal source layer** | `structure/*.c4`, `theory/*.vdmsl`, `contract/*.vdmsl`, `behavior/*.qnt` (`ssot-write-*`) | Holds only `REQ-<n>` anchors, one-line `.c4` role descriptions (for `diagram-only review`), header directives (`@title`/`@hazard`/`@contracts`), and brief English `test oracle` notes on `explicit function`s (`VDM-6`); no lay-reader prose |
+| **1. Formal source layer** | `structure/*.c4`, `theory/*.vdmsl`, `contract/*.vdmsl`, `behavior/*.qnt` (`ssot-write-*`) | Holds only `REQ-<n>` anchors, one-line `.c4` role descriptions (for `diagram-only review`), header directives (`@title`/`@hazard`/`@contracts`), and brief English `test oracle` notes on `explicit function`s (`VDM-6`); no narrative translations |
 | **2. Human presentation overlay** | `<design>/explain/<theory\|contract\|behavior>/<M>.json` (English in `explain/en/`) and `<design>/diff/` (100% `ssot:presenter`) | Site build overrides all human-visible titles (including `participant:<id>` swimlane names and `value:<name>` constant labels), summaries, business names for enums/fields, authored Gherkin, and cross-revision `visual semantic diff` |
 
 - **Read boundary**: `ssot check`, `ssot status`, and `ssot render` never read or write `<design>/explain/`; never deliver or screenshot lower-layer workbench pages before syncing overlays.

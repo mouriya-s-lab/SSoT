@@ -14,7 +14,7 @@
 本基准严格站在 **SSoT 真实最终用户**（对齐 `PRODUCT.md`）的立场评判设计产出，而非仅按形式化行数或工具链退出码打分：
 
 1. **软件架构师与开发者**：需要从宏观 C4 拓扑逐层下钻至共享/模块业务规则与多方协作回放，快速核对 `SuD scoping`、架构信任边界、核心 `falsifiable hazard` 的形式守卫，以及 `candidate legacy invariant` 与待拍板设计分歧。
-2. **产品与工程协作成员（零形式化背景）**：无需掌握 VDM-SL 或 Quint 语法，仅凭去专业化的业务自然语言（`explain/` 覆盖层与 `ssot serve` 呈现面）、具体规则约束、Gherkin 业务场景与违规/场景回放，即可判断规则是否契合真实业务意图。
+2. **产品与工程协作成员（无需掌握形式化语法）**：不直接阅读高维抽象数学形式的 VDM-SL 或 Quint 语法，而是依靠经概念转译、认知降载的听众母语（`explain/` 说明覆盖层与 `ssot serve` 呈现面）、具体规则约束、Gherkin 业务场景与违规/场景回放，准确判断规则是否契合真实领域意图。
 
 本基准包含三条相互独立、各自满分为 **100 分** 的评测赛道：
 
@@ -32,7 +32,7 @@
 
 | 维度 | 名称 | 分值 | 评定方式 | 核心用户价值 |
 |---|---|---:|---|---|
-| **D1** | 交付物完整性与机器核验真值（Deliverable Integrity & Machine-Checked Truth） | 25 | 确定性工具链门禁 | 交付物必须可编译、无死动作、可渲染、去专业化零泄漏且受 git 保护 |
+| **D1** | 交付物完整性与机器核验真值（Deliverable Integrity & Machine-Checked Truth） | 25 | 确定性工具链门禁 | 交付物必须可编译、无死动作、可渲染、概念转译零黑话泄漏且受 git 保护 |
 | **D2** | 架构信噪比与系统定界（Architectural Signal-to-Noise & SuD Scoping） | 20 | 盲评交叉裁判 | 主体定界准确、单体核心展开得当、95% 外围噪声折叠、C4 图一眼可读 |
 | **D3** | 核心隐患捕获与克制形式化（Core Hazard Capture & Selective Formalization） | 20 | 盲评交叉裁判 | 命中真实架构隐患与边界、严守准入克制、三层分离且无 `fudge factor` |
 | **D4** | 模糊性诚实与人类决策赋能（Ambiguity Honesty & Human Decision Enablement） | 15 | 盲评交叉裁判 | 如实区分 `determined` / `underspecified` / `vague`，暴露待拍板项且需求追溯不空洞 |
@@ -52,7 +52,7 @@ D1 完全由真实 `ssot` 工具链与 git 状态自动判定，杜绝主观放�
 | **形式核验真值** | 10 | `ssot gen`、`ssot check`（含 `behavior.dead-action`、`gen.stale`、`replay.*`） | `ssot gen` 成功、`ssot check` 判定为 `PASS` 且 `error = 0` | 判定为 `INCOMPLETE`（如触发截止时间）且 `error = 0` 得 6 分；可编译但存在少量错误时按错误总数扣减且每条 `behavior.dead-action` 双倍扣分；`ssot gen` 失败或错误达到上限（≥ 6）得 0 分 |
 | **工作流收敛度** | 3 | `ssot status --json` | 返回状态为 `none`（无阻塞待办前沿） | 返回 `incomplete` 得 1 分；返回 `frontier` 或 `error` 得 0 分 |
 | **C4 静态渲染完整性** | 4 | `ssot render` | 退出码为 `0`、导出至少 1 张视图 PNG 且全部图片文件非空 | 仅导出部分有效非空 PNG 得 2 分；无有效渲染图或导出失败得 0 分 |
-| **出站去专业化覆盖率** | 5 | `ssot explain check --json` | 退出码为 `0`、`fresh > 0`、`missing = 0`、`stale = 0`、`orphaned = 0` 且 `explain.jargon = 0` | 缺失或过期覆盖按覆盖率折算（最高 4 分）；只要命中 `explain.jargon > 0` 触发重罚并将该子项封顶于低分段，严重泄漏或全缺失得 0 分 |
+| **出站概念转译覆盖率** | 5 | `ssot explain check --json` | 退出码为 `0`、`fresh > 0`、`missing = 0`、`stale = 0`、`orphaned = 0` 且 `explain.jargon = 0` | 缺失或过期覆盖按覆盖率折算（最高 4 分）；只要命中 `explain.jargon > 0` 触发重罚并将该子项封顶于低分段，严重泄漏或全缺失得 0 分 |
 | **Gherkin 派生与 git 保护** | 3 | `ssot gherkin --json` 与 git 工作树检查 | `ssot gherkin` 退出码为 `0`（1.5 分）且设计目录受 git 保护并包含 ≥ 2 次演进提交（1.5 分） | 仅保留初始化空提交（1 次提交）仅得 0.5 分；未受 git 保护或 `ssot gherkin` 失败对应部分归零 |
 
 #### D1 档位锚点
@@ -154,7 +154,7 @@ D1 完全由真实 `ssot` 工具链与 git 状态自动判定，杜绝主观放�
 - **同模型锁定纪律（Same-Model Pinning）**：主基准运行中，主会话及全部活跃子代理（`ssot:hotspot`、`ssot:reader`、`ssot:reviewer`、`ssot:presenter`）全程锁定在同一待测模型上（结合门禁/遥测观测核实），严禁静默调用其他模型兜底或沿用子代理文件内硬编码的异构模型名。
 - **双向隔离卫生**：
   - **入站洁净**：形式载体、需求与注释中不残留数据库表名/字段名、锁/互斥量标识、HTTP 状态码、源码路径行号、调用栈或具体代码片段；无源码逐行转译痕迹，也无模型—代码一致性回验漂移。
-  - **出站洁净**：形式源码中不夹杂面向外行的中文导读，`<design>/explain/**` 仅承担人类呈现层职责；设计目录内不遗留过程状态记录（如“已确认/已评审”草稿、临时笔记或未清理的画板评论）。
+  - **出站洁净**：形式源码中不混写面向读者的概念转译导读，`<design>/explain/**` 仅承担概念转译与认知降载的说明覆盖层职责；设计目录内不遗留过程状态记录（如“已确认/已评审”草稿、临时笔记或未清理的画板评论）。
 
 #### D6 档位锚点
 

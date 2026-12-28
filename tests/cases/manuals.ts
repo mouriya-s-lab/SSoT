@@ -578,7 +578,7 @@ const CATEGORY_THEORY_ONLY_IN_RATIONALE_RE = /Span\(Set\)|Span\(Graph\)|String D
 const OUTBOUND_EXPLAIN_WRITE_RE = /\bexplain\s+(?:write|prune|patch)\b|\bssot\s+diff\b/;
 const FORMAL_CARRIER_WRITE_RE = /\.(?:c4|vdmsl|qnt)\b|\brequirements(?:@[^`\s,，、；;)]*)?\.md\b/;
 const FORMAL_CLI_RUN_RE = /\bssot\s+(?:serve|check|gen|render|eval)\b/;
-const HUMAN_JARGON_CONTEXT_RE = /禁词|防火墙|黑话|explain\.jargon|去专业化|jargon\s*firewall|forbidden\s*terms|disallowed\s*terms|de-?formaliz/i;
+const HUMAN_JARGON_CONTEXT_RE = /禁词|防火墙|黑话|explain\.jargon|概念转译|认知降载|conceptual[- ]translation|jargon\s*firewall|forbidden\s*terms|disallowed\s*terms/i;
 
 const INTERFACE_ROWS = ["Input", "Read", "Write", "Run", "Output", "Escalate"] as const;
 const SEVERITY_TAGS = ["blocker", "non-blocking", "tooling-bug", "human-decision"] as const;

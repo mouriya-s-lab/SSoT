@@ -20,6 +20,68 @@ A single run installs all 19 pure-Markdown skills into `~/.agents/skills/` (sele
 
 The visual workbench of `ssot serve` currently depends on [Artideck](https://artideck.dev). SSoT does not install Artideck: install it from the Artideck website so that `adeck` is on `PATH`; `ssot setup` and `ssot serve` point there when `adeck` is missing. For page comments to wake the main session, also install Artideck's integration for that agent there; `ssot serve` registers the session that started it through that integration.
 
+## Usage
+
+SSoT is carried out by an agent that has the skills installed. Ask it to design with `ssot`: the main session reads the core manual, picks the next slice, dispatches writing and review, and keeps the workbench running. The design directory must live inside a git worktree; otherwise `ssot` refuses to run.
+
+Choose a starting point by what you already have:
+
+| Situation | Start with | Result |
+|---|---|---|
+| A new system | Describe the requirements to the agent | System context and container views, with requirements recorded verbatim in `requirements.md`; contract and behavior modules only where a location passes admission |
+| Existing code, no design | `ssot-migrate` | A C4 baseline, global requirements, and a prioritized list of areas to deepen |
+| An existing design, with changed code or a new local proposal | `ssot-iterate` | Each change sorted into one of four groups: C4 structure, requirements, candidate hazards, or stays in code |
+| A suspected race, crash, or data-consistency problem | `ssot-judge` | Whether it needs formalizing, and at which layer |
+| An existing SSoT design to align with the current manuals and tools | `ssot-align` | A six-dimension audit and an ordered list of fixes |
+
+Every slice then goes through the same loop:
+
+1. **Write**: one `ssot-write-*` card edits a single view or module and runs `ssot gen` and `ssot check`.
+2. **Review**: `ssot:reviewer` reviews the slice in a fresh context. A `blocker` goes back for fixing; a `human-decision` comes to you.
+3. **Commit and present**: after review passes and the slice is committed, `ssot:presenter` updates the business-language descriptions and the workbench follows.
+4. **Feedback**: you read and comment in the workbench, and the agent makes changes and replies. You decide when a comment is resolved.
+
+`ssot status <design>` names the next slice to work on. `frontier: none` means only that no errors or missing contract files remain, not that every requirement is covered.
+
+The default mode describes the architecture of a business system. To analyze low-level mechanisms such as a runtime, compiler, or type system, ask explicitly for `mechanism-boundary mode`: the top-level diagram shows only what lies inside the mechanism boundary, key containers expand to components, and elements may carry source paths.
+
+The repository includes an example design you can check right away:
+
+```sh
+git clone https://github.com/mouriya-s-lab/SSoT && cd SSoT
+ssot check skills/ssot/references/example/design
+ssot serve skills/ssot/references/example/design
+```
+
+## Workbench
+
+`ssot serve <design>` turns a design into web pages that readers can drill into without knowing any formal language. Pages fall into four navigation sections, each present when the design has content for it:
+
+| Section | Pages | What readers see |
+|---|---|---|
+| Architecture | C4 views at each level | What the system is made of and who calls whom; clicking an element opens the next level or its business rules |
+| Deployment | Deployment views | Where each part runs and where the trust boundaries are |
+| Business rules | Rule dependency map, module business rules, shared rules, operation examples, calculation examples | Call prerequisites and guaranteed outcomes for each operation, plus data consistency rules; example pages use concrete data to list allowed results and rejected counterexamples |
+| Collaboration flows | Flow overview and details, scenario replays, red-line violation replays | How participants work together; replays use swimlanes to step through how a key scenario or a red-line violation is reached, folding unrelated steps and marking crash restarts and stale messages |
+
+- **Comments**: a comment can be attached to a specific node, arrow, or rule card. With the Artideck integration installed, submitting one wakes the main session directly.
+- **Before and after**: once `ssot diff` has written a comparison, a toggle at the top right switches between Before, Compare, and After. If the design changes again, the page marks the comparison as out of date.
+- **Check status**: rule pages distinguish proved, passed on samples, only partly tried, counterexample found, and no result.
+- **Formal source**: pages show business language by default; formal source and check details stay folded under "View formal source and check details".
+- **Hot reload and partial failure**: pages rebuild when a design file is saved. If one layer fails to compile, only that layer and the pages depending on it are skipped; if structure fails, the previous pages stay up.
+- **Export**: architecture diagrams can be exported from the page as SVG; `ssot render` exports architecture and deployment diagrams as PNG.
+
+## Verification Pipeline
+
+`ssot check <design>` runs these checks in order:
+
+1. **Compilation and rules**: compiles the structure, theory, contract, and behavior files, then checks naming, hierarchy, dependency direction, requirement allocation, and whether `.gen/` is stale.
+2. **Single-module exploration**: uses QuickCheck to search for counterexamples to each `proof obligation`, and finds definitions that allow several results for the same input.
+3. **Behavior simulation**: runs only when no errors have been found so far. By default each behavior module gets 100 random traces of up to 30 steps, with `safety` checked at every step; each `witness*` also gets its own directed search of up to 1,000 traces. The random seed is fixed, so the same design produces the same traces every time.
+4. **Replay**: evaluates every contract call in those traces against the unmodified VDM specification, checking `pre`, `post`, `inv`, and `frame condition`s.
+
+The verdict is `PASS`, `FAIL`, or `INCOMPLETE` when `--deadline` expires before the work is done. Steps 2 and 3 are finite searches: `PASS` means no error was found in what was tried, not that the design is proved correct. `--samples`, `--steps`, and `--seed` adjust the search, and `--view <V>` limits simulation, replay, and exploration to the modules a single view involves.
+
 ---
 
 Software engineering design routinely fails at two opposite extremes. At one end lies natural-language design prose: architectural topology, database columns, local retry policies, and interface promises coexist in the same document, unchecked by any compiler and porous to implementation detail, decaying into stale commentary the moment code evolves. At the other end lies upfront full-system formal modeling: specifying global behavior in a state-machine language and proving safety properties before writing code, which contradicts a basic engineering reality—formal verification presupposes a stable target, whereas during domain exploration and early design the model itself is the least stable hypothesis in the system.
@@ -43,7 +105,7 @@ Design-time tooling helps classify every question asked of the design by its **`
 | `underspecified` (`nondeterministic`) | Single interpretation, multiple allowed values; each call may differ | Implicit operations with `or` `post`; per-step `nondet` in behavior | Never; callers must hold for every value |
 | `vague` | Designer has not yet chosen among candidate `precisification`s | `precisification family` (`supervaluation`): `@<precisification>` variant files; unwritten excerpts marked `unformalized` | User at design time via `resolve` |
 
-`vagueness` is never collapsed into `underspecification` (turning a human decision into an implementer choice) nor prematurely guessed as `determined`. The checker evaluates and verifies `determined` definitions, draws universal conclusions across all allowed values for `underspecified` ones, and materializes each `precisification` independently for `vague` designs. After a design changes, `ssot changes --base <rev>` classifies every delta into 11 orthogonal `ChangeKind` values (`refinement`, `weakening`, `equivalent`, `sampled-equivalent`, `incomparable`, `breaking`, `inconclusive`, `precisification-resolved`, `precisification-added`, `added`, `removed`) and lists affected downstream modules.
+`vagueness` is never collapsed into `underspecification` (turning a human decision into an implementer choice) nor prematurely guessed as `determined`. The checker evaluates and verifies `determined` definitions; searches a finite set of candidate inputs for counterexamples and multiple outcomes in `underspecified` ones, reporting how much was tried and never treating the absence of a counterexample as a proof; and materializes each `precisification` independently for `vague` designs. After a design changes, `ssot changes --base <rev>` classifies every delta into 11 orthogonal `ChangeKind` values (`refinement`, `weakening`, `equivalent`, `sampled-equivalent`, `incomparable`, `breaking`, `inconclusive`, `precisification-resolved`, `precisification-added`, `added`, `removed`) and lists affected downstream modules.
 
 ---
 
@@ -115,7 +177,7 @@ Legacy Code / Docs / Git History
    ──▶ [Inbound Firewall] ssot:hotspot + ssot:reader (strips schemas / locks / retries / stacks)
    ──▶ [Pure Formal Core] Main Session + ssot-write-* + ssot:reviewer (100% exact English formal terms; .c4/.vdmsl/.qnt/requirements.md only)
    ──▶ [Outbound Firewall] ssot:presenter + ssot-present + explain.jargon=0 (de-formalized explain/** & diff/** only)
-   ──▶ [Human Workbench] Main-session exclusive ssot serve (100% plain business language: architecture / rules / flows / replays)
+   ──▶ [Human Workbench] Main-session exclusive ssot serve (plain business language by default; formal source and check details folded at the bottom)
 ```
 
 1. **Inbound isolation (`ssot-iterate` / `ssot-migrate` + `ssot:hotspot` + `ssot:reader`)**: The main session never touches code, configs, legacy docs, or git diffs. `ssot:hotspot` traces high-churn files → fix commits → issues/PRs; `ssot:reader` performs **`dual-signal triage`** (`churn-hotspot` + three `architectural locus` classes: `source-of-truth store`, shared `value algebra`, `fault/concurrency boundary`), filtering out CRUD and implementation mechanics on the spot.
@@ -123,7 +185,7 @@ Legacy Code / Docs / Git History
 3. **Hand-written conceptual distillation for legacy systems**: Working backwards from legacy code is bound by the same permanent boundary as Section 7: no automated source transpilation and no model-to-code conformance checking. Legacy candidates must pass 5 **`abstraction & de-biasing checks`** (`boundary vocabulary`, `observational equivalence`, `nondeterministic relaxation`, `requirement provenance`, `accidental/legacy coupling isolation`); any `candidate legacy invariant` is escalated with a `positive/negative witness pair` and `minimal distinguishing trace` for human decision.
 4. **Outbound isolation (`ssot:presenter` + `ssot-present` + `explain.jargon`)**: Once formal slices pass review and `git commit`, the main session dispatches `ssot:presenter` (no raw file writes, strictly forbidden from starting `ssot serve`), which translates formal specs one-way via `ssot explain` and `ssot diff` into de-formalized `<design>/explain/**` and `<design>/diff/**` gated by the 5-category `explain.jargon = 0` firewall. The main session's long-running `ssot serve` hot-reloads the workbench automatically.
 
-Every one of the 15 task/verify cards declares a strict 6-row English interface (**`Input`, `Read`, `Write`, `Run`, `Output`, `Escalate`**) and validates write boundaries via `ssot check <design> --view <V> --guard-base <start-rev>`. Upstream gaps are never patched out of scope; they are escalated back to their owning slice.
+Every one of the 15 task/verify cards declares a strict 6-row English interface (**`Input`, `Read`, `Write`, `Run`, `Output`, `Escalate`**). Before delivery, the 5 write cards validate their write boundaries via `ssot check <design> --view <V> --guard-base <start-rev>`, and `ssot-migrate` uses the same command to check the scope of the C4 baseline edits. Upstream gaps are never patched out of scope; they are escalated back to their owning slice.
 
 ---
 
@@ -170,7 +232,7 @@ Unsettled `vague` choices are authored as `@<precisification>` files (`<base>@<p
 
 ### 69 Diagnostics
 
-`ssot check` emits three severities: **`error`** (must fix) covers compilation, `requirement.{format,allocation,anchor}`, `precisification.{name,cartesian-product}`, `struct.*` (including `struct.vocab-leak`), `vdm.import-cycle`, `po.failed`, `gen.{unmappable,names,stale}`, `spec.{implicit,arity,illegal-states}`, `behavior.{names,spec,witness,call,assume,run,participant,dead-action,init}`, and `replay.{pre,post,inv,eval,incomplete,fn-graph,frame,initial}`; **`warning`** is non-failing and includes `po.blocked` (a module left unexplored because of a model error), `spec.split-record` (parallel maps that always share the same keys), `behavior.nonlocal-read` (a `participant` reading the `state` of a contract it never calls) and `precisification.{duplicate-variant,partial-coverage,cartesian-product}` (duplicated variants, a missing shared file, a small product of independent choices), with only `resource.deadline` (carrier `runtime`) returning exit code `3`; **`info`** goes to review, covering `hint.*` (`hint.requirement-unallocated`, etc.), `gen.function`, `replay.outcome`, `po.inconclusive` (`epistemic unknown`), and `spec.loose` / `spec.loose-incomplete` (`semantic underspecification`).
+`ssot check` emits three severities: **`error`** (must fix) covers compilation, `requirement.{format,allocation,anchor}`, `precisification.{name,cartesian-product}`, `struct.*` (including `struct.vocab-leak`), `theory.module`, `contract.{module,layering,body}`, `vdm.import-cycle`, `po.failed`, `gen.{unmappable,names,stale}`, `spec.{implicit,arity,illegal-states}`, `behavior.{names,spec,witness,call,assume,run,participant,dead-action,init}`, and `replay.{pre,post,inv,eval,incomplete,fn-graph,frame,initial}`; **`warning`** is non-failing and includes `po.blocked` (a module left unexplored because of a model error), `spec.split-record` (parallel maps that always share the same keys), `spec.illegal-states` (when illegal combinations do not outnumber legal ones), `po.inconclusive` (when the search was partial or not run and some `variant`s are uncovered), `behavior.nonlocal-read` (a `participant` reading the `state` of a contract it never calls) and `precisification.{duplicate-variant,partial-coverage,cartesian-product}` (duplicated variants, a missing shared file, a small product of independent choices), with only `resource.deadline` (carrier `runtime`) returning exit code `3`; **`info`** goes to review, covering `hint.*` (`hint.requirement-unallocated`, etc.), `gen.function`, `replay.outcome`, every other `po.inconclusive` (`epistemic unknown`), and `spec.loose` / `spec.loose-incomplete` (`semantic underspecification`).
 
 ### Skill Tree & 4 Isolated Subagents
 
@@ -196,7 +258,7 @@ Unsettled `vague` choices are authored as `@<precisification>` files (`<base>@<p
 | `ssot render` | Compiles LikeC4 only and exports C4 logical and deployment view PNGs for `diagram-only review` |
 | `ssot serve` | Main-session exclusive: serves the de-formalized Artideck human workbench with hot reload (`--lang en\|zh`, auto-detected from locale; `--prec <name>`) |
 | `ssot gherkin` | Derives Gherkin specifications from compiled modules and `explain/` overlays |
-| `ssot explain` | `ssot:presenter` only: `check --pending`, `write <theory\|contract\|behavior>`, `prune`, and `explain.jargon` gate |
+| `ssot explain` | Maintains the business-language descriptions: the main session may also run the read-only `check`; `write <theory\|contract\|behavior>` and `prune` are `ssot:presenter` only, and writes must pass the `explain.jargon` gate |
 | `ssot diff` | `ssot:presenter` only: `--base <rev> --plan --json` diff planning and 3-state `{removed, added, changed}` snapshots in `design/diff/` |
 | `ssot eval` | Evaluates VDM expressions against unmodified specs (counterexamples, explicit `test oracle` checks, `law_*`) |
 | `ssot status` | Runs full verification and emits structured `frontier` (`{kind, skill, target, reason}`, supports `--json`) |

@@ -20,6 +20,68 @@ curl -fsSL https://raw.githubusercontent.com/mouriya-s-lab/SSoT/main/install.sh 
 
 `ssot serve` 的可视化工作台依赖 [Artideck](https://artideck.dev)。SSoT 不负责安装 Artideck：请到 Artideck 官网按说明安装，让 `adeck` 出现在 `PATH` 上；`PATH` 缺少 `adeck` 时，`ssot setup` 与 `ssot serve` 都会提示前往官网。页面评论要唤醒主会话，还需在官网为所用 agent 安装 Artideck 集成；`ssot serve` 通过它替启动自己的会话登记。
 
+## 使用流程
+
+SSoT 由已装 skill 的 agent 执行：让它按 `ssot` 开展设计，主会话读核心手册，挑出下一个切片，派发写作与评审，并保持工作台常开。设计目录必须位于 git 工作树内，否则 `ssot` 拒绝运行。
+
+按现状选择起点：
+
+| 现状 | 从哪里开始 | 得到什么 |
+|---|---|---|
+| 全新系统 | 向 agent 说明需求 | 系统上下文与容器视图；需求原文记入 `requirements.md`；只有通过准入的位置才继续写契约或行为模块 |
+| 已有代码，没有设计 | `ssot-migrate` | C4 基线、全局需求，以及按优先级排好的待深入区域 |
+| 已有设计，代码或局部方案有变 | `ssot-iterate` | 每项变化归入四类之一：C4 结构、需求、候选 hazard、留在代码 |
+| 担心某处有并发、崩溃或数据一致性问题 | `ssot-judge` | 是否需要形式化，以及写在哪一层 |
+| 已有 SSoT 设计，要对齐当前手册与工具 | `ssot-align` | 六维审计结果与排好次序的修改工单 |
+
+之后每个切片重复同一循环：
+
+1. **写作**：一张 `ssot-write-*` 工卡只改一个视图或模块，并运行 `ssot gen` 与 `ssot check`。
+2. **评审**：全新上下文的 `ssot:reviewer` 独立评审；`blocker` 退回修改，`human-decision` 交给你决定。
+3. **提交与呈现**：评审通过并 `git commit` 后，`ssot:presenter` 同步业务语言说明，工作台随之更新。
+4. **反馈**：你在工作台上阅读和评论，agent 修改并回复；评论是否解决由你确认。
+
+`ssot status <design>` 给出下一步该做的切片。它报告 `frontier: none` 只说明没有待修的错误或缺失的契约文件，不代表需求已全部覆盖。
+
+默认模式描述业务系统的架构。分析运行时、编译器或类型系统等底层机制时，可明确要求使用 `mechanism-boundary mode`：顶层图只画机制边界内的对象，关键容器展开到组件，元素可附源码路径。
+
+仓库自带一份可以直接检查的示例设计：
+
+```sh
+git clone https://github.com/mouriya-s-lab/SSoT && cd SSoT
+ssot check skills-zh/ssot/references/example/design
+ssot serve skills-zh/ssot/references/example/design
+```
+
+## 工作台
+
+`ssot serve <design>` 把设计生成一组可以逐层点开的网页，读者不需要懂形式语言。设计里有对应内容时，页面分为四个导航分区：
+
+| 分区 | 页面 | 能看到什么 |
+|---|---|---|
+| 系统架构 | 各层 C4 视图 | 系统由哪些部分组成、谁调用谁；点击元素进入下一层或它的业务规则 |
+| 部署拓扑 | 部署视图 | 各部分运行在哪里，信任边界在哪里 |
+| 业务规则 | 规则依赖全景、模块业务规则、通用数据与计算规则、操作示例、计算示例 | 每个操作的调用前提与结果承诺、数据一致性规则；示例页用具体数据列出允许的结果和会被拒绝的反例 |
+| 协作流程 | 协作流程总览与详情、场景回放、违规回放 | 参与者如何配合；回放按泳道逐步展示怎样到达关键场景或触发业务红线，折叠无关步骤，并标出崩溃重启与过期消息 |
+
+- **评论**：评论可以落在具体的节点、箭头或规则卡片上。装有 Artideck 集成时，提交评论会直接唤醒主会话。
+- **修改前后对照**：`ssot diff` 写入对照后，页面右上角可在修改前、对比版本与修改后之间切换；设计再次改动后，页面会提示对照已过期。
+- **核验状态**：规则页区分已证明、抽样通过、只试了一部分、发现反例与没有核验结果。
+- **形式源码**：页面默认只显示业务语言，形式源码与核验明细收在「查看形式源码与核验明细」折叠区内。
+- **热更新与降级**：保存设计文件后页面自动重建。某一层编译失败时，只跳过该层及依赖它的页面；结构层失败时保留上一版页面。
+- **导出**：架构图可从页面导出为 SVG；`ssot render` 导出架构图与部署图的 PNG。
+
+## 检查流程
+
+`ssot check <design>` 依次完成以下检查：
+
+1. **编译与规则**：编译结构、理论、契约与行为四类文件，核对命名、层级、依赖方向、需求归属，以及 `.gen/` 是否过期。
+2. **单模块推演**：用 QuickCheck 为 `proof obligation` 搜索反例，并找出同一输入允许多种结果的定义。
+3. **行为模拟**：前面没有 error 时才运行。每个行为模块默认随机模拟 100 条轨迹，每条最多 30 步，逐步检查 `safety`；每个 `witness*` 另做一次定向搜索，默认最多 1,000 条轨迹。随机种子固定，同一份设计每次得到相同的轨迹。
+4. **回放**：把轨迹中的每次契约调用交回原样 VDM 规格求值，核对 `pre`、`post`、`inv` 与 `frame condition`。
+
+结论为 `PASS`、`FAIL`，或超过 `--deadline` 仍未做完时的 `INCOMPLETE`。第 2、3 步都是有限搜索：`PASS` 表示在试过的范围内没有发现错误，不等于证明设计正确。`--samples`、`--steps` 与 `--seed` 可调整搜索范围；`--view <V>` 把模拟、回放与推演限制在一个视图涉及的模块内。
+
 ---
 
 软件工程中的设计危机通常表现为两个同样失效的极端。一端是自然语言设计文档：架构拓扑、数据表字段、局部重试策略与接口承诺混杂在同一篇散文里，既无法被编译器检验，也无法阻止实现细节渗透，代码一旦演进便沦为过时的注释。另一端是前置的全量形式化建模：在系统动工前用状态机语言完整刻画全局行为并证明安全性质，却违背了工程演进的基本事实——任何形式化验证都以验证对象的稳定为前提，而在业务探索期与设计早期，模型本身恰恰是最不稳定的假设。
@@ -41,7 +103,7 @@ SSoT（Single Source of Truth）将这三层载体组织为 `top-down DAG` 单�
 | `underspecified`（`nondeterministic`） | 单一解释、多解，每次调用均可不同 | 隐式操作与带 `or` 的 `post`；行为中每步 `nondet` | 永不消除，调用方对每种取值均须成立 |
 | `vague` | 设计者在多种候选 `precisification` 之间尚未选定 | `precisification family`（`supervaluation`）：`@<precisification>` 变体文件族；未写出的需求摘录标为 `unformalized` | 用户，设计期 `resolve` 删掉落选变体 |
 
-严禁将 `vagueness` 压成 `underspecification`（写 `token` 会把“由人裁决”偷换为“由实现者任选”），也不猜一个值写死为 `determined`。检查器对 `determined` 求值与验证 `PO`，对 `underspecified` 只下对全部允许值成立的结论，对 `vague` 逐个 `precisification` `materialize` 检查并标出仅在部分 `precisification` 出现的诊断；评审判断每份自由是否有意给出、`vague` 是否如实写成 `precisification family`；人只做选择。设计改动后，`ssot changes --base <rev>` 将每处改动分类为 11 项英文 `ChangeKind`（`refinement`、`weakening`、`equivalent`、`sampled-equivalent`、`incomparable`、`breaking`、`inconclusive`、`precisification-resolved`、`precisification-added`、`added`、`removed`），并列出受影响的下游模块。
+严禁将 `vagueness` 压成 `underspecification`（写 `token` 会把“由人裁决”偷换为“由实现者任选”），也不猜一个值写死为 `determined`。检查器对 `determined` 求值与验证 `PO`；对 `underspecified` 在有限的候选输入中搜索反例与多解，写明试过的范围，不把未找到反例当作证明；对 `vague` 逐个 `precisification` `materialize` 检查并标出仅在部分 `precisification` 出现的诊断；评审判断每份自由是否有意给出、`vague` 是否如实写成 `precisification family`；人只做选择。设计改动后，`ssot changes --base <rev>` 将每处改动分类为 11 项英文 `ChangeKind`（`refinement`、`weakening`、`equivalent`、`sampled-equivalent`、`incomparable`、`breaking`、`inconclusive`、`precisification-resolved`、`precisification-added`、`added`、`removed`），并列出受影响的下游模块。
 
 ---
 
@@ -115,7 +177,7 @@ SSoT 确立了**严格对称的双向隔离防火墙**：
    ──▶ [入站防火墙] ssot:hotspot + ssot:reader（滤除表字段/锁/重试/调用栈）
    ──▶ [纯形式化核心] 主会话 + ssot-write-* + ssot:reviewer（100% 精确英文形式化原词，仅读写 .c4/.vdmsl/.qnt/requirements.md）
    ──▶ [出站防火墙] ssot:presenter + ssot-present + explain.jargon=0（单向去专业化，仅写 explain/** 与 diff/**）
-   ──▶ [人类可视化工作台] 主会话独占常驻 ssot serve（100% 业务自然语言：系统架构 / 业务规则 / 协作流程 / 流程回放）
+   ──▶ [人类可视化工作台] 主会话独占常驻 ssot serve（默认只显示业务自然语言，形式源码与核验明细折叠在页面底部）
 ```
 
 1. **入站隔离（`ssot-iterate` / `ssot-migrate` + `ssot:hotspot` + `ssot:reader`）**：主会话不接触业务代码、配置、旧文档或 git 历史。`ssot:hotspot` 运行 `ssot hotspots` 反推高频文件 → 修复 commit → issue/PR；`ssot:reader` 执行 **`dual-signal triage`**（`churn-hotspot` + 三类 `architectural locus`：`source-of-truth store`、跨模块 `value algebra`、`fault/concurrency boundary`），当场拦截实现细节与常规 CRUD。
@@ -123,7 +185,7 @@ SSoT 确立了**严格对称的双向隔离防火墙**：
 3. **存量手写概念提纯**：存量逆向同样受第七节的永久边界约束，不做自动源码转译，也不做模型—代码一致性回验。存量候选规则须通过 5 项 **`abstraction & de-biasing checks`**（`boundary vocabulary`、`observational equivalence`、`nondeterministic relaxation`、`requirement provenance`、`accidental/legacy coupling isolation`）；`candidate legacy invariant` 严禁 AI 擅自写死或丢弃，须输出带 `positive/negative witness pair` 与 `minimal distinguishing trace` 的审核单交用户拍板。
 4. **出站隔离（`ssot:presenter` + `ssot-present` + `explain.jargon`）**：形式切片通过评审并 `git commit` 后，主会话派发 `ssot:presenter`（不授源码修改权，严禁启停 `ssot serve`），仅经 `ssot explain write`/`prune` 与 `ssot diff` CLI 将形式语义单向转译为彻底去专业化的业务表达落盘至 `<design>/explain/**` 与 `<design>/diff/**`，由 5 类禁词防火墙（`explain.jargon = 0`）把关；主会话常驻的 `ssot serve` 自动热更新呈现给人类读者。
 
-全部 15 张工卡顶部均声明 6 栏英文接口表（**`Input`、`Read`、`Write`、`Run`、`Output`、`Escalate`**），并在交付前通过 `ssot check <design> --view <V> --guard-base <start-rev>` 执行 `write-scope guard`；发现上游缺失或错位时严禁越权修补，必须 `escalate` 回上游切片。
+全部 15 张工卡顶部均声明 6 栏英文接口表（**`Input`、`Read`、`Write`、`Run`、`Output`、`Escalate`**）。5 张写作工卡在交付前通过 `ssot check <design> --view <V> --guard-base <start-rev>` 执行 `write-scope guard`，`ssot-migrate` 用同一命令核对 C4 基线的改动范围；发现上游缺失或错位时严禁越权修补，必须 `escalate` 回上游切片。
 
 ---
 
@@ -170,7 +232,7 @@ Quint behavior (behavior/*.qnt) ──replay──▶ ITF trace 中每次 Call �
 
 ### 69 项诊断
 
-`ssot check` 诊断分三级：**`error`**（必修）涵盖编译、`requirement.{format,allocation,anchor}`、`precisification.{name,cartesian-product}`、`struct.*`（含 `struct.vocab-leak`）、`vdm.import-cycle`、`po.failed`、`gen.{unmappable,names,stale}`、`spec.{implicit,arity,illegal-states}`、`behavior.{names,spec,witness,call,assume,run,participant,dead-action,init}` 与 `replay.{pre,post,inv,eval,incomplete,fn-graph,frame,initial}`；**`warning`** 不阻断，含 `po.blocked`（模块因模型 error 未做推演）、`spec.split-record`（键恒相同的并列映射）、`behavior.nonlocal-read`（`participant` 直读从未调用过的契约 `state`）与 `precisification.{duplicate-variant,partial-coverage,cartesian-product}`（变体重复、缺共用文件、少量独立分歧点相乘），仅 `resource.deadline`（carrier `runtime`）令退出码为 `3`；**`info`** 交评审逐条判断，含 `hint.*`（`hint.requirement-unallocated` 等）、`gen.function`、`replay.outcome`、`po.inconclusive`（`epistemic unknown`）与 `spec.loose` / `spec.loose-incomplete`（`semantic underspecification`）。
+`ssot check` 诊断分三级：**`error`**（必修）涵盖编译、`requirement.{format,allocation,anchor}`、`precisification.{name,cartesian-product}`、`struct.*`（含 `struct.vocab-leak`）、`theory.module`、`contract.{module,layering,body}`、`vdm.import-cycle`、`po.failed`、`gen.{unmappable,names,stale}`、`spec.{implicit,arity,illegal-states}`、`behavior.{names,spec,witness,call,assume,run,participant,dead-action,init}` 与 `replay.{pre,post,inv,eval,incomplete,fn-graph,frame,initial}`；**`warning`** 不阻断，含 `po.blocked`（模块因模型 error 未做推演）、`spec.split-record`（键恒相同的并列映射）、`spec.illegal-states`（非法组合不多于合法组合时）、`po.inconclusive`（未试完或未运行，且有 `variant` 未覆盖时）、`behavior.nonlocal-read`（`participant` 直读从未调用过的契约 `state`）与 `precisification.{duplicate-variant,partial-coverage,cartesian-product}`（变体重复、缺共用文件、少量独立分歧点相乘），仅 `resource.deadline`（carrier `runtime`）令退出码为 `3`；**`info`** 交评审逐条判断，含 `hint.*`（`hint.requirement-unallocated` 等）、`gen.function`、`replay.outcome`、其余 `po.inconclusive`（`epistemic unknown`）与 `spec.loose` / `spec.loose-incomplete`（`semantic underspecification`）。
 
 ### Skill 树与 4 个隔离子代理
 
@@ -198,7 +260,7 @@ Quint behavior (behavior/*.qnt) ──replay──▶ ITF trace 中每次 Call �
 | `ssot render` | 仅编译 LikeC4 并导出 C4 逻辑视图与部署视图 PNG，供 `diagram-only review` |
 | `ssot serve` | 主会话独占：启动去专业化 Artideck 人类工作台并热更新（`--lang zh\|en`，按系统 locale 自动检测；`--prec <name>`） |
 | `ssot gherkin` | 从编译后的模块与 `explain/` 派生 Gherkin 规约 |
-| `ssot explain` | `ssot:presenter` 专用：`check --pending`、`write <theory\|contract\|behavior>`、`prune` 与 `explain.jargon` 门禁 |
+| `ssot explain` | 维护业务语言说明：只读的 `check` 主会话也可运行；`write <theory\|contract\|behavior>` 与 `prune` 由 `ssot:presenter` 专用，写入须通过 `explain.jargon` 门禁 |
 | `ssot diff` | `ssot:presenter` 专用：`--base <rev> --plan --json` 探测差异并以三态 `{removed, added, changed}` 落盘 `design/diff/` |
 | `ssot eval` | 在原样 VDM 规格中求值（构造反例、核对显式函数 `test oracle` 与 `law_*`） |
 | `ssot status` | 全量检查并输出结构化 `frontier`（`{kind, skill, target, reason}`，支持 `--json`） |

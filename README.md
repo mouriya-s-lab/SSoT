@@ -2,7 +2,7 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
-**SSoT (Single Source of Truth)** is an agent-driven, three-layer progressive formal design, verification, legacy reverse-distillation, and zero-jargon human presentation toolchain. It pairs an exact formal inner core for AI agents and verifiers (**LikeC4** structure → **VDM-SL** theory & contracts → **Quint** concurrent/crash composition replayed in **VDMJ**) with a strictly de-formalized bilingual outer workbench (`ssot serve` on [Artideck](https://artideck.dev), `explain/`, `diff/`, and Gherkin `.feature` exports) that architects, developers, and product stakeholders read and comment on without knowing any formal syntax.
+**SSoT (Single Source of Truth)** is an agent-driven, three-layer progressive formal design, verification, legacy reverse-distillation, and human **conceptual-translation & cognitive-offloading** toolchain. It pairs an exact formal inner core for AI agents and verifiers (**LikeC4** structure → **VDM-SL** theory & contracts → **Quint** concurrent/crash composition replayed in **VDMJ**) with a bilingual outer workbench (`ssot serve` on [Artideck](https://artideck.dev), `explain/`, `diff/`, and Gherkin `.feature` exports) translated one-way into the **audience's native domain language**: the explanation layer translates high-dimensional abstract mathematical notation into the native engineering and business language of architects, developers, and product stakeholders to reduce cognitive load while preserving full boundary precision—letting teams drill down through boundaries, concrete operation/calculation examples, and failure replays and drop element-anchored comments without parsing formal syntax.
 
 ### Functional Capabilities at a Glance
 
@@ -14,7 +14,7 @@
 | **VDM-SL value algebras & module boundary contracts** | Stateless cross-module `theory module`s (`types` + `inv`, pure functions, QuickCheck `law_*` laws) and 1:1 leaf `#contract` `contract module`s (`module state`, `ext rd`/`ext wr` `frame condition`s, implicit `pre`/`post`) with native `intentional underspecification` (`token`, `opaque type`, `is not yet specified`), static illegal-state / split-record / arity gates, QuickCheck PO & `spec.loose` exploration, and sub-millisecond `ssot eval --bind` counterexample testing |
 | **Quint concurrency/crash simulation & unmodified VDMJ replay** | `ssot gen` lowers reachable theory types (`on-demand lowering`), explicit VDM functions, and `FnGraph_<fn>` `function interpretation` types into `.gen/contract.qnt`; Quint `behavior module`s model single-hazard interleavings via `orthogonal state decomposition`, `participant_<id>`, `epoch_<id>` crash-restart actors, `val safety`, and `val witness*` `reachability witness`es under `zero dead-action closure`, verified by 4-process deterministic simulation and full ITF trace replay in VDMJ |
 | **First-class design-time vagueness & semantic change analysis** | Unsettled design choices live as parallel `@<precisification>` variant files across all carriers, `explain/`, and `diff/`—guarded before materialization against Cartesian-product explosion, distinguished via `ssot eval --prec`, and resolved cleanly when chosen; `ssot changes --base <rev>` classifies VDM deltas into 11 `ChangeKind` refinement categories with downstream impact lists, and `ssot diff --base <rev>` builds tri-state `{removed, added, changed}` visual semantic diffs |
-| **11-page zero-jargon interactive workbench & Gherkin projection** | `ssot:presenter` authors comment-stripped AST/IR SHA-256 versioned overlays under `explain/[en/]` gated by the 5-category `explain.jargon = 0` firewall, exports Gherkin `.feature` suites (`ssot gherkin`), and powers `ssot serve`: spatial C4 click-to-drill-down, on-canvas flow stepper (`J`/`K`), lenses & legend filters, inspector, synthesized `before → after` operation/calculation example tables with counterexamples, causally-sliced swimlane crash/stale-message replays, `Before / Compare / After` diff mode, mobile Map/Cards view, SVG export, and element-anchored Artideck comments that wake the main session |
+| **11-page conceptually translated workbench & Gherkin projection** | `ssot:presenter` performs one-way conceptual translation from high-dimensional mathematical notation into the audience's native domain language under `explain/[en/]` (versioned by comment-stripped AST/IR SHA-256 and gated by the 5-category `explain.jargon = 0` firewall) to reduce cognitive load, exports Gherkin `.feature` suites (`ssot gherkin`), and powers `ssot serve`: spatial C4 click-to-drill-down, on-canvas flow stepper (`J`/`K`), lenses & legend filters, inspector, synthesized `before → after` operation/calculation example tables with counterexamples, causally-sliced swimlane crash/stale-message replays, `Before / Compare / After` diff mode, mobile Map/Cards view, SVG export, and element-anchored Artideck comments that wake the main session |
 | **Reproducible native CLI & multi-harness AI benchmarks** | [`benchmark/program/`](benchmark/program/README.md) benchmarks latency, full-process-tree memory curves, Apple Silicon PMU counters, child-process cleanup, and SHA-256 output consistency on the [`duckdb-10g-trace`](benchmark/program/datasets/duckdb-10g-trace/) stress dataset; [`benchmark/ai/`](benchmark/ai/README.md) evaluates end-to-end reverse-building (D1 toolchain gate + N×N blind cross-judging), standalone `ssot:reviewer`, and standalone `ssot:reader` across 5 CLI harnesses (`dim`, `agy`, `claude-code`, `omp`, `autolith`) on frozen DuckDB + DuckLake and Element IM snapshots |
 
 ---
@@ -55,6 +55,15 @@ ssot gherkin "$DUCKDB_DESIGN" --prec snapshot_isolation --module durableCommit
 ssot serve "$DUCKDB_DESIGN" --prec snapshot_isolation --lang en
 
 # 3. Evaluate a write-skew transaction history across two DuckDB isolation precisifications in < 1 ms
+#    [What]         Evaluates VDM predicate `allowed(...)` on a 2-commit History `{1 |-> mk_Footprint(1, {x}, {y}), 2 |-> mk_Footprint(1, {y}, {x})}`
+#                   where commits #1 and #2 both opened at snapshot bound 1, #1 read x & wrote y, and #2 read y & wrote x;
+#                   `--bind` injects two distinct opaque `token` values (`x`, `y`) typed as `commit_admission`Item`.
+#    [Where]        Source: DuckDB MVCC commit validation (`src/transaction/duck_transaction_manager.cpp`, `commit_state.cpp`).
+#                   SSoT: `theory/commit_admission@{snapshot,serializable}.vdmsl` (`REQ-18`).
+#    [Why - Source] DuckDB checks row write-write conflicts without read-set locking on analytical scans, allowing write skew,
+#                   whereas prose `"ACID"` requirements leave snapshot isolation vs full serializability open.
+#    [Why - Formal] `Item = token` hides row/page layout, so `--bind` supplies uninterpreted tokens while `--prec` runs the exact
+#                   same expression against both `@snapshot` and `@serializable` variants to produce a 1-command distinguishing witness.
 OPUS_DUCKDB=benchmark/ai/results/archive/2026-12-24/skill-c812518-d0d48114/dim-opus-5-6-high/main/duckdb/design
 ssot eval "$OPUS_DUCKDB" commit_admission \
   'allowed({1 |-> mk_Footprint(1, {x}, {y}), 2 |-> mk_Footprint(1, {y}, {x})})' \
@@ -82,13 +91,13 @@ SSoT is carried out by an agent that has the skills installed. Ask it to design 
 | **Legacy codebase, no SSoT design** | `ssot-migrate` (`ssot:hotspot` → `ssot:reader`) | Rename-aware git churn & fix-commit hotspot trace, `dual-signal triage` filtering ~95% peripheral noise, a clean C4 baseline, global requirements, `candidate legacy invariant`s awaiting human sign-off, and a prioritized backlog of loci to deepen |
 | **Existing SSoT design + code/proposal change** | `ssot-iterate` (`ssot:hotspot` → `ssot:reader`) | Vertical lifecycle slicing sorting every delta into C4 structural edits, requirement updates, candidate `falsifiable hazard`s, or implementation details that stay in code |
 | **Suspected race, crash, or data-consistency hazard** | `ssot-judge` | Runs the 3-gate `formalization admission criteria` and 5 `abstraction & de-biasing checks`, determines `specification determinacy` (`determined` / `underspecified` / `vague`), picks the cheapest carrier layer (or `@<precisification>` family), and emits an invariant classification sheet |
-| **Existing SSoT directory to upgrade** | `ssot-align` | Artifact-only 6-dimension conformance audit (never reading production code or git history), ordered `top-down DAG` slice fix tasks, full `context-isolated review` closure, and plain-language user decisions |
+| **Existing SSoT directory to upgrade** | `ssot-align` | Artifact-only 6-dimension conformance audit (never reading production code or git history), ordered `top-down DAG` slice fix tasks, full `context-isolated review` closure, and user decisions translated into the audience's native domain language |
 
 ### Per-Slice Closed Loop
 
 1. **Write & Scope-Guard**: One `ssot-write-*` card edits a single C4 level, deployment view, `theory module`, `contract module`, or `behavior module`, runs `ssot gen` and slice-scoped `ssot check <design> --view <V>`, and verifies zero out-of-scope mutations via `ssot check <design> --view <V> --guard-base <start-rev>`.
 2. **Context-Isolated Review**: `ssot:reviewer` audits the slice in a fresh read-only context—pure `diagram-only review` over `ssot render` PNGs for structure/deployment (with `.c4` source, requirements, and diagnostics withheld), or formal source + scoped diagnostics + live `ssot eval` probes for `theory`/`contract`/`behavior`. `blocker` findings return to the owning slice (or escalate upstream); `human-decision` findings come to you with distinguishing traces.
-3. **Commit & Outbound Presentation**: Once review passes and the slice is committed via `git commit`, the main session dispatches `ssot:presenter` (`ssot-present`), which writes zero-jargon business explanations (`ssot explain write`/`prune`) and optional visual revision comparisons (`ssot diff --base <rev>`) passing `explain.jargon = 0`. The running `ssot serve` workbench hot-reloads automatically.
+3. **Commit & Outbound Conceptual Translation**: Once review passes and the slice is committed via `git commit`, the main session dispatches `ssot:presenter` (`ssot-present`), which translates high-dimensional formal predicates one-way into the audience's native domain language (`ssot explain write`/`prune`) and optional visual revision comparisons (`ssot diff --base <rev>`) passing `explain.jargon = 0` to reduce cognitive load. The running `ssot serve` workbench hot-reloads automatically.
 4. **Element-Anchored Feedback**: You inspect diagrams, concrete operation/calculation examples, and swimlane scenario replays in Artideck and drop comments directly on `#node-*`, `#edge-*`, or rule/step cards. Artideck wakes the main session, which routes fixes, replies via `adeck comment reply`, and leaves thread resolution to your confirmation.
 
 `ssot status <design> [--json]` reports the highest-priority pending `frontier` (`{kind, skill, target, reason}`). `frontier: none` means no derived errors or missing `#contract` files remain—not that every domain requirement or decomposition depth is complete.
@@ -100,6 +109,8 @@ By default, C4 models follow domain-architecture mode. For runtimes, compilers, 
 ## Real-World Artifacts in Practice (From `benchmark/`)
 
 To see what SSoT produces on real production codebases rather than toy placeholders, examine the committed artifacts under [`benchmark/ai/results/archive/`](benchmark/ai/results/HISTORY.md) and [`benchmark/program/datasets/duckdb-10g-trace/`](benchmark/program/datasets/duckdb-10g-trace/)—reverse-built end-to-end from frozen snapshots of **DuckDB + DuckLake** (`duckdb/duckdb` + `duckdb/ducklake`) and **Element Web + Matrix Synapse** (`element-hq/element-web` + `element-hq/synapse`).
+
+*(Note: Committed formal carrier files on disk keep comments minimal per `SERVE-3` because human-facing conceptual translation lives in `explain/`. In this README, every C4, VDM-SL, and Quint excerpt below includes structured **`[What] / [Where] / [Why - Source] / [Why - Formal]`** reader annotations as part of the README's explanation—stating **what** each construct specifies, **where** it maps in both the target codebase and the SSoT artifact tree, **why the target codebase itself** works that way, and **why SSoT formalizes** it with that specific construct.)*
 
 ### 1. Inbound Hotspot Reverse-Tracing & `dual-signal triage` (`ssot hotspots` → `ssot:reader`)
 
@@ -127,16 +138,92 @@ In [`dim-opus-5-6-high/.../duckdb/design/requirements.md`](benchmark/ai/results/
 
 ### 3. Hierarchical C4 Topology & Multi-Zone Deployment Trust (`structure/*.c4`)
 
-In [`duckdb/design/structure/duckdb.c4`](benchmark/ai/results/archive/2026-12-24/skill-c812518-d0d48114/dim-opus-5-6-high/main/duckdb/design/structure/duckdb.c4), `Database Engine` clusters its 10 components via `metadata group` (`SQL execution`, `Transactional core`, `Durable storage`, `Optional lakehouse`) while attaching `#contract` strictly to the 7 admitted authority leaves (`transactions`, `catalog`, `tables`, `blocks`, `databaseFile`, `wal`, `lakeCatalog`). In [`element-im/design/structure/deployment.c4`](benchmark/ai/results/archive/2026-12-24/skill-c812518-d0d48114/dim-opus-5-6-high/main/element-im/design/structure/deployment.c4), deployment topology separates four distinct cryptographic and federation trust domains without smuggling style rules into `.c4`:
+In [`duckdb/design/structure/duckdb.c4`](benchmark/ai/results/archive/2026-12-24/skill-c812518-d0d48114/dim-opus-5-6-high/main/duckdb/design/structure/duckdb.c4), `Database Engine` clusters its 10 components via `metadata group` (`SQL execution`, `Transactional core`, `Durable storage`, `Optional lakehouse`) while attaching `#contract` strictly to the 7 admitted authority leaves (`transactions`, `catalog`, `tables`, `blocks`, `databaseFile`, `wal`, `lakeCatalog`):
+
+```c4
+model {
+  // [What]         Declares `DuckDB` as the primary `system` and expands its monolithic `Database Engine` `container`
+  //                into coarse responsibility `component`s clustered via `metadata { group '...' }`.
+  // [Where]        Source: `repos/duckdb/src/{main,parser,optimizer,execution,transaction,storage}/` + `repos/ducklake/`.
+  //                SSoT: `structure/duckdb.c4` (`REQ-1`, views `index` -> `duckdbView` -> `engineView`).
+  // [Why - Source] DuckDB runs as a single embedded C++ library inside the host OS process (not separate microservices),
+  //                with DuckLake loaded as an optional in-process extension.
+  // [Why - Formal] Anchoring on `DuckDB` prevents `scope inversion` (keeping optional DuckLake subordinate), coarse components
+  //                avoid an `unexpanded monolith black-box` without mirroring folders 1:1, and `metadata group` renders shared
+  //                cluster frames across views without inventing a fake intermediate container.
+  duckdb = system 'DuckDB' {
+    engine = container 'Database Engine' {
+
+      // [What]         Models `query` as a plain C4 `component` (no `#contract`) vs `transactions` with `#contract`
+      //                (binding 1:1 to `contract/duckdb.engine.transactions.vdmsl`).
+      // [Where]        Source: `src/{parser,optimizer,execution}/` (`query`) vs
+      //                `src/transaction/{duck_transaction_manager,commit_state,duck_transaction,undo_buffer}.cpp` (`transactions`).
+      //                SSoT: `structure/duckdb.c4` <-> `contract/duckdb.engine.transactions.vdmsl` (`REQ-3`, `REQ-4`, `REQ-8`, `REQ-18`).
+      // [Why - Source] SQL parsing, query optimization, and vectorized operators transform data statelessly per query,
+      //                whereas the transaction manager arbitrates MVCC snapshot watermarks and commit conflicts across writers.
+      // [Why - Formal] Enforces `selective formalization` (`formalization admission criteria`): `query` stops at C4 to avoid
+      //                bloated AST/operator specs, while `transactions` owns cross-call safety invariants needing VDM-SL.
+      query = component 'Query Processing' {
+        description 'Parses, optimizes, and executes SQL as reads and writes against tables, the catalog, and external data'
+        metadata { group 'SQL execution' }
+      }
+      transactions = component 'Transaction Manager' {
+        #contract
+        description 'Determines what data each transaction sees, whether it can commit, and when old versions can be reclaimed'
+        metadata { group 'Transactional core' }
+      }
+    }
+
+    // [What]         Separates durable `databaseFile` (`store` with `#contract`) from scratch `tempFiles` (`store`, no `#contract`),
+    //                and links `query -> transactions` with a static responsibility label.
+    // [Where]        Source: `src/storage/{single_file_block_manager,checkpoint_manager}.cpp` (`databaseFile`) and
+    //                `src/storage/buffer/` spill files (`tempFiles`). SSoT: `structure/duckdb.c4` <-> `contract/duckdb.databaseFile.vdmsl` (`REQ-14`, `REQ-15`).
+    // [Why - Source] DuckDB commits durable checkpoints via atomic single-file header switches that must survive power loss,
+    //                whereas out-of-memory hash/sort spill files are unconditionally discarded on restart.
+    // [Why - Formal] `store` marks persistent state authorities (rendered as cylinders, never expanded to code structs); only
+    //                `databaseFile` carries a crash-consistency hazard (`#contract`), and static `->` descriptions forbid
+    //                smuggling `"step 1 / step 2"` runtime sequencing into structural topology.
+    databaseFile = store 'Database File' {
+      #contract
+      technology 'Single-file database'
+      description 'Authoritative store of the database state captured by the latest checkpoint'
+    }
+    tempFiles = store 'Temporary Files' {
+      technology 'Local spill files'
+      description 'Intermediate query data spilled beyond memory, discarded after restart'
+    }
+  }
+  duckdb.engine.query -> duckdb.engine.transactions 'Begin and end transactions'
+}
+```
+
+In [`element-im/design/structure/deployment.c4`](benchmark/ai/results/archive/2026-12-24/skill-c812518-d0d48114/dim-opus-5-6-high/main/element-im/design/structure/deployment.c4), deployment topology separates four distinct cryptographic and federation trust domains without smuggling style rules into `.c4`:
 
 ```c4
 deployment {
+  // [What]         Places `elementIM.webApp` and `elementIM.cryptoStore` inside deployment host `userBrowser` tagged `#e2eTrusted`
+  //                via `instanceOf`, with zero manually re-declared deployment edges.
+  // [Where]        Source: Element Web browser app (`repos/element-web/src/`) + IndexedDB/WebCrypto Olm & Megolm store.
+  //                SSoT: `structure/deployment.c4` (`deployed` view).
+  // [Why - Source] Under Matrix E2EE, device private signing keys, Megolm room keys, and decrypted message plaintext reside
+  //                exclusively in the user's browser and must never cross in plaintext to the homeserver.
+  // [Why - Formal] `instanceOf` projects logical units onto runtime hosts while SSoT derives cross-host links deterministically
+  //                from logical relations (preventing deployment/architecture drift) and bans custom `style` blocks in `.c4`.
   host userBrowser 'User Browser' {
     #e2eTrusted
     description 'Browser on the user device; message plaintext and device private keys remain here exclusively'
     instanceOf elementIM.webApp
     instanceOf elementIM.cryptoStore
   }
+
+  // [What]         Separates the operator's `homeserverNet` (`#ciphertextOnly`) from external `federation` (`#untrusted`).
+  // [Where]        Source: Matrix Synapse master/worker processes & PostgreSQL DB (`repos/synapse/synapse/{handlers,replication,storage}/`)
+  //                vs remote Matrix homeservers & key notaries (`synapse/federation/`). SSoT: `structure/deployment.c4`.
+  // [Why - Source] An operator's own Synapse cluster is trusted for routing/storage of ciphertext and public keys—not plaintext
+  //                or unverified device injection—while remote federated servers belong to external orgs whose invites and DAG
+  //                events require cryptographic and state-resolution verification (top repair cluster in Synapse git history).
+  // [Why - Formal] `#ciphertextOnly` captures the asymmetric E2EE boundary, while built-in `#untrusted` instructs `ssot-native`
+  //                and `ssot serve` to draw a dashed red trust-boundary zone audited visually in `diagram-only review`.
   host homeserverNet 'Homeserver Network' {
     #ciphertextOnly
     description 'Operator internal network that only handles ciphertext and public keys for message content'
@@ -160,7 +247,48 @@ Running `ssot render` compiles LikeC4 through `ssot-native` (Rust ELK layout + o
 When `REQ-18` promises `"ACID transaction management with MVCC"` without specifying whether write skew between disjoint writers is permitted, SSoT forbids guessing. [`commit_admission@snapshot.vdmsl`](benchmark/ai/results/archive/2026-12-24/skill-c812518-d0d48114/dim-opus-5-6-high/main/duckdb/design/theory/commit_admission@snapshot.vdmsl) and [`commit_admission@serializable.vdmsl`](benchmark/ai/results/archive/2026-12-24/skill-c812518-d0d48114/dim-opus-5-6-high/main/duckdb/design/theory/commit_admission@serializable.vdmsl) share identical `Footprint`/`History` types (`Item = token`) and common QuickCheck laws, diverging solely on the unsettled isolation rule and its branch-specific law:
 
 ```vdm
--- commit_admission@snapshot.vdmsl: allows disjoint writes even under crossed reads (write skew)
+-- [What]         Declares opaque `Item = token`, record `Footprint` (`start : nat1`, `reads`/`writes : set of Item`),
+--                and map `History` (`CommitPos -> Footprint`) with subtype invariant `inv` (`dom h` = map keys;
+--                backtick `module`Symbol` qualifies an imported symbol; `forall` requires `h(p).start <= p`).
+-- [Where]        Source: DuckDB MVCC transaction timestamps & undo-buffer tracking (`src/transaction/{duck_transaction,undo_buffer}.cpp`,
+--                `src/storage/table/row_version_manager.cpp`). SSoT: `theory/commit_admission@{snapshot,serializable}.vdmsl`.
+-- [Why - Source] Every DuckDB transaction reads from a fixed start timestamp and records touched items; because commit IDs
+--                advance monotonically, a committed transaction's start bound can never exceed its own commit position.
+-- [Why - Formal] Factored into a stateless `theory module` (zero `state`/`operations`) so multiple contracts share one algebra
+--                without a caller-asserted boolean `fudge factor`; `Item = token` (`intentional underspecification`) hides
+--                row/column physical layout (`bias-free`), and `inv` confines QuickCheck sampling to causally valid histories.
+types
+  Item = token;
+  Footprint ::
+    start : nat1
+    reads : set of Item
+    writes : set of Item;
+  History = map version_visibility`CommitPos to Footprint
+  inv h == forall p in set dom h & h(p).start <= p;
+
+-- [What]         Universal predicate asserting that any two overlapping committed transactions (`overlaps(h, p, q)`)
+--                have disjoint write sets (`inter` = set intersection; `{}` = empty set).
+-- [Where]        Source: DuckDB row-version write-write conflict check (`src/storage/table/row_version_manager.cpp`,
+--                `src/transaction/commit_state.cpp`). SSoT: `theory/commit_admission@*.vdmsl` (`REQ-8`).
+-- [Why - Source] Concurrent updates or deletes to the same row in DuckDB conflict regardless of column (`REQ-7`, `REQ-8`)
+--                so neither committed transaction silently overwrites the other's row version.
+-- [Why - Formal] Stated over mathematical finite sets (`writes inter writes = {}`) rather than lock or CAS ordering, locking
+--                down the observable safety guarantee without introducing synchronization `implementation bias`.
+noLostUpdate(h) ==
+  forall p, q in set dom h &
+    overlaps(h, p, q) => h(p).writes inter h(q).writes = {};
+
+-- [What]         Forks `allowed(h)` and its total boolean QuickCheck law (`+> bool` with `post RESULT`) into two parallel
+--                `@<precisification>` variants: `@snapshot` requires only `noLostUpdate(h)` (`law_disjointWritersAllowed`),
+--                whereas `@serializable` adds `hasSerialOrder(h)` (`law_crossedReadsRejected` rejects crossed read-write cycles).
+-- [Where]        Source: DuckDB MVCC commit validation (`src/transaction/duck_transaction_manager.cpp`) vs prose `REQ-18`
+--                (`"ACID transaction management with MVCC"`). SSoT: `theory/commit_admission@{snapshot,serializable}.vdmsl`.
+-- [Why - Source] DuckDB validates write-write conflicts for fast analytical snapshot isolation (admitting write skew), while
+--                `"ACID"` in requirements leaves open whether users expect snapshot isolation or strict serializability.
+-- [Why - Formal] Preserves design-time `vagueness` as a `@<precisification>` family (`supervaluation`) at the cheapest `theory`
+--                layer—never guessing `determined` or collapsing `vague` into `underspecified`—while `law_*` + `post RESULT`
+--                turns each isolation guarantee into a QuickCheck PO distinguishable in `< 1 ms` via `ssot eval --prec`.
+-- Variant A: commit_admission@snapshot.vdmsl
 allowed(h) == noLostUpdate(h);
 
 law_disjointWritersAllowed : History +> bool
@@ -168,7 +296,7 @@ law_disjointWritersAllowed(h) ==
   (forall p, q in set dom h & p <> q => h(p).writes inter h(q).writes = {}) => allowed(h)
 post RESULT;
 
--- commit_admission@serializable.vdmsl: requires an acyclic serialization order, rejecting write skew
+-- Variant B: commit_admission@serializable.vdmsl
 allowed(h) == noLostUpdate(h) and hasSerialOrder(h);
 
 law_crossedReadsRejected : History * version_visibility`CommitPos * version_visibility`CommitPos +> bool
@@ -185,6 +313,20 @@ Likewise, the archived Element IM designs fork real security and protocol decisi
 In [`duckdb.engine.transactions.vdmsl`](benchmark/ai/results/archive/2026-12-24/skill-c812518-d0d48114/dim-opus-5-6-high/main/duckdb/design/contract/duckdb.engine.transactions.vdmsl), the Transaction Manager imports `version_visibility` and `commit_admission`, keeps row keys and conflict mechanics `opaque` (`Item = token`), declares `ext rd`/`ext wr` `frame condition`s, and leaves early conflict refusal nondeterministic (`or` in `post`) so any valid implementation choice is preserved:
 
 ```vdm
+-- [What]         Defines symbolic `quote literal` types (`<Refused>`, `<Running> | <Stopped>`) and persistent `module state`
+--                `Ledger` with `inv` (active writers bounded by `durableBefore`; `commit_admission`allowed(history)` holds)
+--                and `init` (`{|->}` = empty map literal).
+-- [Where]        Source: `DuckTransactionManager` state in `repos/duckdb/src/transaction/{duck_transaction_manager,wal_write_state}.cpp`.
+--                SSoT: `contract/duckdb.engine.transactions.vdmsl` (1:1 with `#contract` leaf `duckdb.engine.transactions`; `REQ-3`, `REQ-4`, `REQ-18`).
+-- [Why - Source] DuckDB's transaction manager tracks active snapshot bounds, committed history, and the WAL durability
+--                horizon (`durableBefore`), halting admissions (`<Stopped>`) if an unrecoverable rollback/WAL fault occurs (`REQ-10`).
+-- [Why - Formal] `<Tag>` quote unions eliminate magic status integers (`spec.illegal-states`); every state field has a
+--                `behavioral observer` (`bias-free`), and placing `commit_admission`allowed(h)` in `state inv` forces every
+--                operation to preserve the active `@snapshot` or `@serializable` theory invariant automatically.
+types
+  Refused = <Refused>;
+  Availability = <Running> | <Stopped>;
+
 state Ledger of
   availability : Availability
   durableBefore : nat1
@@ -196,7 +338,14 @@ init s == s = mk_Ledger(<Running>, 1, {|->}, {|->})
 end
 
 operations
-  -- REQ-3, REQ-4: a new snapshot stops where durability stops.
+  -- [What]         Implicit operation `begin(w)` with `ext rd`/`ext wr` `frame condition`s, `pre` guard, and `post` relation
+  --                adding `{w |-> durableBefore}` onto pre-call state `running~` (trailing `~` = old state; `munion` = map union).
+  -- [Where]        Source: `DuckTransactionManager::StartTransaction` (`src/transaction/duck_transaction_manager.cpp`).
+  --                SSoT: `contract/duckdb.engine.transactions.vdmsl` (`REQ-3`, `REQ-4`).
+  -- [Why - Source] New DuckDB snapshots are capped at the durable WAL watermark so readers never observe unflushed commits (`REQ-4`, `REQ-9`).
+  -- [Why - Formal] Implicit `pre`/`post` avoids imperative `:=`/loops (rejected by `contract.body`), while `ext rd` / `ext wr`
+  --                proves `history` and `durableBefore` stay untouched (checked on every Quint replay step via `replay.frame`).
+  -- REQ-3, REQ-4
   begin(w : version_visibility`Writer) r : version_visibility`Reader
   ext rd availability, durableBefore
       wr running
@@ -204,7 +353,16 @@ operations
   post r = mk_version_visibility`Reader(w, durableBefore) and
        running = running~ munion {w |-> durableBefore};
 
-  -- REQ-8, REQ-18: admitted only if history remains allowed; refusal leaves history untouched.
+  -- [What]         Implicit operation `admit(...)` removing `w` from `running~` (`<-:` = domain subtraction) and via `or`
+  --                either returning `<Refused>` (`history = history~`) or appending a monotonic `CommitPos r >= durableBefore`.
+  -- [Where]        Source: `DuckTransactionManager::CommitTransaction` (`src/transaction/{duck_transaction_manager,commit_state}.cpp`).
+  --                SSoT: `contract/duckdb.engine.transactions.vdmsl` (`REQ-8`, `REQ-18`).
+  -- [Why - Source] Beyond isolation conflicts, DuckDB commits can abort on catalog/index contention, commit-time key checks
+  --                (`REQ-20`), or I/O errors—and any refusal must leave prior committed history intact.
+  -- [Why - Formal] Relational `or` models `nondeterministic` early refusal without encoding locks or retry heuristics
+  --                (`implementation bias`), while `state Ledger`'s `inv` automatically blocks the admit branch whenever
+  --                adding the footprint would violate `commit_admission`allowed(history)` (surfaced as `spec.loose` when both hold).
+  -- REQ-8, REQ-18
   admit(w : version_visibility`Writer, readItems : set of commit_admission`Item,
         writtenItems : set of commit_admission`Item) r : version_visibility`CommitPos | Refused
   ext rd availability, durableBefore
@@ -223,6 +381,15 @@ During `ssot check`, QuickCheck searches candidate bindings for every `proof obl
 In [`checkpoint_recovery.qnt`](benchmark/ai/results/archive/2026-12-24/skill-c812518-d0d48114/dim-opus-5-6-high/main/duckdb/design/behavior/checkpoint_recovery.qnt), persistent contract states (`File::initial`, `Wal::initial`) compose with volatile process `causal token` sets (`serving`, `toPublish`, `toRetire`, `rootFound`) and a `crash` `environment actor` incrementing `epoch`—verifying that confirmed commits survive crashes before publication, after publication, and even during a previous crash recovery (`witnessLeftoverAfterSecondCrash`), without ever applying a commit twice:
 
 ```quint
+// [What]         Declares `@title`, `@hazard`, and `@contracts` directives and imports generated Quint contract state types,
+//                `<Alias>::initial` values, lowered pure functions, and `Call` tagged-union variants from `../.gen/contract`.
+// [Where]        Source: Seam between `CheckpointManager` (`src/storage/checkpoint_manager.cpp`), `SingleFileBlockManager`
+//                (`single_file_block_manager.cpp`), and `WriteAheadLog` / `WALReplay` (`wal_replay.cpp`, `storage_manager.cpp`).
+//                SSoT: `behavior/checkpoint_recovery.qnt` + `.gen/contract.qnt` (`REQ-14`).
+// [Why - Source] `checkpoint_manager` <-> `storage_manager` / `wal_replay` is a top DuckDB repair clique: commits arriving
+//                during an active checkpoint span two WAL segments and an atomic root-header switch across potential crashes.
+// [Why - Formal] Scopes one `behavior module` to one cross-boundary `falsifiable hazard` and imports `.gen/contract.qnt`
+//                read-only (`top-down DAG`) so Quint never hand-copies or drifts from VDM types.
 // @title: Checkpoint & Crash Recovery
 // @hazard: A commit confirmed while a checkpoint runs is lost or replayed twice after a crash at any point of publishing, retiring or merging the log (REQ-14).
 // @contracts: duckdb_databaseFile, duckdb_wal
@@ -231,7 +398,35 @@ module checkpoint_recovery {
   import log_lineage as Lineage from "../.gen/contract"
   import duckdb_databaseFile as File from "../.gen/contract"
   import duckdb_wal as Wal from "../.gen/contract"
+
+  // [What]         `orthogonal state decomposition`: separates persistent contract states (`file`, `log`), client-observed
+  //                sets (`issued`, `confirmed`), volatile process `causal token` sets (`serving`, `toPublish`, `toRetire`,
+  //                `rootFound`), restart counter `epoch`, and `lastCall`.
+  // [Where]        Source: Disk DB header + `.wal` files (`file`, `log`) vs client acknowledgements (`confirmed`) vs in-memory
+  //                `StorageManager` / `CheckpointManager` progress (`serving`..`rootFound`). SSoT: `behavior/checkpoint_recovery.qnt`.
+  // [Why - Source] An OS crash wipes in-process C++ checkpoint/recovery state instantaneously while leaving disk blocks,
+  //                fsynced WAL segments, and already-returned client acknowledgements intact.
+  // [Why - Formal] Avoids Cartesian phase-enum explosion; `behavior.call` enforces `stuttering invariance` (`file` and `log`
+  //                change ONLY on their own `Call` variants), and `causal token` sets chain steps without fake PC enums.
+  var file: File::File
+  var log: Wal::Log
+  var issued: Set[int]
+  var confirmed: Set[int]
+  var serving: Set[int]
+  var toPublish: Set[Set[int]]
+  var toRetire: Set[int]
+  var rootFound: Set[File::Root]
+  var epoch: int
+  var lastCall: Call
   …
+  // [What]         Conjunction (`all { ... }`) choosing `0..survivors` unfsynced WAL records to reach disk, advancing
+  //                `epoch' = epoch + 1`, clearing volatile sets to `Set()`, and emitting `duckdb_wal(Wal::crashLog)`.
+  // [Where]        Source: Unclean termination / partial OS page-cache flush before `fsync` on DuckDB's `.wal` stream
+  //                (`src/storage/write_ahead_log.cpp`, `wal_replay.cpp`). SSoT: `checkpoint_recovery.qnt` -> `duckdb.wal.vdmsl`.
+  // [Why - Source] Unforced WAL records buffered in OS memory before `fsync` may persist only as an arbitrary leading prefix
+  //                on crash, whereas forced WAL segments (`kept`) and published root headers survive intact (`REQ-5`, `REQ-6`).
+  // [Why - Formal] Models crash as an explicit `environment actor` and delegates WAL survival semantics to `Wal::crashLog`,
+  //                which stage-4 ITF replay verifies in VDMJ against `duckdb.wal.vdmsl`'s relational `post` and `frame condition`.
   action crash(survivors: int): bool = all {
     survivors <= log.unforced.length(),
     epoch' = epoch + 1,
@@ -240,6 +435,13 @@ module checkpoint_recovery {
     commit(duckdb_wal(Wal::crashLog), survivors),
   }
 
+  // [What]         Partitions every action in `step` across four `participant_*` actors and binds the three in-process roles
+  //                (`committer`, `checkpointer`, `recovery`) to `epoch` (leaving external `crashEnv` unbound).
+  // [Where]        Source: Writer threads, checkpointer, startup recovery path, and OS crash boundary in `src/storage/`.
+  //                SSoT: `behavior/checkpoint_recovery.qnt` (`behavior.participant`, `behavior.dead-action`, `ssot serve`).
+  // [Why - Source] Commits, checkpointing, and startup recovery run inside the same engine process and reboot together on crash.
+  // [Why - Formal] `participant_*` enforces `zero dead-action closure` (every action must fire), while `epoch_*` drives
+  //                `ssot serve`'s cross-lane crash-restart bands (`Run #0 -> Run #1`) and stale-run highlights automatically.
   pure val participant_committer = Set("writeCommit", "confirmCommits")
   pure val participant_checkpointer = Set("startCheckpoint", "publishCheckpoint", "finishCheckpoint")
   pure val participant_recovery = Set("inspectRoot", "recoverPublished", "recoverUnpublished", "removeLeftover", "serveAgain")
@@ -248,18 +450,54 @@ module checkpoint_recovery {
   val epoch_recovery = epoch
   pure val participant_crashEnv = Set("crash")
 
+  // [What]         `val safety` checks reopenability, zero lost `confirmed` commits, and zero double-application (`intersect == Set()`)
+  //                at every step; `val witnessLeftoverAfterSecondCrash` requires reaching a second crash (`epoch > 1`) mid-recovery.
+  // [Where]        Source: Two-segment WAL merge & leftover cleanup in `src/storage/{wal_replay,storage_manager}.cpp`.
+  //                SSoT: `behavior/checkpoint_recovery.qnt` (`REQ-14`).
+  // [Why - Source] If DuckDB crashes a second time after merging interrupted checkpoint WAL segments but before deleting the
+  //                secondary WAL, a third startup must neither fail to open nor replay the merged commits twice.
+  // [Why - Formal] Pairing `val safety` with directed `val witness*` (`1,000` traces) proves the double-crash recovery path is
+  //                genuinely exercised and survived—ruling out a `vacuous pass` from overly restrictive action guards.
   val alwaysReopenable = Lineage::replayPlan(file.generation, log.kept) != Lineage::ReplayPlan_Refuse
   val replayed = if (alwaysReopenable) elems(Lineage::replayRun(file.generation, log.kept)) else Set()
-  val safety = alwaysReopenable and confirmed.subseteq(file.contents.union(replayed)) and
-               file.contents.intersect(replayed) == Set()
+  val safety =
+    alwaysReopenable and
+    confirmed.subseteq(file.contents.union(replayed)) and
+    file.contents.intersect(replayed) == Set()
+
+  val witnessLeftoverAfterSecondCrash = epoch > 1 and serving == Set() and
+    not(log.kept.announced) and log.kept.second != List() and lastCall == duckdb_wal(Wal::crashLog)
 }
 ```
 
-Where a VDM decision function is `implementation-defined` (allowing cautious vs permissive implementations fixed at build time), [`duckdb-10g-trace/behavior/lake_commit.qnt`](benchmark/program/datasets/duckdb-10g-trace/behavior/lake_commit.qnt) declares `var decideGraph: Commit::FnGraph_decide`, chooses a fixed `finite function graph` in `init`, holds it constant across the trace, and has VDMJ verify every `(args, result)` entry against the VDM specification during replay (`replay.fn-graph`).
+Where a VDM decision function is `implementation-defined` (allowing cautious vs permissive implementations fixed at build time), [`duckdb-10g-trace/behavior/lake_commit.qnt`](benchmark/program/datasets/duckdb-10g-trace/behavior/lake_commit.qnt) binds a generated `FnGraph_<fn>` `finite function graph` variable in `init`, holds it constant across the trace, and has VDMJ verify every `(args, result)` pair against VDM `pre`/`post` during replay (`replay.fn-graph`):
 
-### 7. Zero-Jargon Bilingual Overlays & Gherkin Scenarios (`explain/` + `ssot gherkin`)
+```quint
+// [What]         Declares `decideGraph` of generated finite-map type `Commit::FnGraph_decide`, picks `cautious` once in `init`
+//                via `nondet`, populates `(mine, theirs) -> Commit::Decision`, and holds `decideGraph` constant across `step`s.
+// [Where]        Source: DuckLake optimistic catalog commit conflict classifier (`repos/ducklake/src/storage/ducklake_transaction.cpp`
+//                <-> `ducklake_metadata_manager.cpp`). SSoT: `duckdb-10g-trace/behavior/lake_commit.qnt` <-> `duckdb.engine.lakeCommit.vdmsl`.
+// [Why - Source] Concurrent DuckLake writers must abort on true conflicts (e.g. dual rename or deleting from a compacted file)
+//                and can rebase orthogonal inserts, while gray-zone overlaps follow one deterministic policy compiled into the engine.
+// [Why - Formal] VDM `decide` is an implicit function (`implementation-defined` determinacy, not a per-call coin flip); fixing
+//                `FnGraph_decide` in `init` tests both cautious and permissive deterministic builds while VDMJ verifies every
+//                `(k, result)` cell in the table against `post_decide` during stage-4 replay (`replay.fn-graph`).
+var decideGraph: Commit::FnGraph_decide
 
-In [`omp-sonnet-5-6-low/.../duckdb/design/explain/en/behavior/durableCommit.json`](benchmark/ai/results/archive/2026-12-26/skill-8a681aa-9584dbb5-6759673e/omp-sonnet-5-6-low/main/duckdb/design/explain/en/behavior/durableCommit.json) (paired with Chinese overlays under `explain/`), every formal declaration is hashed by its comment-stripped AST/IR (`"version": "sha256:..."`), verified with `explain.jargon = 0`, and projected into clean Gherkin `.feature` specifications via `ssot gherkin`:
+action init = all {
+  …
+  nondet cautious = Set(true, false).oneOf()
+  decideGraph' = tuples(INTENTS.map(i => changesOf(i)), ALL_CHANGES.powerset()).mapBy(k =>
+    if (Changes::conflicts(k._1, k._2)) Commit::Decision_Abort
+    else if (Changes::safeToRetry(k._1, k._2)) Commit::Decision_Proceed
+    else if (cautious) Commit::Decision_Abort
+    else Commit::Decision_Proceed),
+}
+```
+
+### 7. Conceptually Translated Overlays for Cognitive Load Reduction & Gherkin Scenarios (`explain/` + `ssot gherkin`)
+
+The `explain/` layer serves professional architects, engineers, and domain owners through **conceptual translation**: `ssot:presenter` translates high-dimensional abstract mathematical predicates (quantifiers, set intersections, frame conditions, epoch transitions) one-way into the **audience's native domain language** (`explain/en/` for English, `explain/` for Chinese) to achieve **cognitive load reduction** without losing boundary precision. In [`omp-sonnet-5-6-low/.../duckdb/design/explain/en/behavior/durableCommit.json`](benchmark/ai/results/archive/2026-12-26/skill-8a681aa-9584dbb5-6759673e/omp-sonnet-5-6-low/main/duckdb/design/explain/en/behavior/durableCommit.json), every formal declaration is hashed by its comment-stripped AST/IR (`"version": "sha256:..."`), verified with `explain.jargon = 0`, and projected into clean Gherkin `.feature` specifications via `ssot gherkin`:
 
 ```gherkin
 @durableCommit
@@ -293,7 +531,7 @@ Feature: Durable commit, checkpoint and crash recovery
 
 ## Interactive Human Workbench (`ssot serve`)
 
-`ssot serve <design> [--lang en|zh] [--prec <name>]` compiles the design into a self-contained interactive workspace hosted inside Artideck (`<repo>/.artideck/html/ssot-<slug>[--<prec>][--en]`). Default surfaces expose **zero raw formal jargon**: carrier names, PO enum codes, and VDM/Quint formulas never appear on primary views, keeping product and engineering stakeholders focused on architecture, business rules, concrete examples, and failure replays while engineers can unfold raw formal definitions and check counts in one click.
+`ssot serve <design> [--lang en|zh] [--prec <name>]` compiles the design into a self-contained interactive workspace hosted inside Artideck (`<repo>/.artideck/html/ssot-<slug>[--<prec>][--en]`). Default surfaces preserve full domain and boundary rigor while reducing cognitive load by **conceptually translating** high-dimensional mathematical notation into the audience's native domain language with **zero leaked formal jargon**: carrier names, PO enum codes, and raw VDM/Quint formulas stay off primary views so architects, engineers, and product stakeholders focus directly on boundaries, domain rules, concrete examples, and failure replays, while engineers can unfold raw formal definitions and check counts in one click.
 
 ### Eleven Page Types Across Four Navigation Sections
 
@@ -351,7 +589,7 @@ Run `ssot --help` and `ssot <command> --help` for full usage, options, argument 
 | `ssot render` | Compiles `structure/*.c4` only via `ssot-native` and streams `<path>\t<view-id>\t<relation-count>` PNGs for all C4 logical and deployment views |
 | `ssot serve` | Main-session exclusive: renders the 11-page interactive Artideck workbench, registers comment wake-up hooks, and hot-reloads on file edits (`--lang en\|zh`, `--prec <name>`) |
 | `ssot gherkin` | Derives or exports Gherkin `.feature` specifications one-way from compiled theory, contract, and behavior modules plus version-anchored `explain/` overlays |
-| `ssot explain` | Checks, writes, or prunes `<design>/explain/[en/]` overlays with comment-stripped AST/IR SHA-256 freshness tracking and 5-category `explain.jargon` enforcement (`check` is open to the main session; `write` and `prune` are `ssot:presenter` only) |
+| `ssot explain` | Checks, writes, or prunes `<design>/explain/[en/]` conceptual-translation overlays (translating formal notation into the audience's native domain language for cognitive load reduction) with comment-stripped AST/IR SHA-256 freshness tracking and 5-category `explain.jargon` enforcement (`check` is open to the main session; `write` and `prune` are `ssot:presenter` only) |
 | `ssot diff` | `ssot:presenter` only: probes (`--base <rev> --plan --json`), writes, or clears (`--clear`) unit-fingerprinted `{removed, added, changed}` visual semantic diff snapshots under `<design>/diff/[en/]` |
 | `ssot eval` | Evaluates VDM-SL expressions directly against unmodified theory or contract specs (`pre_*`, `post_*`, `inv_*`, `law_*`, explicit functions) with repeatable `--bind` for cross-module opaque tokens; always outputs JSON |
 | `ssot status` | Runs full verification and emits the highest-priority workflow `frontier` (`{kind, skill, target, reason}`, supporting `--json` and multi-`precisification` merging) |
@@ -375,7 +613,7 @@ Run `ssot --help` and `ssot <command> --help` for full usage, options, argument 
 | Carriers | [`ssot-c4`](skills/ssot-c4/SKILL.md), [`ssot-vdm`](skills/ssot-vdm/SKILL.md), [`ssot-quint`](skills/ssot-quint/SKILL.md) | Syntax, idioms, `on-demand lowering`, and diagnostic judgment for LikeC4, VDM-SL, and Quint |
 | Write | [`ssot-write-level`](skills/ssot-write-level/SKILL.md), [`ssot-write-deploy`](skills/ssot-write-deploy/SKILL.md), [`ssot-write-theory`](skills/ssot-write-theory/SKILL.md), [`ssot-write-contract`](skills/ssot-write-contract/SKILL.md), [`ssot-write-behavior`](skills/ssot-write-behavior/SKILL.md) | Authors a single C4 level, deployment view, `theory module`, `contract module`, or `behavior module` slice with `--guard-base` scope verification |
 | Verify | [`ssot-verify-structure`](skills/ssot-verify-structure/SKILL.md), [`ssot-verify-theory`](skills/ssot-verify-theory/SKILL.md), [`ssot-verify-contract`](skills/ssot-verify-contract/SKILL.md), [`ssot-verify-behavior`](skills/ssot-verify-behavior/SKILL.md) | Executed by [`ssot:reviewer`](skills/ssot/agents/ssot-reviewer.md) for `context-isolated review` (`diagram-only review` for C4; formal source + `ssot eval` for VDM/Quint) with `minimal-admission` and 4-level `verdict`s |
-| Outbound Presentation | [`ssot-present`](skills/ssot-present/SKILL.md) + [`ssot:presenter`](skills/ssot/agents/ssot-presenter.md) | Outbound isolated subagent: read-only on formal carriers, authors de-formalized `explain/**` and `diff/**` via `ssot explain`/`ssot diff`/`ssot gherkin` with `explain.jargon = 0` |
+| Outbound Presentation | [`ssot-present`](skills/ssot-present/SKILL.md) + [`ssot:presenter`](skills/ssot/agents/ssot-presenter.md) | Outbound isolated subagent: read-only on formal carriers, performs one-way conceptual translation into the audience's native domain language (`explain/**` and `diff/**`) via `ssot explain`/`ssot diff`/`ssot gherkin` with `explain.jargon = 0` for cognitive load reduction |
 | Inbound Scouting | [`ssot:hotspot`](skills/ssot/agents/ssot-hotspot.md), [`ssot:reader`](skills/ssot/agents/ssot-reader.md) | Inbound isolated subagents: reverse-trace git churn hotspots and strip implementation details from legacy code and docs |
 
 ---
@@ -488,7 +726,7 @@ VDM functions used in behavior follow `specification determinacy`: `determined` 
 
 ## 4. Bidirectional Isolation Firewalls and Composable Skills
 
-When LLMs assist formal design, the primary threat is **bidirectional audience and context contamination**: inbound exposure to production code and raw git diffs leaks schemas, locks, and retries into specifications; outbound multitasking where the formal session also writes lay-reader prose breeds invented pseudo-translations and leaked formal jargon.
+When LLMs assist formal design, the primary threat is **bidirectional audience and context contamination**: inbound exposure to production code and raw git diffs leaks schemas, locks, and retries into specifications; outbound multitasking where the formal session also translates formal calculus for human readers breeds literal symbol-by-symbol pseudo-translations and leaked mathematical jargon that spike cognitive load.
 
 SSoT enforces a **symmetric bidirectional isolation architecture**:
 
@@ -496,14 +734,14 @@ SSoT enforces a **symmetric bidirectional isolation architecture**:
 Legacy Code / Docs / Git History
    ──▶ [Inbound Firewall] ssot:hotspot + ssot:reader (strips schemas / locks / retries / stacks)
    ──▶ [Pure Formal Core] Main Session + ssot-write-* + ssot:reviewer (100% exact English formal terms; .c4/.vdmsl/.qnt/requirements.md only)
-   ──▶ [Outbound Firewall] ssot:presenter + ssot-present + explain.jargon=0 (de-formalized explain/** & diff/** only)
-   ──▶ [Human Workbench] Main-session exclusive ssot serve (plain business language by default; formal source and check details folded at the bottom)
+   ──▶ [Outbound Firewall] ssot:presenter + ssot-present + explain.jargon=0 (one-way conceptual translation into native domain language: explain/** & diff/** only)
+   ──▶ [Human Workbench] Main-session exclusive ssot serve (cognitive-load-reduced native domain language by default; formal source and check details folded at the bottom)
 ```
 
 1. **Inbound isolation (`ssot-iterate` / `ssot-migrate` + `ssot:hotspot` + `ssot:reader`)**: The main session never touches code, configs, legacy docs, or git diffs. `ssot:hotspot` traces high-churn files → fix commits → issues/PRs; `ssot:reader` performs **`dual-signal triage`** (`churn-hotspot` + three `architectural locus` classes: `source-of-truth store`, shared `value algebra`, `fault/concurrency boundary`), filtering out CRUD and implementation mechanics on the spot.
 2. **One-way spec/code isolation + `context-isolated review` (`ssot:reviewer`)**: Writing and review never read code or tests. Each slice undergoes `context-isolated review` (`diagram-only review` over `ssot render` PNGs for structure; formal source, scoped diagnostics, and `ssot eval` for theory/contract/behavior), opening with `minimal-admission` and `anti-overmodeling & anti-scope-creep` checks and reporting 4-level `verdict`s (`blocker` / `non-blocking` / `tooling-bug` / `human-decision`).
 3. **Hand-written conceptual distillation for legacy systems**: Working backwards from legacy code is bound by the same permanent boundary as Section 6: no automated source transpilation and no model-to-code conformance checking. Legacy candidates must pass 5 **`abstraction & de-biasing checks`** (`boundary vocabulary`, `observational equivalence`, `nondeterministic relaxation`, `requirement provenance`, `accidental/legacy coupling isolation`); any `candidate legacy invariant` is escalated with a `positive/negative witness pair` and `minimal distinguishing trace` for human decision.
-4. **Outbound isolation (`ssot:presenter` + `ssot-present` + `explain.jargon`)**: Once formal slices pass review and `git commit`, the main session dispatches `ssot:presenter` (no raw file writes, strictly forbidden from starting `ssot serve`), which translates formal specs one-way via `ssot explain` and `ssot diff` into de-formalized `<design>/explain/**` and `<design>/diff/**` gated by the 5-category `explain.jargon = 0` firewall. The main session's long-running `ssot serve` hot-reloads the workbench automatically.
+4. **Outbound isolation & conceptual translation (`ssot:presenter` + `ssot-present` + `explain.jargon`)**: Once formal slices pass review and `git commit`, the main session dispatches `ssot:presenter` (no raw file writes, strictly forbidden from starting `ssot serve`), which performs one-way conceptual translation via `ssot explain` and `ssot diff`—translating high-dimensional abstract mathematical notation into the audience's native domain language under `<design>/explain/**` and `<design>/diff/**` to reduce cognitive load, gated by the 5-category `explain.jargon = 0` firewall. The main session's long-running `ssot serve` hot-reloads the workbench automatically.
 
 Every one of the 15 task/verify cards declares a strict 6-row English interface (**`Input`, `Read`, `Write`, `Run`, `Output`, `Escalate`**). Before delivery, the 5 write cards validate their write boundaries via `ssot check <design> --view <V> --guard-base <start-rev>`, and `ssot-migrate` uses the same command to check the scope of the C4 baseline edits. Upstream gaps are never patched out of scope; they are escalated back to their owning slice. See [`skills/ssot/references/example/`](skills/ssot/references/example/README.md) for the compact `checkout` walkthrough and [`sources.md`](skills/ssot/references/sources.md) for literature references.
 

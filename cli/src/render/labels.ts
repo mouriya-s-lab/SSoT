@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import type { QuintModule } from "../compile/quint";
 import type { VdmModule } from "../compile/vdm";
 import type { Locale } from "../locale";
+import { isConceptDirective } from "../concepts";
 import { REQ_LIST_SOURCE, REQ_TOKEN, precedingComments, stripReqPrefix } from "../reqrefs";
 
 export interface LabelInfo {
@@ -243,7 +244,7 @@ export function extractVdmGlossary(module: VdmModule, elementTitle: string | nul
   for (const def of module.definitions) {
     const lineIndex = def.location.line - 1;
     const lineText = lines[lineIndex] ?? "";
-    const comments = lineIndex >= 0 && lineIndex < lines.length ? precedingComments(lines, lineIndex, "--") : [];
+    const comments = lineIndex >= 0 && lineIndex < lines.length ? precedingComments(lines, lineIndex, "--").filter((c) => !isConceptDirective(c)) : [];
     const inline = parseInlineComment(lineText, "--");
 
     if (def.category === "type") {

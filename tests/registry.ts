@@ -11,6 +11,7 @@ import { mutations as attribution } from "./cases/attribution";
 import { fixtureGitNow, scratchRoot } from "./git-scratch";
 import { mutations as base, verifications as baseVerifications } from "./cases/base";
 import { mutations as deadline } from "./cases/deadline";
+import { mutations as concepts } from "./cases/concepts";
 import { mutations as hints } from "./cases/hints";
 import { mutations as structure, verifyStructureExport, verifyStructureProjections } from "./cases/structure";
 import { mutations as codeRef, verifyCodeRefE2E } from "./cases/code-ref";
@@ -50,7 +51,7 @@ import type { Verdict } from "./verdict";
 import { verifications as theoryExamples, verifyTheoryExamples } from "./cases/theory-examples";
 import { verifications as figures } from "./cases/figures";
 import { verifyChangesCommand, verifyChangesReadings } from "./cases/changes";
-import { verifyChangesBoundarySamples, verifyChangesInvariantPremises, verifyChangesSamplingMarker, verifyChangesStateInitCall, verifyChangesStateInvariant, verifyChangesTokenExpansion, verifyChangesUnifiedRule, verifyChangesUnsampled } from "./cases/changes-rule";
+import { verifyChangesBoundarySamples, verifyChangesConceptRelations, verifyChangesInvariantPremises, verifyChangesSamplingMarker, verifyChangesStateInitCall, verifyChangesStateInvariant, verifyChangesTokenExpansion, verifyChangesUnifiedRule, verifyChangesUnsampled } from "./cases/changes-rule";
 import { mutations as purefn, verifications as purefnVerifications, verifyGenNames, verifyPureFunctionDifferential, verifyPureFunctionFallback, verifyPureFunctionForms } from "./cases/purefn";
 import { surfaceCases } from "./cases/changes-surface";
 import { patchCases } from "./cases/patch";
@@ -87,7 +88,7 @@ export interface TestTask {
   readonly run: () => Promise<Outcome>;
 }
 
-const all: readonly FixtureMutation[] = [...core, ...contractBody, ...replay, ...initial, ...attribution, ...deadline, ...hints, ...structure, ...codeRef, ...witnessError, ...base, ...theory, ...requirements, ...model, ...loose, ...specLimits, ...illegalStates, ...purefn, ...readingLinks];
+const all: readonly FixtureMutation[] = [...core, ...contractBody, ...replay, ...initial, ...attribution, ...deadline, ...hints, ...concepts, ...structure, ...codeRef, ...witnessError, ...base, ...theory, ...requirements, ...model, ...loose, ...specLimits, ...illegalStates, ...purefn, ...readingLinks];
 
 function hitLine(out: string, rule: string): string | undefined {
   return out.split("\n").find((l) => /^(error|warning|info) \[/.test(l) && l.includes(`/${rule}]`));
@@ -666,6 +667,11 @@ export function buildTasks(resultsDir: string): readonly TestTask[] {
       id: "changes-boundary-samples",
       run: async (): Promise<Outcome> =>
         settled("changes-boundary-samples", await verifyChangesBoundarySamples(), (checks) => `${checks} multi-field record and threshold +-1 boundary sampling assertions passed`),
+    },
+    {
+      id: "changes-concept-relations",
+      run: async (): Promise<Outcome> =>
+        settled("changes-concept-relations", await verifyChangesConceptRelations(), (checks) => `${checks} concept relation annotation change assertions passed`),
     },
     {
       id: "changes-token-expansion",

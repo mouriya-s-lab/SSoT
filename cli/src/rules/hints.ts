@@ -5,6 +5,7 @@ import { type Diagnostic, type Subject, assertNever, diag, element, global, theo
 import { FN_GRAPH_PREFIX } from "../gen/contract";
 import { ancestors, elementOfModule, isBusiness } from "../model";
 import { opaqueEncoding } from "../opaque";
+import { type Json, type JsonObject, array, id, isArray, object } from "../quint-ir";
 
 function hasExternalIncoming(s: Structure, e: C4Element): boolean {
   const root = ancestors(s, e.fqn).at(-1) ?? e.fqn;
@@ -70,17 +71,6 @@ function stringForms(t: VdmType, module: string, modules: ReadonlyMap<string, Vd
 
 function stringFormsText(forms: ReadonlySet<StringForm>): string {
   return [...forms].sort((a, b) => (a === b ? 0 : a === "seq" ? -1 : 1)).map((f) => STRING_FORM_TEXT[f]).join(", ");
-}
-
-type Json = null | boolean | number | string | readonly Json[] | { readonly [key: string]: Json };
-type JsonObject = { readonly [key: string]: Json };
-
-function isArray(x: Json | undefined): x is readonly Json[] { return Array.isArray(x); }
-function object(x: Json | undefined): JsonObject | null { return x !== null && typeof x === "object" && !isArray(x) ? x : null; }
-function array(x: Json | undefined): readonly Json[] | null { return isArray(x) ? x : null; }
-function id(x: Json | undefined): number | null {
-  const n = object(x)?.id;
-  return typeof n === "number" ? n : null;
 }
 
 interface QuintUses {

@@ -29,7 +29,7 @@
 |---|---|---|
 | `refinement` | `pre_old => pre_new` 且 `pre_old /\ post_new => post_old`；`inv_new => inv_old`；`token` 具体化；新增 `struct` 导出（仅正向成立） | `null`（向后兼容） |
 | `weakening` | 反向精化成立且正向被证伪（`pre` 变严或 `post`/`inv` 变松，契约承诺弱化） | 列出下游 VDM 与 `behavior` |
-| `equivalent` | 双向均证毕，或 0 参数 `value` 精确求值相等 | `null` |
+| `equivalent` | 双向均证毕，或 0 参数 `value` 精确求值相等，或仅类型的概念关系标注（`VDM-3`）有变 | `null` |
 | `sampled-equivalent` | 双向在 QuickCheck 有限抽样（非空绑定）下均无反例，非完备证明 | `null` |
 | `incomparable` | 双向均找到反例（精化格不可比），或 `value` 求值不等 | 列出下游 VDM 与 `behavior` |
 | `breaking` | 定义类别、参数/返回签名、`state` 结构或 `init` 变化，或移除 `struct` 导出 | 列出下游 VDM 与 `behavior` |
@@ -39,9 +39,9 @@
 | `added` / `removed` | 新增或删除模块及导出定义 | `added`: `null`；`removed`: 列出下游 |
 
 - **判定法则与抽样边界**：`explicit function` 视作 `post RESULT = <body>` 纳入统一精化判定，且仅在新旧类型 `inv` 均成立的输入（`state_before`/`state_after`/`result`/`value`）上搜索反例。
-- **比较范围**：`ssot changes` 仅比较 VDM 定义与 `precisification` 集合，不比较 LikeC4 与 Quint 源码内容；省略 `--precisification`/`--prec` 时自动覆盖两侧出现的全部 `precisification`。
+- **比较范围**：`ssot changes` 仅比较 VDM 定义、类型的概念关系标注与 `precisification` 集合，不比较 LikeC4 与 Quint 源码内容；省略 `--precisification`/`--prec` 时自动覆盖两侧出现的全部 `precisification`。
 
-## CLI-4 全量诊断归属（69 项）
+## CLI-4 全量诊断归属（72 项）
 
 触发条件与位置以报错原文为准。需要判断方法的诊断另见 `SSOT-5`、`VDM-7`、`QNT-6` 与 `READ-1.3`。
 
@@ -61,4 +61,4 @@
 | 先修所列根因 error | `po.blocked` |
 | 调大 `--deadline` 或降采样重跑 | `resource.deadline` |
 | 评审逐条判断，确有问题交对应写作 skill | `behavior.nonlocal-read`、`replay.outcome`、`po.inconclusive`、`gen.function`、`spec.loose`、`spec.loose-incomplete` |
-| 评审逐条判断，确有问题交对应写作 skill | `hint.export`、`hint.single-business`、`hint.struct-unread`、`hint.string`、`hint.sampled`、`hint.state-unused`、`hint.no-ext`、`hint.unstated-relation`、`hint.unjudged-inv` |
+| 评审逐条判断，确有问题交对应写作 skill | `hint.export`、`hint.single-business`、`hint.struct-unread`、`hint.string`、`hint.sampled`、`hint.state-unused`、`hint.no-ext`、`hint.unstated-relation`、`hint.unjudged-inv`、`hint.concept-homonym`、`hint.concept-relation`、`hint.concept-flow` |

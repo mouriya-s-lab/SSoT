@@ -577,13 +577,13 @@ Feature: Durable commit, checkpoint and crash recovery
 | `ssot changes` | 对比 `--base <rev>` 与当前工作树，经 VDMJ QuickCheck 检验 `pre_old => pre_new`、`pre_old /\ post_new => post_old` 与 `inv_new => inv_old`，将变更归为 11 类英文 `ChangeKind` 并列出受影响下游 VDM 与 Quint 模块 |
 | `ssot hotspots` | 分析 git 历史（支持合并重命名追踪与部分克隆），按修复权重排序高频文件、模块、协同改动对、修复提交及 `gh` 拉取的关联 GitHub issue/PR（输出 JSON） |
 
-### 69 项诊断分级
+### 72 项诊断分级
 
 `ssot check` 诊断分三级并按职责路由至唯一归属工卡（完整归属表见 [`cli-reference.md`](skills-zh/ssot/references/cli-reference.md)）：
 
 - **`error`**（阻断，退出码 `1`）：`compile.{c4,vdm,quint}`、`requirement.{format,allocation,anchor}`、`precisification.{name,cartesian-product}`、`struct.{kinds,nesting,external,group,code-ref,layering,views,view-size,ids,vocab-leak}`、`theory.module`、`contract.{module,layering,body}`、`vdm.import-cycle`、`po.failed`、`gen.{unmappable,names,stale}`、`spec.{implicit,arity,illegal-states}`、`behavior.{names,spec,witness,call,assume,run,participant,dead-action,init}` 与 `replay.{pre,post,inv,eval,incomplete,fn-graph,frame,initial}`。
 - **`warning`**（不阻断，仅 `resource.deadline` 令退出码为 `3`）：`po.blocked`（模块因上游 VDM 模型 error 未做推演）、`spec.split-record`（键集合恒相同的并列映射）、`spec.illegal-states`（非法字段组合数未超过合法组合数时）、`po.inconclusive`（推演未跑完或未运行且有 `union` `variant` 未覆盖时）、`behavior.nonlocal-read`（`participant` 直读从未调用过的契约 `state`）与 `precisification.{duplicate-variant,partial-coverage,cartesian-product}`。
-- **`info`**（交由 `context-isolated review` 逐条裁决）：`hint.{requirement-unallocated,requirement-unformalized,export,single-business,struct-unread,string,sampled,state-unused,no-ext,unstated-relation,unjudged-inv}`、`gen.function`、`replay.outcome`、其余 `po.inconclusive`（`epistemic unknown`）以及 `spec.loose` / `spec.loose-incomplete`（`semantic underspecification`）。
+- **`info`**（交由 `context-isolated review` 逐条裁决）：`hint.{requirement-unallocated,requirement-unformalized,export,single-business,struct-unread,string,sampled,state-unused,no-ext,unstated-relation,unjudged-inv,concept-homonym,concept-relation,concept-flow}`、`gen.function`、`replay.outcome`、其余 `po.inconclusive`（`epistemic unknown`）以及 `spec.loose` / `spec.loose-incomplete`（`semantic underspecification`）。
 
 ### Skill 树与 4 个隔离子代理
 

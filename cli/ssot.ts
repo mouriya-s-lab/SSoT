@@ -61,6 +61,7 @@ import { type Scope, partition, resolveScope } from "./src/scope";
 import { obligationRules } from "./src/obligations";
 import { deadActionRules, participantRules } from "./src/participants";
 import { evalCommand, parseEvalArgs } from "./src/evalcmd";
+import { conceptRules } from "./src/rules/concepts";
 import { hintRules } from "./src/rules/hints";
 import { requirementRules } from "./src/rules/requirements";
 import { initialRules } from "./src/rules/init";
@@ -430,6 +431,12 @@ async function runCheck(l: Layout, o: CheckOptions, stage: string, spool: TraceS
     }
   }
   if (s && f.project && f.contract) ds.push(...hintRules(s, f.project, behavior, f.theoryModules, f.importers));
+  if (s && f.project) ds.push(...conceptRules({
+    project: f.project,
+    behavior,
+    subjectOf: f.subjectOf,
+    behaviorSubjectOf: (q) => behaviorSubject(s, q.contracts, f.importers),
+  }));
   if (s) ds.push(...vocabRules(s, f.project, behavior, f.theoryModules));
   ds.push(...requirementRules({
     root: l.root,

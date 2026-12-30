@@ -66,6 +66,9 @@ export const RULES = {
   "hint.no-ext": "vdm",
   "hint.unstated-relation": "vdm",
   "hint.unjudged-inv": "vdm",
+  "hint.concept-homonym": "vdm",
+  "hint.concept-relation": "vdm",
+  "hint.concept-flow": "quint",
   "spec.loose": "vdm",
   "spec.loose-incomplete": "vdm",
 } as const;

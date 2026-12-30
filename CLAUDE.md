@@ -5,7 +5,7 @@ The skill manuals under `skills/` (English) and `skills-zh/` (Chinese) follow US
 > [!WARNING]
 > **Five hard rules before editing `skills/` or `skills-zh/`:**
 > 1. Never turn a `SKILL.md` into methodology prose, design commentary, or a full CLI man-page; place every rule strictly according to Section 1.
-> 2. Never author manuals detached from source truth: CLI usage, options, exit codes, and signal semantics live solely in `cli/src/help.ts` (`ssot --help`); the 69 diagnostic IDs, 11 view/page IDs, `explain.jargon` firewall, and annotation parsing follow `cli/src/`.
+> 2. Never author manuals detached from source truth: CLI usage, options, exit codes, and signal semantics live solely in `cli/src/help.ts` (`ssot --help`); the 72 diagnostic IDs, 11 view/page IDs, `explain.jargon` firewall, and annotation parsing follow `cli/src/`.
 > 3. Never expose internal tool source identifiers (`opaqueEncoding`, `structReads`, `projectAccess`, `separateConnectedComponents`), never claim a file is the sole authoritative entry point, and never leave old-vs-new comparisons or changelogs in docs.
 > 4. Keep `skills/` (English) and `skills-zh/` (Chinese) semantically synchronized. Author English manuals in accurate, idiomatic domain-native English—never literal machine translation.
 > 5. Never commit or push changes to `skills/` or `skills-zh/` while `bun tests/run.ts --only manuals` fails.
@@ -45,7 +45,7 @@ Content boundaries by manual type (paths apply identically under `skills/` and `
 | **Core** | `<root>/ssot/SKILL.md` | Mandatory first read for main session and all subagents | Bidirectional isolation red lines, 3-layer model & admission, requirement allocation, `verdict`, slice SOP, diagnostic triage; **forbid** routing/dispatch, command tables, multi-`precisification` edge cases, academic derivations |
 | **Orchestration** | `<root>/ssot/references/orchestration.md` | Main session only | Task routing, orchestration, CLI quick index, preview & presentation handoff, subagent dispatch |
 | **Supplementary** | `<root>/ssot/references/readings.md`, `serve-and-explain.md` | Loaded on demand (`precisification family`, live preview & `explain/` + `diff/`) | Read only when triggered; never expand their edge cases on the main path |
-| **Reference** | `<root>/ssot/references/cli-reference.md`, `glossary.md`, `setup.md` | Lookup tables (CLI constraints / 69 diagnostics, glossary / 11 page IDs / `target`, installation) | Never duplicate usage, options, exit codes, or signal semantics from `ssot --help`; never pack prose into giant table cells |
+| **Reference** | `<root>/ssot/references/cli-reference.md`, `glossary.md`, `setup.md` | Lookup tables (CLI constraints / 72 diagnostics, glossary / 11 page IDs / `target`, installation) | Never duplicate usage, options, exit codes, or signal semantics from `ssot --help`; never pack prose into giant table cells |
 | **Rationale** | `<root>/ssot/references/theory-rationale.md`, `sources.md` | Theoretical background and literature citations | Category-theory notation (`Span(Set)`, `Span(Graph)`, `String Diagram`) is allowed **only** here, in `glossary.md`, and in `ssot-present`/`ssot-presenter` jargon-firewall lists |
 | **Carrier** | `<root>/ssot-{c4,vdm,quint}/SKILL.md` | Single-carrier syntax, common traps, `on-demand lowering`, and judgment criteria not in error text | Focus on formal authoring rules and hard constraints; **never** ask formal authors to mix narrative conceptual translations into `.vdmsl`/`.qnt`; omit workbench tour and diagnostic trigger repeats |
 | **Task / Verify Card** | 15 operational, judgment, verify, and presentation `<root>/ssot-*/SKILL.md` | Slice-specific procedure, boundaries, and delivery format | Must contain 6-row English interface table and copyable delivery template; verify cards also require an inline checklist table; obey `explain.outbound-isolation`; **forbid** repeating Core or Carrier rules |
@@ -112,7 +112,7 @@ All 20 `SKILL.md` files in each language enforce one structural skeleton:
 
 ## 4. Standard Formal Terminology & Disallowed Metaphors / Pseudo-Translations
 
-The formal inner core (`skills/**`, `skills-zh/**`, `CLAUDE.md`, `ssot` CLI, and all 69 diagnostics) is consumed by AI agents and formal verification tools and uses exact formal-methods and PL/compiler terminology. The outer human workbench (`ssot serve` and `ssot:presenter` overlays in `explain/**`, `diff/**`) performs conceptual translation (`概念转译`)—translating high-dimensional abstract mathematical notation into the audience's native domain language for cognitive load reduction (`认知降载`), gated by `explain.jargon`. The following disallowed metaphors, colloquialisms, and Chinese pseudo-translations are statically blocked by `manuals.ts` across managed manuals and facade docs (except inside `glossary.md` disallowed columns, this table's disallowed column, and explicit jargon-firewall examples):
+The formal inner core (`skills/**`, `skills-zh/**`, `CLAUDE.md`, `ssot` CLI, and all 72 diagnostics) is consumed by AI agents and formal verification tools and uses exact formal-methods and PL/compiler terminology. The outer human workbench (`ssot serve` and `ssot:presenter` overlays in `explain/**`, `diff/**`) performs conceptual translation (`概念转译`)—translating high-dimensional abstract mathematical notation into the audience's native domain language for cognitive load reduction (`认知降载`), gated by `explain.jargon`. The following disallowed metaphors, colloquialisms, and Chinese pseudo-translations are statically blocked by `manuals.ts` across managed manuals and facade docs (except inside `glossary.md` disallowed columns, this table's disallowed column, and explicit jargon-firewall examples):
 
 | Standard Inner Term | Disallowed Metaphors / Pseudo-Translations / Ambiguous Terms | Semantic Scope |
 |---|---|---|
@@ -133,7 +133,7 @@ The formal inner core (`skills/**`, `skills-zh/**`, `CLAUDE.md`, `ssot` CLI, and
 ## 5. Code Synchronization & Large-Scale Revision Workflow
 
 1. **Keep manuals synchronized with tool source code (both `skills/` and `skills-zh/`):**
-   - Adding, removing, or renaming any of the 69 `RULES` in `cli/src/diag.ts` requires updating `cli-reference.md` (`CLI-4`) in both `skills/` and `skills-zh/` (`manuals.ts` blocks omissions); add carrier or card judgment notes only when the diagnostic message itself is insufficient.
+   - Adding, removing, or renaming any of the 72 `RULES` in `cli/src/diag.ts` requires updating `cli-reference.md` (`CLI-4`) in both `skills/` and `skills-zh/` (`manuals.ts` blocks omissions); add carrier or card judgment notes only when the diagnostic message itself is insufficient.
    - Changing CLI options, exit codes, or signal semantics edits only `cli/src/help.ts`; never duplicate them in manuals.
    - Changing CLI subcommands (including `ssot diff`) or the 11 view/page IDs requires updating `help.ts`, `ORCH-3`, `glossary.md` (`GLOS-2`), and affected cards in both skill trees.
    - Adding or removing skill directories, `references/*.md`, or `agents/*.md` requires updating `REGISTRY`, `READING_PATHS`, and `ORCH-1`/`ORCH-5` across both trees.
@@ -160,6 +160,6 @@ bun tests/run.ts --only manuals
 
 - [ ] `bun tests/run.ts --only manuals` passes with exit code `0` across both `skills/` and `skills-zh/`
 - [ ] Every added or updated rule lives in one manual per language with no cross-manual duplication or drift between `skills/` and `skills-zh/`
-- [ ] No duplication of `ssot --help` usage, options, exit codes, or signal details; all 69 diagnostics and 11 view/page IDs match source
+- [ ] No duplication of `ssot --help` usage, options, exit codes, or signal details; all 72 diagnostics and 11 view/page IDs match source
 - [ ] Zero leaked internal symbols, zero banned metaphors or pseudo-translations, zero fragile prose anchors, zero self-declared sole entry points, and `explain.outbound-isolation` passes
 - [ ] No stray temporary files and no unrelated edits clobbered

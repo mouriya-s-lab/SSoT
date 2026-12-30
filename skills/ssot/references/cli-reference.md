@@ -29,7 +29,7 @@ Authoritative usage, options, exit codes, temporary directories, and signal hand
 |---|---|---|
 | `refinement` | `pre_old => pre_new` and `pre_old /\ post_new => post_old`; `inv_new => inv_old`; `token` concretized; `struct` export added (forward only) | `null` (backward-compatible) |
 | `weakening` | Reverse refinement holds while forward is refuted (`pre` tightened or `post`/`inv` relaxed) | Lists downstream VDM and `behavior` modules |
-| `equivalent` | Both directions proved, or 0-arg `value` evaluates identically | `null` |
+| `equivalent` | Both directions proved, 0-arg `value` evaluates identically, or only a type's concept relations (`VDM-3`) changed | `null` |
 | `sampled-equivalent` | Both directions pass QuickCheck finite sampling (non-empty bindings) with no counterexample; not a full proof | `null` |
 | `incomparable` | Counterexamples found in both directions, or `value` evaluations differ | Lists downstream VDM and `behavior` modules |
 | `breaking` | Definition kind, parameter/return signature, `state` shape, or `init` changed, or `struct` export removed | Lists downstream VDM and `behavior` modules |
@@ -39,9 +39,9 @@ Authoritative usage, options, exit codes, temporary directories, and signal hand
 | `added` / `removed` | Module or exported definition added or deleted | `added`: `null`; `removed`: lists downstream |
 
 - **Evaluation rule & sampling boundary**: `explicit function`s are classified as `post RESULT = <body>`; counterexample search runs only over inputs (`state_before`/`state_after`/`result`/`value`) satisfying both old and new type `inv` predicates.
-- **Scope**: `ssot changes` compares VDM definitions and the `precisification` set only (not LikeC4 or Quint source text); omitting `--precisification`/`--prec` compares every `precisification` present on either side.
+- **Scope**: `ssot changes` compares VDM definitions, type concept relations, and the `precisification` set only (not LikeC4 or Quint source text); omitting `--precisification`/`--prec` compares every `precisification` present on either side.
 
-## CLI-4 Full Diagnostic Ownership (69 Rules)
+## CLI-4 Full Diagnostic Ownership (72 Rules)
 
 Exact triggers and locations are printed in the raw diagnostic message. For judgment criteria, see `SSOT-5`, `VDM-7`, `QNT-6`, and `READ-1.3`.
 
@@ -61,4 +61,4 @@ Exact triggers and locations are printed in the raw diagnostic message. For judg
 | Fix listed root-cause error first | `po.blocked` |
 | Increase `--deadline` or reduce sampling and rerun | `resource.deadline` |
 | Reviewer evaluates per item; route confirmed defects to owning write skill | `behavior.nonlocal-read`, `replay.outcome`, `po.inconclusive`, `gen.function`, `spec.loose`, `spec.loose-incomplete` |
-| Reviewer evaluates per item; route confirmed defects to owning write skill | `hint.export`, `hint.single-business`, `hint.struct-unread`, `hint.string`, `hint.sampled`, `hint.state-unused`, `hint.no-ext`, `hint.unstated-relation`, `hint.unjudged-inv` |
+| Reviewer evaluates per item; route confirmed defects to owning write skill | `hint.export`, `hint.single-business`, `hint.struct-unread`, `hint.string`, `hint.sampled`, `hint.state-unused`, `hint.no-ext`, `hint.unstated-relation`, `hint.unjudged-inv`, `hint.concept-homonym`, `hint.concept-relation`, `hint.concept-flow` |

@@ -49,7 +49,7 @@
 
 | 层级 | 存放位置与写者 | 承载内容与工具覆盖规则 |
 |---|---|---|
-| **1. 形式源码层** | `structure/*.c4`、`theory/*.vdmsl`、`contract/*.vdmsl`、`behavior/*.qnt`（归 `ssot-write-*`） | 仅留 `REQ-<n>` 锚点、`.c4` 一句职责（供 `diagram-only review`）、头指令（`@title`/`@hazard`/`@contracts`）及 `explicit function` 简短英文 `test oracle`（供 VDM-6）；禁混写概念转译导读 |
+| **1. 形式源码层** | `structure/*.c4`、`theory/*.vdmsl`、`contract/*.vdmsl`、`behavior/*.qnt`（归 `ssot-write-*`） | 仅留 `REQ-<n>` 锚点、类型的概念关系标注（`VDM-3`）、`.c4` 一句职责（供 `diagram-only review`）、头指令（`@title`/`@hazard`/`@contracts`）及 `explicit function` 简短英文 `test oracle`（供 VDM-6）；禁混写概念转译导读 |
 | **2. 人类呈现叠加层** | `<design>/explain/<theory\|contract\|behavior>/<M>.json`（英文 `explain/en/`）与 `<design>/diff/`（100% 归 `ssot:presenter`） | 站点构建期覆盖全部人类可见标题（含 `participant:<id>` 泳道名与 `value:<name>` 常量标签）、摘要、枚举与字段业务名、定制 Gherkin 及跨版本 `visual semantic diff` |
 
 - **读取边界**：`ssot check`、`ssot status` 与 `ssot render` 均不读写 `<design>/explain/`；严禁在未同步前交付或截图下层页面。

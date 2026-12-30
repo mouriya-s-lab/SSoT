@@ -355,6 +355,38 @@ export async function verifyChangesTokenExpansion(): Promise<Verdict> {
   return expectKinds(tokens.entries, { Tok: "refinement" }, tokens.text); });
 }
 
+const relationDesign = (note: string, bound: string): Files => ({
+  "theory/left.vdmsl": `module left
+exports all
+definitions
+types
+  Tag = nat inv t == t < 100;
+end left
+`,
+  "theory/right.vdmsl": `module right
+exports all
+definitions
+types
+  ${note}
+  Mark = nat inv m == m < ${bound};
+end right
+`,
+});
+
+export async function verifyChangesConceptRelations(): Promise<Verdict> {
+  return counted(async () => {
+    const added = await compare(relationDesign("-- plain remark", "10"), relationDesign("-- @subset-of: left`Tag", "10"));
+    let checks = expectKinds(added.entries, { Mark: "equivalent" }, added.text);
+    assert.equal(added.entries[0]!.reason, "concept relations changed: added @subset-of left`Tag", added.text);
+    const both = await compare(relationDesign("-- @subset-of: left`Tag", "10"), relationDesign("-- @distinct-from: left`Tag", "5"));
+    checks += expectKinds(both.entries, { Mark: "refinement" }, both.text);
+    assert.match(both.entries[0]!.reason, /; concept relations changed: added @distinct-from left`Tag, removed @subset-of left`Tag$/, both.text);
+    const remark = await compare(relationDesign("-- plain remark", "10"), relationDesign("-- another remark", "10"));
+    checks += expectKinds(remark.entries, {}, remark.text);
+    return checks + 2;
+  });
+}
+
 export async function verifyChangesStateInitCall(): Promise<Verdict> {
   return counted(async () => { const state = await compare(stateDesign("0"), stateDesign("1"));
   const checks = expectKinds(state.entries, { Store: "breaking", seed: "incomparable" }, state.text);

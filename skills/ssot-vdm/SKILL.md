@@ -91,6 +91,8 @@ SignalColour = <Red> | <Amber> | <FlashingAmber> | <Green>
 ```
 
 - **`single-owner`**: Define `SignalColour` in signal module; others `import` without copying. Keep IDs/enums (`OrderId`, `SlotId`, `CapVerdict`) in their owning `contract module`—never invent C4 elements or dump in `theory/`.
+- **Cross-module concept identity**: Relate types that no `import` connects in the comment above one of them, listing targets with commas: `-- @same-as: <module>\`<Type>`, `-- @subset-of: ...`, or `-- @distinct-from: ...`.
+  - Before `@same-as`, confirm both sides count the same things under the same uniqueness rule (an ID unique per user is not one unique globally). Tooling checks that targets exist, not that the claim holds.
 - **On-demand `representation exposure`**: Export `struct` only when an external consumer uses an `eliminator`/`projection` (field read, `variant` match, `mk_`); keep pass-through IDs `opaque type`s. Export only consumed symbols.
 - **Behavior at actor / rules at holder**: Stopping on red belongs in driver, not signal; transition rules are detailed at holder, summarized elsewhere.
 - **External & non-software premises**: Import external software premises as placeholders; expand system-owned ones at their element; omit non-software premises (e.g. power). Expand each concept once only.

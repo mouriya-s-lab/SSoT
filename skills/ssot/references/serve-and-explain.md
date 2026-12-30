@@ -49,7 +49,7 @@ Formal sources and human presentation are strictly separated along the outbound 
 
 | Layer | Location and writer | Content and override rules |
 |---|---|---|
-| **1. Formal source layer** | `structure/*.c4`, `theory/*.vdmsl`, `contract/*.vdmsl`, `behavior/*.qnt` (`ssot-write-*`) | Holds only `REQ-<n>` anchors, one-line `.c4` role descriptions (for `diagram-only review`), header directives (`@title`/`@hazard`/`@contracts`), and brief English `test oracle` notes on `explicit function`s (`VDM-6`); no narrative translations |
+| **1. Formal source layer** | `structure/*.c4`, `theory/*.vdmsl`, `contract/*.vdmsl`, `behavior/*.qnt` (`ssot-write-*`) | Holds only `REQ-<n>` anchors, type concept relations (`VDM-3`), one-line `.c4` role descriptions (for `diagram-only review`), header directives (`@title`/`@hazard`/`@contracts`), and brief English `test oracle` notes on `explicit function`s (`VDM-6`); no narrative translations |
 | **2. Human presentation overlay** | `<design>/explain/<theory\|contract\|behavior>/<M>.json` (English in `explain/en/`) and `<design>/diff/` (100% `ssot:presenter`) | Site build overrides all human-visible titles (including `participant:<id>` swimlane names and `value:<name>` constant labels), summaries, business names for enums/fields, authored Gherkin, and cross-revision `visual semantic diff` |
 
 - **Read boundary**: `ssot check`, `ssot status`, and `ssot render` never read or write `<design>/explain/`; never deliver or screenshot lower-layer workbench pages before syncing overlays.

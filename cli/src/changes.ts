@@ -11,6 +11,7 @@ import { type Diagnostic, assertNever, format, global } from "./diag";
 import { type Repository, extractRevision, extractWorktree, locateDesign, resolveCommit } from "./git";
 import { type DesignFiles, type ReadingView, filesIn, materialize, scanDesign } from "./readings";
 import { withTempDir } from "./tempdir";
+import { conceptNotes, sourceLines } from "./concepts";
 import { exportAllVdm, renameVdmModules, stripVdmComments } from "./vdm-lex";
 
 export type ChangeKind =
@@ -100,6 +101,17 @@ type Plan =
 interface Pending {
   readonly subject: Extract<ChangeSubject, { readonly kind: "definition" }>;
   readonly plan: Plan;
+  readonly relations: string | null;
+}
+
+function relationTexts(lines: readonly string[], d: VdmDefinition): readonly string[] {
+  return d.category === "type" ? [...new Set(conceptNotes(lines, d.location.line).claims.map((c) => `@${c.relation} ${c.target}`))].sort() : [];
+}
+
+function relationChange(before: readonly string[], after: readonly string[]): string | null {
+  const added = after.filter((r) => !before.includes(r)), removed = before.filter((r) => !after.includes(r));
+  if (added.length === 0 && removed.length === 0) return null;
+  return `concept relations changed: ${[...added.map((r) => `added ${r}`), ...removed.map((r) => `removed ${r}`)].join(", ")}`;
 }
 
 const vdmFiles = (root: string): string[] => ["theory", "contract"].flatMap((d) => filesIn(join(root, d), ".vdmsl"));
@@ -983,6 +995,7 @@ export async function classifyChanges(before: DesignSide, after: DesignSide): Pr
       continue;
     }
     const od = keyed(om), nd = keyed(nm);
+    const oldLines = sourceLines(om.file), newLines = sourceLines(nm.file);
     for (const [key, n] of nd) {
       const subject = { kind: "definition", module, name: key, category: n.category } as const;
       const o = od.get(key);
@@ -990,8 +1003,12 @@ export async function classifyChanges(before: DesignSide, after: DesignSide): Pr
         entries.push({ kind: "added", subject, reason: `added ${n.category}`, laws: [], affected: null });
         continue;
       }
-      if (canonical(o, om, initials.old) === canonical(n, nm, initials.new)) continue;
-      entries.push({ subject, plan: definitionPlan(synth, module, key, o, n, om, nm, index, initials) });
+      const relations = relationChange(relationTexts(oldLines, o), relationTexts(newLines, n));
+      if (canonical(o, om, initials.old) === canonical(n, nm, initials.new)) {
+        if (relations !== null) entries.push({ kind: "equivalent", subject, reason: relations, laws: [], affected: null });
+        continue;
+      }
+      entries.push({ subject, plan: definitionPlan(synth, module, key, o, n, om, nm, index, initials), relations });
     }
     for (const [key, o] of od) {
       if (nd.has(key)) continue;
@@ -1051,9 +1068,10 @@ export async function classifyChanges(before: DesignSide, after: DesignSide): Pr
 
   const decided = entries.map((e): ChangeEntry => {
     if (!("plan" in e)) return e;
-    if (e.plan.kind === "decided") return { kind: e.plan.change, subject: e.subject, reason: e.plan.reason, laws: [], affected: null };
+    const withRelations = (reason: string): string => (e.relations === null ? reason : `${reason}; ${e.relations}`);
+    if (e.plan.kind === "decided") return { kind: e.plan.change, subject: e.subject, reason: withRelations(e.plan.reason), laws: [], affected: null };
     const d = decide(e.plan, outcomes);
-    return { kind: d.change, subject: e.subject, reason: d.reason, laws: d.laws, affected: null };
+    return { kind: d.change, subject: e.subject, reason: withRelations(d.reason), laws: d.laws, affected: null };
   });
   const uses = decided.some((e) => WITH_AFFECTED[e.kind]) ? await behaviorUses(after.root, newProject, initials.new) : [];
   return {

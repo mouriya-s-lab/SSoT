@@ -25,6 +25,7 @@ hide: true
    - `equivalent`、`sampled-equivalent`、`precisification-resolved`、`added`：不重查。
    - `refinement`：重查 `spec.loose` 的 `non-uniqueness witness pair`。
    - `weakening`、`incomparable`、`breaking`、`inconclusive`、`removed`：重审所列受影响模块。
+   - `concept-relation`（不列受影响项）：按 `VDM-3` 重审被标注的类型，再逐条判断留下的 `hint.concept-flow`。
    - `precisification-added`（不列受影响项）：在新 `precisification` 下重审该变体所属切片，及直接/传递依赖它的下游切片。
 4. 本次尚未评审的切片交对应 verify skill；重查与评审通过并提交后，按 `ORCH-4` 同步呈现，以起始提交为 `--base` 生成变更对照。
 

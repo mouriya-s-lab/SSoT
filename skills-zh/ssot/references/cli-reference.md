@@ -23,19 +23,20 @@
 
 ## CLI-3 `ssot changes` 精化格定类与影响传播
 
-`ssot changes <design> --base <rev> [--json] [--precisification <name> | --prec <name>]` 对比 `<rev>` 与当前工作区，将全部变化归入 10 类（11 个英文 `ChangeKind` 枚举）：
+`ssot changes <design> --base <rev> [--json] [--precisification <name> | --prec <name>]` 对比 `<rev>` 与当前工作区，将全部变化归入 11 类（12 个英文 `ChangeKind` 枚举）：
 
 | `ChangeKind` | 判定条件 | `affected` 下游影响 |
 |---|---|---|
 | `refinement` | `pre_old => pre_new` 且 `pre_old /\ post_new => post_old`；`inv_new => inv_old`；`token` 具体化；新增 `struct` 导出（仅正向成立） | `null`（向后兼容） |
 | `weakening` | 反向精化成立且正向被证伪（`pre` 变严或 `post`/`inv` 变松，契约承诺弱化） | 列出下游 VDM 与 `behavior` |
-| `equivalent` | 双向均证毕，或 0 参数 `value` 精确求值相等，或仅类型的概念关系标注（`VDM-3`）有变 | `null` |
+| `equivalent` | 双向均证毕，或 0 参数 `value` 精确求值相等 | `null` |
 | `sampled-equivalent` | 双向在 QuickCheck 有限抽样（非空绑定）下均无反例，非完备证明 | `null` |
 | `incomparable` | 双向均找到反例（精化格不可比），或 `value` 求值不等 | 列出下游 VDM 与 `behavior` |
 | `breaking` | 定义类别、参数/返回签名、`state` 结构或 `init` 变化，或移除 `struct` 导出 | 列出下游 VDM 与 `behavior` |
 | `inconclusive` | 不可抽样类型、多态/柯里化函数、显式操作体、只试了一部分候选输入、没有运行或空绑定 | 保守列出下游 VDM 与 `behavior` |
 | `precisification-resolved` | 移除某 `precisification`（设计空间收敛） | `null` |
 | `precisification-added` | 新增某 `precisification`（新增开放候选分支） | `null` |
+| `concept-relation` | 类型的概念关系标注（`VDM-3`）有增删；同时改了定义时，定义另列一条 | `null` |
 | `added` / `removed` | 新增或删除模块及导出定义 | `added`: `null`；`removed`: 列出下游 |
 
 - **判定法则与抽样边界**：`explicit function` 视作 `post RESULT = <body>` 纳入统一精化判定，且仅在新旧类型 `inv` 均成立的输入（`state_before`/`state_after`/`result`/`value`）上搜索反例。

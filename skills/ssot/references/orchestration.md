@@ -52,7 +52,7 @@ Usage, options, exits, signals: `ssot --help` and `ssot <cmd> --help`.
 |`ssot diff`|`ssot:presenter` only: tri-state `visual semantic diff` in `diff/`|
 |`ssot eval`|Evaluate unmodified VDM (counterexamples, boundaries, `law_*`)|
 |`ssot status`|Full check + highest-priority `frontier`|
-|`ssot changes --base`|Diff vs. `<rev>` into 11 English `ChangeKind` values + affected downstream|
+|`ssot changes --base`|Diff vs. `<rev>` into 12 English `ChangeKind` values + affected downstream|
 |`ssot hotspots`|Rank git churn/co-change pairs; trace fix commits + issues/PRs|
 
 ## ORCH-4 Preview and Presentation Closeout

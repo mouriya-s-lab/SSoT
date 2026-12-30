@@ -15,7 +15,7 @@ See `SSOT-1` for definitions, resolution owners, and notation of the four states
 
 ## RAT-2 Specification Evolution Laws and `selective formalization`
 
-As understanding matures, specifications undergo evolution moves that preserve different classes of prior conclusions (automatically classified by `ssot changes` into 10 categories / 11 enum values; see `CLI-3`):
+As understanding matures, specifications undergo evolution moves that preserve different classes of prior conclusions (automatically classified by `ssot changes` into 11 categories / 12 enum values; see `CLI-3`):
 
 | Evolution move | Meaning | Triggered by | Preserved conclusions | Recheck requirement |
 |---|---|---|---|---|

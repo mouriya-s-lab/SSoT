@@ -376,14 +376,14 @@ end right
 export async function verifyChangesConceptRelations(): Promise<Verdict> {
   return counted(async () => {
     const added = await compare(relationDesign("-- plain remark", "10"), relationDesign("-- @subset-of: left`Tag", "10"));
-    let checks = expectKinds(added.entries, { Mark: "equivalent" }, added.text);
-    assert.equal(added.entries[0]!.reason, "concept relations changed: added @subset-of left`Tag", added.text);
+    let checks = expectKinds(added.entries, { Mark: "concept-relation" }, added.text);
+    assert.equal(added.entries[0]!.reason, "added @subset-of left`Tag", added.text);
     const both = await compare(relationDesign("-- @subset-of: left`Tag", "10"), relationDesign("-- @distinct-from: left`Tag", "5"));
-    checks += expectKinds(both.entries, { Mark: "refinement" }, both.text);
-    assert.match(both.entries[0]!.reason, /; concept relations changed: added @distinct-from left`Tag, removed @subset-of left`Tag$/, both.text);
+    assert.deepEqual(both.entries.map((e) => [e.subject.name, e.kind]), [["Mark", "concept-relation"], ["Mark", "refinement"]], both.text);
+    assert.equal(both.entries[0]!.reason, "added @distinct-from left`Tag, removed @subset-of left`Tag", both.text);
     const remark = await compare(relationDesign("-- plain remark", "10"), relationDesign("-- another remark", "10"));
     checks += expectKinds(remark.entries, {}, remark.text);
-    return checks + 2;
+    return checks + 3;
   });
 }
 

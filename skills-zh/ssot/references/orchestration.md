@@ -52,7 +52,7 @@ Skill 间不互调，跨切片写明 `{skill, target, reason}`，由主会话编
 | `ssot diff` | `ssot:presenter` 专用：三态 `visual semantic diff` 写入 `diff/` |
 | `ssot eval` | 原样 VDM 求值（违反实例、显式函数边界值、`law_*`） |
 | `ssot status` | 全量检查并报 `frontier` |
-| `ssot changes --base` | 对比 `<rev>` 输出 11 项英文 `ChangeKind` 并列受影响下游 |
+| `ssot changes --base` | 对比 `<rev>` 输出 12 项英文 `ChangeKind` 并列受影响下游 |
 | `ssot hotspots` | 统计 git 高频文件与协同对，反推 commit 与 issue/PR |
 
 ## ORCH-4 预览与呈现收口

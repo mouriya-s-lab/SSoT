@@ -25,6 +25,7 @@ Assumes an existing C4 baseline in `<design>` to triage what enters SSoT vs stay
    - `equivalent`, `sampled-equivalent`, `precisification-resolved`, `added`: skip re-check.
    - `refinement`: re-check `non-uniqueness witness pair` of `spec.loose`.
    - `weakening`, `incomparable`, `breaking`, `inconclusive`, `removed`: re-review listed affected modules.
+   - `concept-relation` (lists no affected items): re-review the annotated type against `VDM-3`, then judge remaining `hint.concept-flow` items.
    - `precisification-added` (lists no affected items): re-review variant owner and direct/transitive dependents under the new `precisification`.
 4. Send unreviewed slices to verify skills; after all pass and commit, sync presentation per `ORCH-4` with start commit as `--base`.
 

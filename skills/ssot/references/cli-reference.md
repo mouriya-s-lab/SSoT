@@ -23,19 +23,20 @@ Authoritative usage, options, exit codes, temporary directories, and signal hand
 
 ## CLI-3 `ssot changes` Refinement Classification and Impact Propagation
 
-`ssot changes <design> --base <rev> [--json] [--precisification <name> | --prec <name>]` compares `<rev>` against the working tree and classifies every delta into 10 categories (11 English `ChangeKind` values):
+`ssot changes <design> --base <rev> [--json] [--precisification <name> | --prec <name>]` compares `<rev>` against the working tree and classifies every delta into 11 categories (12 English `ChangeKind` values):
 
 | `ChangeKind` | Classification criteria | `affected` downstream impact |
 |---|---|---|
 | `refinement` | `pre_old => pre_new` and `pre_old /\ post_new => post_old`; `inv_new => inv_old`; `token` concretized; `struct` export added (forward only) | `null` (backward-compatible) |
 | `weakening` | Reverse refinement holds while forward is refuted (`pre` tightened or `post`/`inv` relaxed) | Lists downstream VDM and `behavior` modules |
-| `equivalent` | Both directions proved, 0-arg `value` evaluates identically, or only a type's concept relations (`VDM-3`) changed | `null` |
+| `equivalent` | Both directions proved, or 0-arg `value` evaluates identically | `null` |
 | `sampled-equivalent` | Both directions pass QuickCheck finite sampling (non-empty bindings) with no counterexample; not a full proof | `null` |
 | `incomparable` | Counterexamples found in both directions, or `value` evaluations differ | Lists downstream VDM and `behavior` modules |
 | `breaking` | Definition kind, parameter/return signature, `state` shape, or `init` changed, or `struct` export removed | Lists downstream VDM and `behavior` modules |
 | `inconclusive` | Unsamplable type, polymorphic/curried function, explicit operation body, partial sampling, not run, or empty bindings | Conservatively lists downstream VDM and `behavior` modules |
 | `precisification-resolved` | A `precisification` branch was removed (design space converged) | `null` |
 | `precisification-added` | A new `precisification` branch was added (new open candidate) | `null` |
+| `concept-relation` | A type's concept relations (`VDM-3`) were added or removed; a definition edited alongside gets its own entry | `null` |
 | `added` / `removed` | Module or exported definition added or deleted | `added`: `null`; `removed`: lists downstream |
 
 - **Evaluation rule & sampling boundary**: `explicit function`s are classified as `post RESULT = <body>`; counterexample search runs only over inputs (`state_before`/`state_after`/`result`/`value`) satisfying both old and new type `inv` predicates.

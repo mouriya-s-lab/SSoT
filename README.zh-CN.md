@@ -13,7 +13,7 @@
 | **分层 C4 结构建模与部署信任边界** | 严格五类 C4 元素（`actor`、`system`、`container`、`store`、`component`）、`metadata group` 同层分组、`#external` 宿主系统内嵌本方 `#owned` 插件的受控展开、`#untrusted` 与自定义部署信任分区、超 30 条关系的多主题分视图拆分、面向底层机制与编译器的 `mechanism-boundary mode`（支持 `metadata codeRef` 源码锚点）、极速 Rust PNG 导出（`ssot render`）以及纯看图盲审（`diagram-only review`） |
 | **VDM-SL 跨模块值代数与模块边界契约** | 无状态跨模块 `theory module`（`types` + `inv`、纯函数、QuickCheck 检验的 `law_*` 代数定律）与 1:1 绑定叶子 `#contract` 的 `contract module`（`module state`、`ext rd`/`ext wr` `frame condition`、隐式 `pre`/`post`），原生支持 `intentional underspecification`（`token`、`opaque type`、`is not yet specified`）、静态非法状态组合与并列映射门禁（`spec.illegal-states`、`spec.split-record`、`spec.arity`）、QuickCheck `PO` 与 `spec.loose` 多解搜索，以及亚毫秒级 `ssot eval --bind` 反例与边界求值 |
 | **Quint 并发/崩溃模拟与原样 VDMJ 轨迹回放** | `ssot gen` 将可达理论类型（`on-demand lowering`）、可转换显式 VDM 函数与 `FnGraph_<fn>` `function interpretation` 类型自动生成至 `.gen/contract.qnt`；Quint `behavior module` 按 `orthogonal state decomposition`、`participant_<id>`、`epoch_<id>` 崩溃重启参与者、`val safety` 与 `val witness*` `reachability witness` 建模单 hazard 交错，强制 `zero dead-action closure`，经 4 进程确定性分片模拟后把 ITF 轨迹逐调用回放至原样 VDMJ 核验 |
-| **一等公民的设计期 `vagueness` 与演进精化分析** | 尚未拍板的设计分歧以 `@<precisification>` 并行变体文件贯穿全部载体、`explain/` 与 `diff/`，在 `materialize` 前拦截多维笛卡尔积爆炸，通过 `ssot eval --prec` 提取区分输入，并在拍板后一键 `resolve`；`ssot changes --base <rev>` 用 QuickCheck 将 VDM 变更归入 11 类 `ChangeKind` 并列出受影响下游模块，`ssot diff --base <rev>` 生成三态 `{removed, added, changed}` `visual semantic diff` |
+| **一等公民的设计期 `vagueness` 与演进精化分析** | 尚未拍板的设计分歧以 `@<precisification>` 并行变体文件贯穿全部载体、`explain/` 与 `diff/`，在 `materialize` 前拦截多维笛卡尔积爆炸，通过 `ssot eval --prec` 提取区分输入，并在拍板后一键 `resolve`；`ssot changes --base <rev>` 用 QuickCheck 将 VDM 变更归入 12 类 `ChangeKind` 并列出受影响下游模块，`ssot diff --base <rev>` 生成三态 `{removed, added, changed}` `visual semantic diff` |
 | **11 类页面的概念转译交互工作台与 Gherkin 导出** | `ssot:presenter` 将高维抽象数学形式语义单向概念转译为听众母语，写入按去注释 AST/IR SHA-256 追踪新鲜度的 `explain/[en/]` 说明层以实现认知降载，经 5 类禁词防火墙（`explain.jargon = 0`）把关并单向派生/导出 Gherkin `.feature`（`ssot gherkin`）；`ssot serve` 提供空间架构点击下钻、画布内流程步进器（`J`/`K`）、透镜与图例过滤、元素与连接检视器、带反例的具体操作/计算 `before → after` 示例表、因果切片泳道崩溃/过期消息回放、`修改前 / 对照 / 修改后` 视觉对比、移动端空间图/卡片切换、SVG 导出及唤醒主会话的节点级 Artideck 评论闭环 |
 | **可复现的原生 CLI 基准与多 Harness AI 基准** | [`benchmark/program/`](benchmark/program/README.zh-CN.md) 在 [`duckdb-10g-trace`](benchmark/program/datasets/duckdb-10g-trace/) 重载数据集上对比延迟、整树内存曲线、Apple Silicon 硬件 PMU 指标、残留子进程门禁与产物 SHA-256 一致性；[`benchmark/ai/`](benchmark/ai/README.zh-CN.md) 在冻结的 DuckDB + DuckLake 与 Element IM 快照上跨 5 种 CLI Harness（`dim`、`agy`、`claude-code`、`omp`、`autolith`）评测端到端逆向构建（D1 工具门禁 + N×N 匿名盲评）、独立 `ssot:reviewer` 与独立 `ssot:reader` |
 
@@ -574,7 +574,7 @@ Feature: Durable commit, checkpoint and crash recovery
 | `ssot diff` | `ssot:presenter` 专用：按单元指纹探测（`--base <rev> --plan --json`）、写入或清除（`--clear`）`<design>/diff/[en/]` 下的三态 `{removed, added, changed}` 视觉对照快照 |
 | `ssot eval` | 在原样 VDM 理论或契约规格中直接求值表达式（`pre_*`、`post_*`、`inv_*`、`law_*` 与显式函数），支持可重复 `--bind` 跨模块绑定 `opaque` `token`，始终输出 JSON |
 | `ssot status` | 运行全量验证并输出最高优先级待办 `frontier`（`{kind, skill, target, reason}`，支持 `--json` 与跨 `precisification` 合并） |
-| `ssot changes` | 对比 `--base <rev>` 与当前工作树，经 VDMJ QuickCheck 检验 `pre_old => pre_new`、`pre_old /\ post_new => post_old` 与 `inv_new => inv_old`，将变更归为 11 类英文 `ChangeKind` 并列出受影响下游 VDM 与 Quint 模块 |
+| `ssot changes` | 对比 `--base <rev>` 与当前工作树，经 VDMJ QuickCheck 检验 `pre_old => pre_new`、`pre_old /\ post_new => post_old` 与 `inv_new => inv_old`，将变更归为 12 类英文 `ChangeKind` 并列出受影响下游 VDM 与 Quint 模块 |
 | `ssot hotspots` | 分析 git 历史（支持合并重命名追踪与部分克隆），按修复权重排序高频文件、模块、协同改动对、修复提交及 `gh` 拉取的关联 GitHub issue/PR（输出 JSON） |
 
 ### 72 项诊断分级
@@ -647,7 +647,7 @@ SSoT 将这三层载体组织为 `top-down DAG` 单向生成与验证链，并�
 | `underspecified`（`nondeterministic`） | 单一解释、多解，每次调用均可不同 | 隐式操作与带 `or` 的 `post`；行为中每步 `nondet` | 永不消除，调用方对每种取值均须成立 |
 | `vague` | 设计者在多种候选 `precisification` 之间尚未选定 | `precisification family`（`supervaluation`）：`@<precisification>` 变体文件族；未写出的需求摘录标为 `unformalized` | 用户，设计期 `resolve` 删掉落选变体 |
 
-严禁将 `vagueness` 压成 `underspecification`（写 `token` 会把“由用户裁决”偷换为“由实现者任选”），也不猜一个值写死为 `determined`。检查器对 `determined` 求值与验证 `PO`；对 `underspecified` 在有限的候选输入中搜索反例与多解，写明试过的范围，不把未找到反例当作证明；对 `vague` 逐个 `precisification` 独立 `materialize` 检查并标出仅在部分方案出现的诊断。设计改动后，`ssot changes --base <rev>` 将每处改动分类为 11 项英文 `ChangeKind`（`refinement`、`weakening`、`equivalent`、`sampled-equivalent`、`incomparable`、`breaking`、`inconclusive`、`precisification-resolved`、`precisification-added`、`added`、`removed`），并列出受影响的下游模块。
+严禁将 `vagueness` 压成 `underspecification`（写 `token` 会把“由用户裁决”偷换为“由实现者任选”），也不猜一个值写死为 `determined`。检查器对 `determined` 求值与验证 `PO`；对 `underspecified` 在有限的候选输入中搜索反例与多解，写明试过的范围，不把未找到反例当作证明；对 `vague` 逐个 `precisification` 独立 `materialize` 检查并标出仅在部分方案出现的诊断。设计改动后，`ssot changes --base <rev>` 将每处改动分类为 12 项英文 `ChangeKind`（`refinement`、`weakening`、`equivalent`、`sampled-equivalent`、`incomparable`、`breaking`、`inconclusive`、`precisification-resolved`、`precisification-added`、`concept-relation`、`added`、`removed`），并列出受影响的下游模块。
 
 ---
 

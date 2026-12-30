@@ -236,7 +236,7 @@ const HELP: { readonly [T in HelpTopic]: CommandHelp } = {
     usage: ["changes <design> --base <rev> [--json] [--precisification <name> | --prec <name>]"],
     summary: "Compare git revision <rev> against the working tree, classify VDM refinement relations, and list affected downstream modules",
     details: [
-      "Classifies changes into refinement, weakening, equivalent, sampled-equivalent, incomparable, breaking, inconclusive, precisification-resolved, precisification-added, added, and removed.",
+      "Classifies changes into refinement, weakening, equivalent, sampled-equivalent, incomparable, breaking, inconclusive, precisification-resolved, precisification-added, concept-relation, added, and removed.",
       "Checks pre_old => pre_new, pre_old /\\ post_new => post_old, and inv_new => inv_old with VDMJ QuickCheck; weakening, incomparable, breaking, inconclusive, and removed list affected downstream VDM and behavior modules.",
       "When neither --precisification nor --prec is passed, compares all precisifications present on either side.",
     ],

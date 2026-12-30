@@ -12,7 +12,7 @@ import { fixtureGitNow, scratchRoot } from "./git-scratch";
 import { mutations as base, verifications as baseVerifications } from "./cases/base";
 import { mutations as deadline } from "./cases/deadline";
 import { mutations as concepts } from "./cases/concepts";
-import { mutations as hints } from "./cases/hints";
+import { mutations as hints, verifyProjections as verifyHintProjections } from "./cases/hints";
 import { mutations as structure, verifyStructureExport, verifyStructureProjections } from "./cases/structure";
 import { mutations as codeRef, verifyCodeRefE2E } from "./cases/code-ref";
 import { mutations as witnessError } from "./cases/witness-error";
@@ -367,6 +367,13 @@ export function buildTasks(resultsDir: string): readonly TestTask[] {
       id: "purefn-gen-names",
       run: async (): Promise<Outcome> =>
         settled("purefn-gen-names", await verifyGenNames(), () => "generated name collisions each report gen.names once without multiplying across behavior files or duplicating as compile.quint"),
+    },
+    {
+      id: "hints-projections",
+      run: async (): Promise<Outcome> => {
+        const checks = verifyHintProjections();
+        return { id: "hints-projections", expect: "-", ok: true, line: `${checks} hint and contract.body projection assertions passed` };
+      },
     },
     {
       id: "structure-projections",

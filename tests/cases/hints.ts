@@ -435,7 +435,6 @@ export function verifyProjections(): number {
       assert.deepEqual(d.subject, { kind: "element", fqn: "shop.ledger" }, `${id}: ownership`);
       assert.deepEqual(d.at, { file: location.file, line: location.line, col: location.col }, `${id}: location`);
     }
-    console.log(`ok ${id}: ${rule}=${count}`);
     checks++;
   }
   check("export-unused", "hint.export", 1, [producer]);
@@ -504,8 +503,7 @@ export function verifyProjections(): number {
   check("body-imperative-once", "contract.body", 1, [module([{ ...operation({ imperative: [location, location] }), kind: "explicit", body: "specified", bodyText: "skip" }])]);
   check("body-declarative", "contract.body", 0, [module([operation()])]);
   check("body-function", "contract.body", 1, [module([{ ...operation({ imperative: [location] }), category: "function", kind: "explicit", body: "specified", bodyText: "skip" }])]);
-  console.log(`${checks}/${checks} hints projection cases passed`);
   return checks;
 }
 
-if (import.meta.main) verifyProjections();
+if (import.meta.main) console.log(`${verifyProjections()} hints projection cases passed`);

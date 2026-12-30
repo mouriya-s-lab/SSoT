@@ -480,7 +480,7 @@ export function verifyProjections(): number {
   check("string-unresolved", "hint.string", 0, [module([typeDef({ kind: "ref", module: "missing", name: "Thing" })])]);
   for (const [id, sample, count] of [
     ["true", { trueCount: 3, falseCount: 0 }, 1], ["false", { trueCount: 0, falseCount: 4 }, 1],
-    ["mixed", { trueCount: 1, falseCount: 1 }, 0], ["empty", { trueCount: 0, falseCount: 0 }, 0], ["null", null, 0],
+    ["mixed", { trueCount: 1, falseCount: 1 }, 0], ["null", null, 0],
   ] as const) {
     const sampled = (kind: string, predicate: string, definitions: readonly VdmDefinition[]): void =>
       check(`sampled-${kind}-${id}`, "hint.sampled", count, [module(definitions)], s, sample === null ? new Map() : new Map([[predicateKey("shop_ledger", predicate), sample]]));

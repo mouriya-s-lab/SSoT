@@ -208,8 +208,9 @@ async function verifyHelp(): Promise<number> {
     }
     if (topic === "explain") {
       assert.ok(stdout.includes("<theory|contract|behavior>") && stdout.includes("--pending"), `${name}: explain help must document <theory|contract|behavior> and --pending`);
+      assert.ok(stdout.includes("bare item map") && stdout.includes("wrapper"), `${name}: explain help must document bare item map input format`);
       assert.equal(stdout.includes("explain patch"), false, `${name}: explain help must not mention removed explain patch`);
-      extraChecks += 2;
+      extraChecks += 3;
     }
     if (topic === "diff") {
       assert.ok(stdout.includes("--plan") && stdout.includes("--base") && stdout.includes("--clear"), `${name}: diff help must document --plan, --base, and --clear`);

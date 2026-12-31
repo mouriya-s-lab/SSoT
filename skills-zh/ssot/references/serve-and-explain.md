@@ -61,6 +61,7 @@
 派发 `ssot:presenter` 的时机见 `ORCH-4`，写作程序与 `explain.jargon` 禁词表见 `ssot-present`。
 
 - **查状态**：主会话可随时运行只读的 `ssot explain check <design> --json`（快速编译，不跑模拟或 QuickCheck），看 `summary.{fresh, stale, missing, orphaned, optionalMissing, jargon, naming}`、`items[]`、`jargonViolations[]` 与 `nameConflicts[]`。
+- **写入输入格式**：`ssot explain write` 接收裸条目映射 `{ "<key>": { "title", "summary"?, "description"?, "concern"?, "section"?, "quotes"?, "gherkin"? } }`，不套落盘文件的 `{ schema, carrier, module, items }` 外层包装，也不写 `version` 字段（由工具自动盖哈希）。
 - **落盘位置**：`explain/<theory|contract|behavior>/<M>.json`，英文在 `explain/en/`；带 `--prec R` 时的 `@R.json` 规则见 `READ-3.1`。
 
 ## SERVE-5 交互页面分区与 11 类页面对照

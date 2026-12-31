@@ -189,13 +189,25 @@ async function verifyBaseLifecycle(): Promise<number> {
 
     const patchFile = join(baseCopy, "tmp-ledger-patch.json");
     writeFileSync(patchFile, JSON.stringify(ledgerPatch, null, 2));
-    const [cliWriteFile, cliWriteStdin, apiWriteRes, legacyVdmReject, legacyQuintReject, wrongLayerReject] = await Promise.all([
+    const [cliWriteFile, cliWriteStdin, apiWriteRes, legacyVdmReject, legacyQuintReject, wrongLayerReject, wrapperReject, itemsOnlyWrapperReject, scalarItemReject] = await Promise.all([
       runCli(["explain", "write", baseCopy, "--lang", "zh", "contract", "shop_ledger", "--file", patchFile]),
       runCli(["explain", "write", baseCopy, "--lang", "zh", "behavior", "flow", "--stdin"], JSON.stringify(flowPatch)),
       writeExplain(baseCopy, "zh", "contract", "shop_api", apiPatch),
       runCli(["explain", "write", baseCopy, "--lang", "zh", "vdm", "shop_ledger", "--stdin"], JSON.stringify({ module: { title: "账本" } })),
       runCli(["explain", "write", baseCopy, "--lang", "zh", "quint", "flow", "--stdin"], JSON.stringify({ module: { title: "流程" } })),
       runCli(["explain", "write", baseCopy, "--lang", "zh", "theory", "shop_ledger", "--stdin"], JSON.stringify({ module: { title: "账本" } })),
+      runCli(
+        ["explain", "write", baseCopy, "--lang", "zh", "contract", "shop_ledger", "--stdin"],
+        JSON.stringify({ schema: 1, carrier: "vdm", module: "shop_ledger", items: { module: { title: "账本" } } }),
+      ),
+      runCli(
+        ["explain", "write", baseCopy, "--lang", "zh", "contract", "shop_ledger", "--stdin"],
+        JSON.stringify({ items: { module: { title: "账本" } } }),
+      ),
+      runCli(
+        ["explain", "write", baseCopy, "--lang", "zh", "contract", "shop_ledger", "--stdin"],
+        JSON.stringify({ "op:record": "记账" }),
+      ),
     ]);
     rmSync(patchFile);
     check(cliWriteFile.code === 0, `expected exit 0 on explain write --file, got ${cliWriteFile.code}: ${cliWriteFile.stdout}`);
@@ -205,6 +217,18 @@ async function verifyBaseLifecycle(): Promise<number> {
     check(legacyVdmReject.code === 2, `legacy carrier 'vdm' must be rejected with exit 2, got ${legacyVdmReject.code}`);
     check(legacyQuintReject.code === 2, `legacy carrier 'quint' must be rejected with exit 2, got ${legacyQuintReject.code}`);
     check(wrongLayerReject.code === 2, `mismatched layer 'theory' for contract module must be rejected with exit 2, got ${wrongLayerReject.code}`);
+    check(
+      wrapperReject.code === 2 && wrapperReject.stdout.includes("bare item map") && wrapperReject.stdout.includes("wrapper"),
+      `wrapped sidecar JSON must explain bare item map shape: ${wrapperReject.stdout}`,
+    );
+    check(
+      itemsOnlyWrapperReject.code === 2 && itemsOnlyWrapperReject.stdout.includes("bare item map") && itemsOnlyWrapperReject.stdout.includes("wrapper"),
+      `items-only wrapped JSON must explain bare item map shape: ${itemsOnlyWrapperReject.stdout}`,
+    );
+    check(
+      scalarItemReject.code === 2 && scalarItemReject.stdout.includes('overlay item "op:record" must be a JSON object'),
+      `non-object overlay entry must name item key cleanly: ${scalarItemReject.stdout}`,
+    );
 
     const ledgerSidecar = readExplainSidecar(baseCopy, "zh", "vdm", "shop_ledger") as ExplainSidecarFile;
     const expectedRecordVer = initialReport.items.find((i) => i.module === "shop_ledger" && i.key === "op:record")!.currentVersion;

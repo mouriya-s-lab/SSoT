@@ -173,6 +173,7 @@ const IO_TASKS: ReadonlySet<string> = new Set([
   "reading-serve",
   "implicit-init-views",
   "changes-law-timeout",
+  "struct-view-size-serve",
 ]);
 const BROWSER_TASKS: ReadonlySet<string> = new Set([
   "serve-viewer",

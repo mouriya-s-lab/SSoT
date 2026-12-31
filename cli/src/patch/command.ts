@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
-import { replaceFile } from "../files";
+import { VIEW_SIZE_WAIVER, replaceFile } from "../files";
 import { dirname, join, resolve } from "node:path";
 import { assertNever, format } from "../diag";
 import { type JsonLike, isJsonObject } from "../json";
@@ -294,7 +294,7 @@ async function planDiff(
       console.log(`error: failed to extract design at ${base}: ${extractedBase}`);
       return { kind: "discard", value: 2 };
     }
-    const dirty = uncommittedFiles(repository, ignoredForDiff);
+    const dirty = uncommittedFiles(repository, (rel) => rel !== VIEW_SIZE_WAIVER && ignoredForDiff(rel));
     let headSourceDir = options.design;
     if (dirty.length > 0) {
       const headDir = join(dir, "head");

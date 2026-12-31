@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { cpSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { type C4DeploymentPlacement, type C4Element, type C4View, type Structure, c4Files, compileLikeC4 } from "../../cli/src/compile/likec4";
 import { readC4 } from "../../cli/src/native";
 import { classifyIcon } from "../../cli/src/render/icon";
 import { renderOrder } from "../../cli/src/site";
 import { structureRules } from "../../cli/src/rules/structure";
-import { runSsot } from "../cli-exec";
-import { scratchDir } from "../git-scratch";
+import { runSsot, startSsotServe } from "../cli-exec";
+import { fixtureGitNow, scratchDir } from "../git-scratch";
 import type { Edit, Mutation } from "../mutations";
 import { type Verdict, guarded } from "../verdict";
 
@@ -17,6 +18,7 @@ const LEDGER = "contract/shop.ledger.vdmsl";
 const top = "  user = actor 'User'";
 const view = "  view shopLayer of shop {";
 const deployed = "  deployment view deployed {\n    include coreNet.**";
+const WAIVER = ".view-size-waiver";
 const layer = "  view shopLayer of shop {\n    include *\n  }";
 const lines = (count: number, line: (n: number) => string): string => Array.from({ length: count }, (_, n) => line(n + 1)).join("\n");
 
@@ -31,6 +33,8 @@ const manyHosts = (count: number): readonly Edit[] => [
   { file: C4, find: "deployment {", replace: `deployment {\n${lines(count, (n) => `  host h${n} {\n    instanceOf shop.api\n    instanceOf shop.ledger\n  }`)}` },
   { file: C4, find: deployed, replace: `${deployed}\n${lines(count, (n) => `    include h${n}.**`)}` },
 ];
+
+const waive = (views: string): Edit => ({ file: WAIVER, find: null, replace: views });
 
 const twoLayers = (orders: string, reports: string): Edit => ({
   file: C4, find: layer, replace: `  view shopAudit of shop {\n    ${reports}\n  }\n  view shopOrders of shop {\n    ${orders}\n  }`,
@@ -271,6 +275,14 @@ export const mutations: readonly Mutation[] = [
     outputExcludes: ["/struct.view-size]"],
   },
   {
+    id: "struct-view-size-waived", expect: "struct.view-size", description: "element and deployment views listed in .view-size-waiver may exceed the limit", regen: true, expectPass: true,
+    edits: [...fanOut(29), ...manyHosts(30), waive("\n  shopLayer  \r\n\ndeployed\n")], outputExcludes: ["/struct.view-size]"],
+  },
+  {
+    id: "struct-view-size-waiver-unlisted", expect: "struct.view-size", description: "the waiver exempts only the views it lists", regen: true,
+    edits: [...fanOut(29), ...manyHosts(30), waive("shopLayer\n")], outputIncludes: ["view 'deployed' draws 31 relations"], outputExcludes: ["view 'shopLayer'"],
+  },
+  {
     id: "struct-views-several", expect: "struct.views", description: "splitting one element across two views that jointly cover all direct children and relations passes", regen: true, expectPass: true,
     edits: [splitShop, mailed], outputExcludes: ["/struct.views]"],
   },
@@ -352,9 +364,9 @@ export const mutations: readonly Mutation[] = [
 export function verifyStructureProjections(): number {
   const index: C4View = { id: "index", type: "element", viewOf: null, title: null, description: "", nodes: [], edges: [], deployment: null, writtenRules: [], declared: true, at: null };
   const structure: Structure = { elements: new Map(), deployments: new Map(), relations: [], views: [index, index], viewBlockRules: [], codeRefEntries: [], spec: { elementKinds: [], relationKinds: [], tags: [] } };
-  const viewDiagnostics = (s: Structure): number => structureRules(s).filter((d) => d.rule === "struct.views").length;
+  const viewDiagnostics = (s: Structure): number => structureRules(s, new Set()).filter((d) => d.rule === "struct.views").length;
   assert.equal(viewDiagnostics(structure), 1, "duplicate projected index");
-  assert.equal(structureRules({ ...structure, views: [index] }).length, 0, "unique projected index");
+  assert.equal(structureRules({ ...structure, views: [index] }, new Set()).length, 0, "unique projected index");
   assert.equal(viewDiagnostics({ ...structure, views: [{ ...index, writtenRules: [{ kind: "autoLayout", at: null }] }] }), 1, "written layout rule");
   assert.equal(viewDiagnostics({ ...structure, views: [index], viewBlockRules: [{ kind: "globalStyle", at: null }] }), 1, "block style rule");
   const scoped = (id: string, viewOf: string): C4View => ({ ...index, id, viewOf });
@@ -363,7 +375,7 @@ export function verifyStructureProjections(): number {
   const gadget: C4Element = { fqn: "gadget", title: "gadget", description: "", kind: "system", technology: null, icon: null, parent: null, children: [], tags: [], metadata: {}, at: null };
   const host = (icon: string | null): C4DeploymentPlacement => ({ kind: "node", id: "host", title: "host", nodeKind: "host", icon, parent: null, tags: [], description: "", technology: null });
   const iconMessages = (icon: string | null): string[] =>
-    structureRules({ ...structure, views: [index], elements: new Map([[gadget.fqn, { ...gadget, icon }]]), deployments: new Map([[host(icon).id, host(icon)]]) })
+    structureRules({ ...structure, views: [index], elements: new Map([[gadget.fqn, { ...gadget, icon }]]), deployments: new Map([[host(icon).id, host(icon)]]) }, new Set())
       .filter((d) => d.rule === "compile.c4" && d.severity === "error").map((d) => d.message);
   assert.deepEqual(["tech:go", "aws:lambda", "none", null, "https://example.com/go.png"].flatMap(iconMessages), [], "drawable icons");
   const unsupported = iconMessages("md:home");
@@ -372,6 +384,44 @@ export function verifyStructureProjections(): number {
   assert.ok(missing.length === 2 && missing.every((m) => m.includes("tech:no-such-icon") && m.includes("no-such-icon")), `missing name: ${missing.join(" | ")}`);
   assert.deepEqual(["tech:go", "md:home", "tech:no-such-icon", "https://example.com/go.png"].map((text) => classifyIcon(text).kind), ["icon", "unsupported", "missing", "icon"]);
   return 9;
+}
+
+async function until(ready: () => boolean, what: () => string): Promise<void> {
+  const end = Date.now() + 120_000;
+  while (Date.now() < end) {
+    if (ready()) return;
+    await sleep(20);
+  }
+  assert.fail(`timed out waiting for ${what()}`);
+}
+
+export function verifyViewSizeWaiverServe(): Promise<Verdict> {
+  return guarded(async (ok) => {
+    const project = scratchDir("ssot-view-size-serve-"), design = join(project, "design");
+    fixtureGitNow(project, ["init", "-q"]);
+    cpSync(join(import.meta.dirname, "..", "base"), design, { recursive: true });
+    const model = join(design, C4), waiver = join(design, WAIVER);
+    writeFileSync(model, fanOut(29).reduce((text, e) => text.replace(e.find!, () => e.replace), readFileSync(model, "utf8")));
+    const server = startSsotServe([design, "--lang", "en"]);
+    const rebuilt = async (marker: "redrawn:" | "build failed;", times: number, after: string): Promise<void> => {
+      await until(() => server.exitCode() !== null || server.output().split(marker).length > times, () => `${marker} after ${after}:\n${server.output()}`);
+      ok(server.exitCode() === null, `ssot serve exited after ${after}:\n${server.output()}`);
+    };
+    try {
+      await rebuilt("build failed;", 1, "start without a waiver");
+      writeFileSync(waiver, "shopLayer\n");
+      await rebuilt("redrawn:", 1, "adding the waiver");
+      writeFileSync(waiver, "index\n");
+      await rebuilt("build failed;", 2, "editing the waiver");
+      writeFileSync(waiver, "shopLayer\n");
+      await rebuilt("redrawn:", 2, "restoring the waiver");
+      rmSync(waiver);
+      await rebuilt("build failed;", 3, "removing the waiver");
+    } finally {
+      await server.stop();
+      rmSync(project, { recursive: true, force: true });
+    }
+  });
 }
 
 export function verifyStructureExport(): Promise<Verdict> {
@@ -388,12 +438,14 @@ export function verifyStructureExport(): Promise<Verdict> {
       return dir;
     };
     try {
-      for (const [count, code] of [[28, 0], [29, 1]] as const) {
-        const out = join(root, `png-${count}`);
-        const r = await runSsot(["render", design(`size-${count}`, fanOut(count)), "--out", out]);
+      for (const [name, count, waiver, code] of [["size-30", 28, null, 0], ["size-31", 29, null, 1], ["size-31-waived", 29, "shopLayer\n", 0], ["size-31-other-waived", 29, "index\n", 1]] as const) {
+        const out = join(root, `png-${name}`);
+        const dir = design(name, fanOut(count));
+        if (waiver !== null) writeFileSync(join(dir, WAIVER), waiver);
+        const r = await runSsot(["render", dir, "--out", out]);
         const pictures = existsSync(out) ? readdirSync(out).filter((f) => f.endsWith(".png")) : [];
-        ok(r.code === code && r.out.includes("struct.view-size") === (code === 1), `render with ${count + 2} relations should exit ${code}:\n${r.out}`);
-        ok(code === 0 ? pictures.length === 3 : pictures.length === 0, `render with ${count + 2} relations exported: ${pictures.join(", ") || "none"}`);
+        ok(r.code === code && r.out.includes("struct.view-size") === (code === 1), `render ${name} should exit ${code}:\n${r.out}`);
+        ok(code === 0 ? pictures.length === 3 : pictures.length === 0, `render ${name} exported: ${pictures.join(", ") || "none"}`);
       }
       const dir = join(design("owned", [ownedTag, hosted("#owned"), ...hostedViews("include *, tern.plugin")]), "structure");
       const [compiled, reading] = [await compileLikeC4(dir), await readC4(c4Files(dir))];

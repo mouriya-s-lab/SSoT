@@ -114,9 +114,12 @@
 3. **清理派生文件**：运行 `ssot gen <design>`，重写共用 `.gen/structure.json`、`.gen/contract.qnt` 并自动清除陈旧 `.gen/*@*`。
 4. **回归验证与呈现同步**：运行 `ssot check <design>` 确认零错误（`ssot changes --base <rev>` 将被删分支定类为 `precisification-resolved`，新增分支定类为 `precisification-added`，见 CLI-3），随后派 `ssot:presenter` 按 SERVE-4 同步 `explain/` 并刷新主会话 `ssot serve`。
 
-## READ-6 超限图的拆分候选
+## READ-6 超限图的拆分与授权不拆
 
-任何一张图报 `struct.view-size` 时执行本程序。怎样拆由用户定，写作者只出候选；两种拆法及适用条件见 `C4-4`。
+任何一张图报 `struct.view-size` 时执行本程序。怎样拆、是否授权某张图不拆，都由用户定，写作者只出候选；两种拆法及适用条件见 `C4-4`。
+
+> [!WARNING]
+> 未经用户对所加每个视图 id 的授权，严禁写 `<design>/.view-size-waiver`。
 
 ### READ-6.1 写候选
 
@@ -142,10 +145,12 @@
 - 代价：<新增、删除、改名或移动的元素；FQN 改变的 contract module 与接入它的 behavior module；无则写「无」>
 ```
 
-### READ-6.3 用户选定与收口
+### READ-6.3 用户决定与收口
 
-1. 主会话为每个候选启动 `ssot serve <design> --prec <name>`（`SERVE-1.1`），把各候选的链接与上面四项一起交给用户，请用户看图选定。主会话可说明取舍，不代为决定。
-2. 用户都不接受时，按意见重写候选。
+1. 主会话为每个候选启动 `ssot serve <design> --prec <name>`（`SERVE-1.1`），把各候选的链接与上面四项一起交给用户。
+2. 在候选之外给出「授权不拆」选项，逐个列出超限视图 id 与关系条数。主会话可说明取舍，不代为决定。
+3. 用户对任一视图授权不拆时，按 `READ-6.4` 执行。
+4. 用户未授权且不接受任何候选时，按意见重写候选。
 
 用户选定后依次收口。选中的候选可能改了契约名，此时达不到 `READ-5` 第 4 步的零错误，所以只用它的第 1 至 3 步：
 
@@ -154,3 +159,11 @@
 3. 把结构切片送评审，改到放行。
 4. FQN 改变的契约模块按 `WLVL-3` 移交，接入它的行为模块随后改导入，各自评审，直到 `ssot check` 零错误。
 5. 最后按 `ORCH-4` 派 `ssot:presenter`。
+
+### READ-6.4 授权不拆
+
+1. 删除全部拆分候选的 `@<precisification>` 文件，运行 `ssot gen <design>`。
+2. 把每个获授权的视图 id 写入 `<design>/.view-size-waiver`，每行一个。
+3. 运行 `ssot check <design>`。
+4. 未列出的视图仍报 `struct.view-size` 时，为它们重新执行 `READ-6.1`。
+5. 否则 `git commit`，照常把结构切片送评审（`ORCH-2`）。

@@ -192,7 +192,7 @@ function anchorRules(
           "hint.participant-anchor",
           subject,
           at(p),
-          `${PARTICIPANT}${p.id} is anchored to '${anchor.fqn}' and uses contract '${c}', but C4 draws no relation from '${anchor.fqn}' to '${c}' at any level; check the anchor and the relation`,
+          `${PARTICIPANT}${p.id} is anchored to '${anchor.fqn}' and uses contract '${c}', but C4 draws no relation from '${anchor.fqn}' to '${c}' at any level; correct the anchor, or add the relation in C4 if the architecture has this access; do not switch to '// @environment' to silence this`,
           "info",
         ));
       }

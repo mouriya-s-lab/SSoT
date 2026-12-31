@@ -23,7 +23,7 @@ hide: true
 ## WBEH-1 写作步骤
 
 1. 确认该 `falsifiable hazard` 需要跨模块交错或崩溃收束、单个契约挡不住；不成立时走 `SSOT-4` 的 `deletion path`。
-2. 按 `QNT-1`、`QNT-2` 写头指令、导入与状态划分，按 `QNT-3` 选函数写法，按 `QNT-4` 写动作、`participant_<id>`、`epoch_<id>` 与外围环境。
+2. 按 `QNT-1`、`QNT-2` 写头指令、导入与状态划分，按 `QNT-3` 选函数写法，按 `QNT-4` 写动作、`participant_<id>` 及其 C4 对应、`epoch_<id>` 与外围环境。
 3. 按 `QNT-5` 写 `safety`，为每条性质涉及的关键交错各写一个 `val witness*`。
 4. `reason` 含 `vague` 候选时写 `@<precisification>` 变体（`READ-2`）。
 

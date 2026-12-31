@@ -77,9 +77,9 @@ function verifyTrace(): void {
     locale: "zh",
     module: "toy",
     participants: [
-      { id: "sender", name: "发送方", actions: ["send", "idle"], run: "epoch" },
-      { id: "receiver", name: "接收方", actions: ["peek", "accept"], run: null },
-      { id: "env", name: "崩溃环境", actions: ["crash"], run: null },
+      { id: "sender", name: "发送方", anchor: { kind: "unstated" }, actions: ["send", "idle"], run: "epoch" },
+      { id: "receiver", name: "接收方", anchor: { kind: "unstated" }, actions: ["peek", "accept"], run: null },
+      { id: "env", name: "崩溃环境", anchor: { kind: "environment" }, actions: ["crash"], run: null },
     ],
     composition: { module: "toy", dispatch: { kind: "dispatch" }, contractTypedVars: [], nodes: [], edges: [
       { kind: "put", step: "send", wire: "box" }, { kind: "take", wire: "box", step: "accept" },

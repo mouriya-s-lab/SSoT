@@ -23,7 +23,7 @@ hide: true
 ## WBEH-1 Authoring Procedure
 
 1. Confirm the `falsifiable hazard` requires cross-module interleaving or crash convergence unblocked by one contract; else run `deletion path` (`SSOT-4`).
-2. Write directives, imports, and state split (`QNT-1`, `QNT-2`), function encodings (`QNT-3`), and actions, `participant_<id>`, `epoch_<id>`, and peripheral env (`QNT-4`).
+2. Write directives, imports, and state split (`QNT-1`, `QNT-2`), function encodings (`QNT-3`), and actions, `participant_<id>` + C4 anchor, `epoch_<id>`, and peripheral env (`QNT-4`).
 3. Write `safety` (`QNT-5`) and one `val witness*` per key interleaving in every safety property.
 4. IF `reason` includes `vague` candidates, author `@<precisification>` variants (`READ-2`).
 

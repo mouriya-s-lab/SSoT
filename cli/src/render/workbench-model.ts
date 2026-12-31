@@ -6,7 +6,7 @@ import type { BlockedModule } from "../explore/gate";
 import type { AuthoredGherkinFeature } from "../explain";
 import { type Diagnostic, assertNever } from "../diag";
 import type { Locale } from "../locale";
-import { CODE_REF_METADATA, TAG_EXTERNAL, elementCodeRefs, hasTag, isBusiness, isExternal, moduleNameOf, parseElementKind, within } from "../model";
+import { CODE_REF_METADATA, TAG_EXTERNAL, elementCodeRefs, hasTag, isBusiness, isExternal, parseElementKind, within } from "../model";
 import type { Participant } from "../participants";
 import { compareReqIds, reqIdsIn } from "../reqrefs";
 import type {

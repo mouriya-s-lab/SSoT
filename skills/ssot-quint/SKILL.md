@@ -35,7 +35,7 @@ module cancellation {
 
 - **Partition `state variable`s by `orthogonal state decomposition`**: Each `var` (updated via `primed next-state` `v'`) captures one orthogonal lifecycle dimension. Separate two roles:
   - **`contract module`** (`design/contract/<fqn>.vdmsl`): `contract state variable` uses `.gen/contract.qnt`'s state type and changes only on its `Call variant` (`stuttering invariance` otherwise).
-  - **`participant` (incl. `environment actor`)**: Intra-process steps, callers, `in-flight message channel`s, and crash environments declare types/vars locally—never fake them as C4/VDM elements or new `contract module`s.
+  - **`participant` (incl. `environment actor`)**: Intra-process steps, callers, `in-flight message channel`s, and crash environments declare types/vars locally; never add C4 elements or `contract module`s.
 - **Minimal contracts & evidenced faults**: Connect only contracts for `// @hazard:`. Add crash, reordering, or reentrancy `environment actor`s only when triggering that `falsifiable hazard` or evidenced by hotspot commits/issues—never assume arbitrary peer hostility.
 - **`causal step chaining` & fault-lifecycle split**: Split `var`s by `causal token` handoff and crash survival (`participant-local state`/`handoff set`s clear on crash; `in-flight message channel`s and persistent `contract state variable`s survive). Each step pops from input `handoff set`, calls a contract op, and inserts into next `handoff set`:
 
@@ -137,13 +137,17 @@ Encode each behavior-side function or outcome by its `specification determinacy`
 - **`participant_<id>` & `epoch_<id>`**: Map every named action in `step` to one `participant_<id>`. For crash-restarting `participant`s, add `val epoch_<id> = <int var>`. Crash/fault `environment actor`s are also `participant`s:
 
 ```quint
+  // @element: buyer
   pure val participant_buyer = Set("placeOrder", "requestCancel")
+  // @element: checkout.service
   pure val participant_orderService = Set("startItem", "sendReserve", "fulfillCommit", "fulfillSettle",
     "beginCancel", "serviceLost", "cancelRelease", "cancelSettle", "cancelAnchor")
   val epoch_orderService = epoch
+  // @environment
   pure val participant_crashEnv = Set("crash")
 ```
 
+- **C4 anchor above new `participant_<id>`**: `// @element: <fqn>` (it or its parts do all actions; sharable; else nearest common ancestor or split) or `// @environment` (not in C4); omit if unsure.
 - **Top-level `step` forms**: Only two: top-level `any { ... }` whose branches are named actions or `all { guard, namedAction(...) }`, or one direct named action (`action step = doTouch`). Reject `all { a, b }`, `if ... else`, inline `all` assignments, wrapping inside another `any`, or `participant_* = Set("step")`.
 - **Action-name matching**: `participant_<id>` names must match the first action in each `step` `any` branch (`requestCancel` in `all { roll == 1, requestCancel(o) }`), matching ITF `mbt::actionTaken`.
 - **`zero dead-action closure`**: Full check only: every named action in `step` must fire >= 1 time across simulation and `reachability witness` traces. Fix 0-hit `dead action`s by removing them, fixing unsatisfiable guards, or adding a `val witness*`.

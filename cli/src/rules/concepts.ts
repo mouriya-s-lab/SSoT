@@ -1,7 +1,7 @@
 import { type QuintModule, compiledIrOf } from "../compile/quint";
 import { type VdmDefinition, type VdmModule, type VdmProject, vdmPosition } from "../compile/vdm";
 import { type Concepts, conceptsOf, typeKey } from "../concepts";
-import { type Diagnostic, type Subject, diag } from "../diag";
+import { type Diagnostic, type Subject, assertNever, diag } from "../diag";
 import { type Json, type JsonObject, array, id, object } from "../quint-ir";
 
 export interface ConceptInput {
@@ -32,8 +32,10 @@ function homonymRules(i: ConceptInput, concepts: Concepts): Diagnostic[] {
     }
   const out: Diagnostic[] = [];
   for (const [name, group] of byName) {
-    const open = group.filter((a) => group.some((b) => a !== b && !usesType(a.module, b.module, name) && !usesType(b.module, a.module, name) &&
-      concepts.relate(typeKey(a.module.name, name), typeKey(b.module.name, name)) === "unstated"));
+    const keys = group.map((d) => typeKey(d.module.name, name));
+    const settled = (a: string, b: string): boolean =>
+      concepts.passing(a, b) !== "unstated" || keys.some((owner) => concepts.definedFrom(a, owner) && concepts.definedFrom(b, owner));
+    const open = group.filter((a, i) => group.some((b, j) => i !== j && !usesType(a.module, b.module, name) && !usesType(b.module, a.module, name) && !settled(keys[i]!, keys[j]!)));
     const first = open[0];
     if (first === undefined) continue;
     out.push(diag("hint.concept-homonym", i.subjectOf(first.module.name), vdmPosition(first.definition.location),
@@ -44,19 +46,38 @@ function homonymRules(i: ConceptInput, concepts: Concepts): Diagnostic[] {
 
 function relationRules(i: ConceptInput, concepts: Concepts): Diagnostic[] {
   return concepts.annotated.flatMap(({ module, definition, notes }) => {
-    const report = (message: string): Diagnostic => diag("hint.concept-relation", i.subjectOf(module.name), vdmPosition(definition.location), message, "info");
-    if (definition.category !== "type") return [report(`a concept relation is written above the ${definition.category} definition here, but it only applies to a type definition`)];
+    const subject = i.subjectOf(module.name), at = vdmPosition(definition.location);
+    const reject = (message: string): Diagnostic => diag("spec.concept-relation", subject, at, message);
+    if (definition.category !== "type") return [reject(`a concept relation is written above the ${definition.category} definition here, but it only applies to a type definition`)];
     const key = typeKey(module.name, definition.name);
     return [
-      ...notes.malformed.map((text) => report(`${key}: cannot read '${text}'; write '-- @same-as: <module>\`<Type>', '@subset-of' or '@distinct-from', separating several targets with commas`)),
-      ...notes.claims.flatMap((claim) =>
-        claim.target === key
-          ? [report(`${key}: @${claim.relation} names the type itself`)]
-          : !concepts.types.has(claim.target)
-            ? [report(`${key}: @${claim.relation} names ${claim.target}, but no module declares that type`)]
-            : concepts.contradicts(key, claim)
-              ? [report(`${key}: @distinct-from ${claim.target} contradicts another annotation or type alias that relates the two`)]
-              : []),
+      ...notes.malformed.map((text) => reject(`${key}: cannot read '${text}'; write '-- @same-as: <module>\`<Type>', '@subset-of' or '@distinct-from', separating several targets with commas`)),
+      ...notes.claims.flatMap((claim) => {
+        if (claim.target === key) return [reject(`${key}: @${claim.relation} names the type itself`)];
+        if (!concepts.types.has(claim.target)) return [reject(`${key}: @${claim.relation} names ${claim.target}, but no module declares that type`)];
+        switch (claim.relation) {
+          case "same-as":
+            return [];
+          case "subset-of":
+            return concepts.mutualSubset(key, claim.target)
+              ? [diag("hint.concept-relation", subject, at, `${key} and ${claim.target} are each a subset of the other, so they are treated as the same concept; if that is intended, write '-- @same-as: ${claim.target}' instead`, "info")]
+              : [];
+          case "distinct-from": {
+            const conflict = concepts.conflict(key, claim.target);
+            if (conflict === null) return [];
+            switch (conflict.kind) {
+              case "related":
+                return [reject(`${key}: @distinct-from ${claim.target} contradicts another annotation or type alias that relates the two`)];
+              case "shared-subset":
+                return [reject(`${key}: @distinct-from ${claim.target} says the two share no value, but ${conflict.type} is a subset of both`)];
+              default:
+                return assertNever(conflict);
+            }
+          }
+          default:
+            return assertNever(claim.relation);
+        }
+      }),
     ];
   });
 }
@@ -66,16 +87,19 @@ interface Typedef {
   readonly type: JsonObject;
 }
 
+type Mixing = "distinct" | "merged" | "narrows" | "unstated";
+type Meet = "pass" | "compare";
+
 interface Meeting {
   readonly left: string;
   readonly right: string;
-  readonly stated: boolean;
+  readonly mixing: Mixing;
   readonly sites: Map<string, Set<string>>;
 }
 
-const FIRST_ARGUMENT: ReadonlySet<string> = new Set(["filter", "put", "set", "setBy", "with", "tail", "append", "slice", "replaceAt", "select"]);
-const JOINED: ReadonlySet<string> = new Set(["Set", "List", "union", "intersect", "exclude", "concat"]);
-const MATCHED: ReadonlySet<string> = new Set([...JOINED, "assign", "eq", "neq", "subseteq"]);
+const FIRST_ARGUMENT: ReadonlySet<string> = new Set(["filter", "put", "set", "setBy", "with", "tail", "append", "slice", "replaceAt", "select", "exclude"]);
+const MERGED: ReadonlySet<string> = new Set(["Set", "List", "Map", "union", "concat", "ite", "matchVariant"]);
+const COMPARED: ReadonlySet<string> = new Set(["eq", "neq", "subseteq", "intersect", "exclude"]);
 const ELEMENT: ReadonlySet<string> = new Set(["oneOf", "chooseSome", "getOnlyElement", "flatten", "nth", "head"]);
 const OVER_ELEMENTS: ReadonlySet<string> = new Set(["map", "filter", "exists", "forall", "mapBy", "select"]);
 
@@ -138,17 +162,58 @@ class Meetings {
     if (d !== null && at !== null) this.definitions.set(at, d);
   }
 
-  private unfold(type: JsonObject | null): { readonly keys: readonly string[]; readonly type: JsonObject } | null {
-    const keys: string[] = [];
+  private unfold(type: JsonObject | null): { readonly concepts: readonly string[]; readonly type: JsonObject } | null {
+    let concept: string | null = null;
     let at = type;
     while (at?.kind === "const") {
       const target = id(this.table[String(id(at))]);
       const def = target === null ? undefined : this.typedefs.get(target);
       if (def === undefined) return null;
-      if (def.key !== null) keys.push(def.key);
+      concept ??= def.key;
       at = def.type;
     }
-    return at === null ? null : { keys, type: at };
+    if (at === null) return null;
+    const joined = at.kind === "joined" ? object(at.type) : null;
+    return joined === null
+      ? { concepts: concept === null ? [] : [concept], type: at }
+      : { concepts: (array(at.concepts) ?? []).filter((c) => typeof c === "string"), type: joined };
+  }
+
+  private outermost(concepts: readonly string[], within: (a: string, b: string) => boolean): readonly string[] {
+    return [...new Set(concepts)].filter((c, _, all) => !all.some((d) => d !== c && within(c, d) && (!within(d, c) || d < c))).sort();
+  }
+
+  private join(a: JsonObject | null, b: JsonObject | null, within: (a: string, b: string) => boolean): JsonObject | null {
+    if (a === null || a === b) return b;
+    if (b === null) return a;
+    const x = this.unfold(a), y = this.unfold(b);
+    if (x === null || y === null || x.type.kind !== y.type.kind) return null;
+    const inner = (name: "elem" | "arg" | "res"): JsonObject | null => this.join(object(x.type[name]), object(y.type[name]), within);
+    switch (x.type.kind) {
+      case "str":
+      case "int":
+        return { kind: "joined", concepts: this.outermost([...x.concepts, ...y.concepts], within), type: x.type };
+      case "set":
+      case "list":
+        return { kind: x.type.kind, elem: inner("elem") };
+      case "fun":
+        return { kind: "fun", arg: inner("arg"), res: inner("res") };
+      case "rec":
+      case "tup":
+      case "sum": {
+        const left = this.fields(x.type), right = this.fields(y.type);
+        return {
+          kind: x.type.kind,
+          fields: row([...new Set([...left.keys(), ...right.keys()])].map((name) => ({ fieldName: name, fieldType: this.join(left.get(name) ?? null, right.get(name) ?? null, within) }))),
+        };
+      }
+      default:
+        return a;
+    }
+  }
+
+  private widest(nodes: readonly Json[]): JsonObject | null {
+    return nodes.reduce<JsonObject | null>((type, node) => this.join(type, this.infer(node), this.concepts.within), null);
   }
 
   private part(type: JsonObject | null, name: "elem" | "arg" | "res"): JsonObject | null {
@@ -161,14 +226,6 @@ class Meetings {
       const f = object(entry);
       return typeof f?.fieldName === "string" ? [[f.fieldName, object(f.fieldType)] as const] : [];
     }));
-  }
-
-  private firstKnown(nodes: readonly Json[]): JsonObject | null {
-    for (const node of nodes) {
-      const type = this.infer(node);
-      if (type !== null) return type;
-    }
-    return null;
   }
 
   private apply(node: Json | undefined, args: readonly (JsonObject | null)[]): JsonObject | null {
@@ -223,16 +280,16 @@ class Meetings {
     switch (op) {
       case "Set":
       case "List": {
-        const elem = this.firstKnown(args);
+        const elem = this.widest(args);
         return elem === null ? null : { kind: op === "Set" ? "set" : "list", elem };
       }
       case "union":
-      case "intersect":
-      case "exclude":
       case "concat":
-        return this.firstKnown(args);
+        return this.widest(args);
+      case "intersect":
+        return this.join(first, this.infer(args[1]), (a, b) => this.concepts.within(b, a));
       case "ite":
-        return this.firstKnown(args.slice(1));
+        return this.widest(args.slice(1));
       case "powerset":
         return first === null ? null : { kind: "set", elem: first };
       case "keys":
@@ -243,7 +300,7 @@ class Meetings {
         return { kind: "set", elem: { kind: "fun", arg: this.part(first, "elem"), res: this.part(this.infer(args[1]), "elem") } };
       case "Map":
       case "setToMap": {
-        const pair = this.fields(op === "Map" ? first : this.part(first, "elem"));
+        const pair = this.fields(op === "Map" ? this.widest(args) : this.part(first, "elem"));
         return { kind: "fun", arg: pair.get("0") ?? null, res: pair.get("1") ?? null };
       }
       case "fold":
@@ -267,7 +324,7 @@ class Meetings {
         let result: JsonObject | null = null;
         for (let n = 1; n + 1 < args.length; n += 2) {
           const branch = this.apply(args[n + 1], [variants.get(text(args[n]) ?? "") ?? null]);
-          result ??= branch;
+          result = this.join(result, branch, this.concepts.within);
         }
         return result;
       }
@@ -276,15 +333,15 @@ class Meetings {
     }
   }
 
-  private visit(node: Json | undefined): void {
+  private visit(node: Json | undefined, merging = false): void {
     const list = array(node);
-    if (list !== null) return list.forEach((x) => this.visit(x));
+    if (list !== null) return list.forEach((x) => this.visit(x, merging));
     const n = object(node);
     if (n === null) return;
     if (n.kind === "def") {
       const annotation = object(n.typeAnnotation), expr = object(n.expr);
-      if (annotation?.kind === "oper") this.meet(this.infer(expr?.expr), object(annotation.res), String(n.name));
-      else if (annotation !== null) this.meet(this.infer(expr ?? undefined), annotation, String(n.name));
+      if (annotation?.kind === "oper") this.meet(this.infer(expr?.expr), object(annotation.res), String(n.name), "pass");
+      else if (annotation !== null) this.meet(this.infer(expr ?? undefined), annotation, String(n.name), "pass");
       return this.visit(n.expr);
     }
     if (n.kind === "lambda") return this.visit(n.expr);
@@ -295,77 +352,106 @@ class Meetings {
     }
     if (n.kind !== "app" || typeof n.opcode !== "string") return;
     const args = array(n.args) ?? [];
-    this.infer(n);
+    const type = this.infer(n);
     const d = this.declarationOf(n);
+    const merges = d === null && MERGED.has(n.opcode);
+    if (merges && !merging) this.mixed(type, n.opcode);
     if (d !== null) {
       const annotation = object(d.typeAnnotation), params = array(object(d.expr)?.params) ?? [];
       const expected = annotation?.kind === "oper" ? array(annotation.args) ?? [] : params.map((p) => object(p)?.typeAnnotation ?? null);
-      args.forEach((a, i) => this.meet(this.infer(a), object(expected[i]), String(n.opcode)));
+      args.forEach((a, i) => this.meet(this.infer(a), object(expected[i]), String(n.opcode), "pass"));
     } else this.meetBuiltin(n.opcode, args);
-    this.visit(args);
+    this.visit(args, merges && n.opcode !== "matchVariant");
   }
 
   private meetBuiltin(op: string, args: readonly Json[]): void {
-    const [first, second, third] = args.slice(0, 3).map((a) => this.infer(a));
-    if (MATCHED.has(op)) {
-      const known = this.firstKnown(args);
-      for (const a of args) this.meet(this.infer(a), known, op);
-      return;
-    }
+    const [first = null, second = null, third = null] = args.slice(0, 3).map((a) => this.infer(a));
+    if (COMPARED.has(op)) return this.meet(first, second, op, "compare");
     switch (op) {
-      case "ite":
-        return this.meet(second ?? null, third ?? null, op);
+      case "assign":
+        return this.meet(second, first, op, "pass");
       case "in":
-        return this.meet(first ?? null, this.part(second ?? null, "elem"), op);
+        return this.meet(first, this.part(second, "elem"), op, "compare");
       case "contains":
+        return this.meet(second, this.part(first, "elem"), op, "compare");
       case "append":
-        return this.meet(second ?? null, this.part(first ?? null, "elem"), op);
+        return this.meet(second, this.part(first, "elem"), op, "pass");
       case "get":
       case "setBy":
-        return this.meet(second ?? null, this.part(first ?? null, "arg"), op);
-      case "put":
+        return this.meet(second, this.part(first, "arg"), op, "compare");
       case "set":
-        this.meet(second ?? null, this.part(first ?? null, "arg"), op);
-        return this.meet(third ?? null, this.part(first ?? null, "res"), op);
+        this.meet(second, this.part(first, "arg"), op, "compare");
+        return this.meet(third, this.part(first, "res"), op, "pass");
+      case "put":
+        this.meet(second, this.part(first, "arg"), op, "pass");
+        return this.meet(third, this.part(first, "res"), op, "pass");
       case "with":
-        return this.meet(third ?? null, this.fields(first ?? null).get(text(args[1]) ?? "") ?? null, op);
+        return this.meet(third, this.fields(first).get(text(args[1]) ?? "") ?? null, op, "pass");
     }
   }
 
-  private meet(a: JsonObject | null, b: JsonObject | null, through: string): void {
+  private mixed(type: JsonObject | null, through: string): void {
+    if (type === null || type.kind === "const") return;
+    if (type.kind === "joined") {
+      const { concepts } = this.unfold(type)!;
+      concepts.forEach((a, n) => concepts.slice(n + 1).forEach((b) => this.record(a, b, this.concepts.passing(a, b) === "distinct" ? "merged" : "unstated", through)));
+      return;
+    }
+    for (const name of ["elem", "arg", "res"] as const) this.mixed(object(type[name]), through);
+    for (const field of this.fields(type).values()) this.mixed(field, through);
+  }
+
+  private meet(a: JsonObject | null, b: JsonObject | null, through: string, how: Meet): void {
     if (a === b) return;
     const x = this.unfold(a), y = this.unfold(b);
     if (x === null || y === null || x.type.kind !== y.type.kind) return;
     switch (x.type.kind) {
       case "str":
       case "int":
-        return this.judge(x.keys, y.keys, through);
+        return this.judge(x.concepts, y.concepts, through, how);
       case "set":
       case "list":
-        return this.meet(object(x.type.elem), object(y.type.elem), through);
+        return this.meet(object(x.type.elem), object(y.type.elem), through, how);
       case "fun":
-        this.meet(object(x.type.arg), object(y.type.arg), through);
-        return this.meet(object(x.type.res), object(y.type.res), through);
+        this.meet(object(x.type.arg), object(y.type.arg), through, how);
+        return this.meet(object(x.type.res), object(y.type.res), through, how);
       case "rec":
       case "tup":
       case "sum": {
         const other = this.fields(y.type);
-        for (const [name, type] of this.fields(x.type)) this.meet(type, other.get(name) ?? null, through);
+        for (const [name, type] of this.fields(x.type)) this.meet(type, other.get(name) ?? null, through, how);
       }
     }
   }
 
-  private judge(xs: readonly string[], ys: readonly string[], through: string): void {
-    const left = xs[0], right = ys[0];
-    if (left === undefined || right === undefined) return;
+  private judge(from: readonly string[], to: readonly string[], through: string, how: Meet): void {
+    if (from.length === 0 || to.length === 0) return;
+    switch (how) {
+      case "pass":
+        for (const source of from) {
+          const found = to.map((t) => this.concepts.passing(source, t));
+          if (found.includes("fits")) continue;
+          const mixing = found.includes("narrows") ? "narrows" : found.includes("unstated") ? "unstated" : "distinct";
+          this.record(source, to[found.indexOf(mixing)]!, mixing, through);
+        }
+        return;
+      case "compare": {
+        const pairs = from.flatMap((a) => to.map((b) => ({ a, b, found: this.concepts.passing(a, b) })));
+        if (pairs.some((p) => p.found === "fits" || p.found === "narrows")) return;
+        const pair = pairs.find((p) => p.found === "unstated") ?? pairs[0]!;
+        return this.record(pair.a, pair.b, pair.found === "distinct" ? "distinct" : "unstated", through);
+      }
+      default:
+        return assertNever(how);
+    }
+  }
+
+  private record(left: string, right: string, mixing: Mixing, through: string): void {
     const [leftModule, leftName] = left.split("`"), [rightModule, rightName] = right.split("`");
-    if (leftModule === rightModule) return;
-    const related = xs.flatMap((x) => ys.map((y) => this.concepts.relate(x, y)));
-    if (related.some((r) => r === "same" || r === "subset")) return;
-    const stated = related.includes("distinct");
-    if (!stated && leftName === rightName) return;
-    const key = [left, right].sort().join(" ");
-    const meeting = this.found.get(key) ?? { left, right, stated, sites: new Map<string, Set<string>>() };
+    if (mixing === "unstated" && (leftModule === rightModule || leftName === rightName)) return;
+    const pair = mixing === "narrows" ? [left, right] : [left, right].sort();
+    const key = `${mixing} ${pair.join(" ")}`;
+    const meeting = this.found.get(key) ?? { left, right, mixing, sites: new Map<string, Set<string>>() };
     const operators = meeting.sites.get(this.site) ?? new Set<string>();
     operators.add(through);
     meeting.sites.set(this.site, operators);
@@ -378,11 +464,21 @@ function flowRules(i: ConceptInput, concepts: Concepts): Diagnostic[] {
   return i.behavior.flatMap((q) => new Meetings(q, generated, concepts).collect().map((m) => {
     const site = m.sites.keys().next().value;
     const at = q.decls.find((d) => d.name === site)?.at ?? q.at;
+    const subject = i.behaviorSubjectOf(q);
     const where = [...m.sites].map(([name, operators]) => `${name} (through ${[...operators].join(", ")})`).join(", ");
-    const why = m.stated
-      ? "which are annotated as distinct concepts"
-      : `but no relation between the two is stated; if they are one concept, write '-- @same-as: ${m.right}' (or '@subset-of') above ${m.left}, otherwise pass the value the contract asks for`;
-    return diag("hint.concept-flow", i.behaviorSubjectOf(q), at, `${q.name} uses ${m.left} and ${m.right} as the same value in ${where}, ${why}`, "info");
+    const hint = (message: string): Diagnostic => diag("hint.concept-flow", subject, at, message, "info");
+    switch (m.mixing) {
+      case "distinct":
+        return diag("behavior.concept-mix", subject, at, `${q.name} uses ${m.left} and ${m.right} as the same value in ${where}, but they are annotated as distinct concepts, directly or through a superset; pass the value the contract asks for, or correct the annotation`);
+      case "merged":
+        return hint(`${q.name} merges ${m.left} and ${m.right} in ${where}, but they are annotated as distinct concepts; confirm that the merged collection is meant to hold both`);
+      case "narrows":
+        return hint(`${q.name} passes ${m.left} where its subset ${m.right} is expected in ${where}; confirm that a guard or filter has already restricted the value to ${m.right}`);
+      case "unstated":
+        return hint(`${q.name} uses ${m.left} and ${m.right} as the same value in ${where}, but no relation between the two is stated; if they are one concept, write '-- @same-as: ${m.right}' (or '@subset-of') above ${m.left}, otherwise pass the value the contract asks for`);
+      default:
+        return assertNever(m.mixing);
+    }
   }));
 }
 

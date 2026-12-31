@@ -4,11 +4,20 @@ import type { VdmProject } from "./compile/vdm";
 import { type Diagnostic, type Subject, assertNever, diag } from "./diag";
 import type { StoredTrace } from "./itf";
 import { type CompositionDiagram, type UnsupportedStep, projectComposition } from "./render/composition";
+import { sourceLines } from "./concepts";
+import { elementOfModule, within } from "./model";
 import { isRunnable, moduleSubject } from "./rules/cross";
+
+export type Anchor =
+  | { readonly kind: "element"; readonly fqn: string }
+  | { readonly kind: "environment" }
+  | { readonly kind: "unstated" }
+  | { readonly kind: "invalid"; readonly reason: string };
 
 export interface Participant {
   readonly id: string;
   readonly name: string;
+  readonly anchor: Anchor;
   readonly actions: readonly string[];
   readonly run: string | null;
 }
@@ -18,6 +27,22 @@ export type ParticipantProjection =
   | { readonly kind: "invalid"; readonly diagnostics: readonly Diagnostic[] };
 
 const PARTICIPANT = "participant_", EPOCH = "epoch_";
+const ANCHOR_DIRECTIVE = /^@(?:element|environment)(?![\w-])/;
+const ELEMENT_ANCHOR = /^@element:\s*([\w-]+(?:\.[\w-]+)*)$/;
+const ANCHOR_FORMS = "'// @element: <C4 fqn>' or '// @environment'";
+
+const isAnchorDirective = (comment: string): boolean => ANCHOR_DIRECTIVE.test(comment);
+
+function anchorOf(comments: readonly string[]): Anchor {
+  const [directive, ...others] = comments.filter(isAnchorDirective);
+  if (directive === undefined) return { kind: "unstated" };
+  if (others.length > 0) return { kind: "invalid", reason: `states ${others.length + 1} anchors (${[directive, ...others].join("; ")}); keep exactly one` };
+  if (directive === "@environment") return { kind: "environment" };
+  const fqn = ELEMENT_ANCHOR.exec(directive)?.[1];
+  return fqn === undefined
+    ? { kind: "invalid", reason: `cannot read '${directive}'; write ${ANCHOR_FORMS}` }
+    : { kind: "element", fqn };
+}
 
 function unsupportedStep(module: string, reason: UnsupportedStep): string {
   const forms = "step supports two forms: a top-level 'any { ... }' dispatch where each branch is a named action call or 'all { guard, namedAction(...) }', or a single direct named action call such as 'action step = doTouch'";
@@ -44,7 +69,7 @@ export function projectParticipants(
   const declared = module.decls.filter((d) => d.name.startsWith(PARTICIPANT)).sort(bySource);
   const diagnostics: Diagnostic[] = [];
   const owner = new Map<string, string>();
-  const found: { id: string; name: string; actions: string[] }[] = [];
+  const found: { id: string; name: string; anchor: Anchor; actions: string[] }[] = [];
   for (const d of declared) {
     const id = d.name.slice(PARTICIPANT.length);
     if (d.kind !== "pureval" || d.strings === null || d.strings.length === 0 || id === "") {
@@ -61,7 +86,8 @@ export function projectParticipants(
         actions.push(action);
       }
     }
-    found.push({ id, name: d.source?.comment[0] ?? id, actions });
+    const comments = d.source?.comment ?? [];
+    found.push({ id, name: comments.find((c) => !isAnchorDirective(c)) ?? id, anchor: anchorOf(comments), actions });
   }
   for (const step of steps) {
     if (owner.has(step)) continue;
@@ -104,13 +130,85 @@ function nonlocalReads(
   });
 }
 
+const commentOf = (line: string): string | null => {
+  const text = line.trim();
+  return text.startsWith("//") ? text.slice(2).trim() : null;
+};
+
+function strayAnchors(module: QuintModule, subject: Extract<Subject, { kind: "behavior" }>): Diagnostic[] {
+  const participants = new Set(isRunnable(module) ? module.decls.flatMap((d) => d.name.startsWith(PARTICIPANT) && d.at !== null ? [d.at.line - 1] : []) : []);
+  const lines = sourceLines(module.file);
+  return lines.flatMap((line, index) => {
+    const directive = /\/\/\s*(@.*)$/.exec(line)?.[1]?.trim();
+    if (directive === undefined || !isAnchorDirective(directive)) return [];
+    if (commentOf(line) === directive) {
+      let next = index + 1;
+      for (let text = commentOf(lines[next] ?? ""); text !== null && !text.startsWith("---"); text = commentOf(lines[next] ?? "")) next++;
+      if (participants.has(next)) return [];
+    }
+    const at = { file: module.file, line: index + 1, col: line.indexOf("//") + 1 };
+    return [diag("behavior.anchor", subject, at, `'${directive}' is not in the comment directly above a ${PARTICIPANT}<id> declaration of a runnable module; move it there or remove it`)];
+  });
+}
+
+function anchorRules(
+  s: Structure,
+  module: QuintModule,
+  composition: CompositionDiagram,
+  participants: readonly Participant[],
+  subject: Extract<Subject, { kind: "behavior" }>,
+): Diagnostic[] {
+  const owner = elementOfModule(s);
+  const at = (p: Participant): QuintModule["decls"][number]["at"] => module.decls.find((d) => d.name === `${PARTICIPANT}${p.id}`)?.at ?? null;
+  const related = (from: string, contract: string): boolean => {
+    const nested = (a: string, b: string): boolean => within(a, b) || within(b, a);
+    return nested(from, contract) || s.relations.some((r) =>
+      nested(from, r.source) && nested(contract, r.target) && !within(from, r.target) && !within(contract, r.source));
+  };
+  const unstated = participants.filter((p) => p.anchor.kind === "unstated");
+  const missing = unstated.length === 0 ? [] : [diag(
+    "hint.participant-anchor",
+    subject,
+    at(unstated[0]!),
+    `no C4 element stated for ${unstated.map((p) => `${PARTICIPANT}${p.id}`).join(", ")}; write ${ANCHOR_FORMS} above each`,
+    "info",
+  )];
+  return [...missing, ...participants.flatMap((p) => {
+    const { anchor } = p;
+    switch (anchor.kind) {
+      case "unstated":
+      case "environment":
+        return [];
+      case "invalid":
+        return [diag("behavior.anchor", subject, at(p), `${PARTICIPANT}${p.id} ${anchor.reason}`)];
+      case "element": {
+        if (!s.elements.has(anchor.fqn)) return [diag("behavior.anchor", subject, at(p), `${PARTICIPANT}${p.id} is anchored to '${anchor.fqn}', but C4 declares no such element`)];
+        const own = new Set(p.actions);
+        const contracts = new Set(composition.edges.flatMap((e) => {
+          const fqn = (e.kind === "call" || e.kind === "read") && own.has(e.step) ? owner.get(e.contract) : undefined;
+          return fqn === undefined ? [] : [fqn];
+        }));
+        return [...contracts].sort().filter((c) => !related(anchor.fqn, c)).map((c) => diag(
+          "hint.participant-anchor",
+          subject,
+          at(p),
+          `${PARTICIPANT}${p.id} is anchored to '${anchor.fqn}' and uses contract '${c}', but C4 draws no relation from '${anchor.fqn}' to '${c}' at any level; check the anchor and the relation`,
+          "info",
+        ));
+      }
+      default:
+        return assertNever(anchor);
+    }
+  })];
+}
+
 export async function participantRules(
   s: Structure,
   behavior: readonly QuintModule[],
   project: VdmProject,
   importers: ReadonlyMap<string, readonly string[]> = new Map(),
 ): Promise<Diagnostic[]> {
-  const out: Diagnostic[] = [];
+  const out: Diagnostic[] = behavior.flatMap((module) => strayAnchors(module, moduleSubject(s, module, importers)));
   for (const module of behavior.filter(isRunnable)) {
     const subject = moduleSubject(s, module, importers);
     const composition = projectComposition(compiledIrOf(module), module, project);
@@ -120,7 +218,10 @@ export async function participantRules(
         out.push(...projection.diagnostics);
         break;
       case "ok":
-        out.push(...nonlocalReads(module, composition, projection.participants, subject));
+        out.push(
+          ...nonlocalReads(module, composition, projection.participants, subject),
+          ...anchorRules(s, module, composition, projection.participants, subject),
+        );
         break;
       default:
         assertNever(projection);

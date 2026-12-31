@@ -42,7 +42,7 @@
 - **判定法则与抽样边界**：`explicit function` 视作 `post RESULT = <body>` 纳入统一精化判定，且仅在新旧类型 `inv` 均成立的输入（`state_before`/`state_after`/`result`/`value`）上搜索反例。
 - **比较范围**：`ssot changes` 仅比较 VDM 定义、类型的概念关系标注与 `precisification` 集合，不比较 LikeC4 与 Quint 源码内容；省略 `--precisification`/`--prec` 时自动覆盖两侧出现的全部 `precisification`。
 
-## CLI-4 全量诊断归属（74 项）
+## CLI-4 全量诊断归属（76 项）
 
 触发条件与位置以报错原文为准。需要判断方法的诊断另见 `SSOT-5`、`VDM-7`、`QNT-6` 与 `READ-1.3`。
 
@@ -54,7 +54,7 @@
 | `ssot-write-theory` | `theory.module` |
 | `ssot-write-contract` | `contract.module`（`#contract` 标在非叶子上归 `ssot-write-level`） |
 | `.gen/structure*` 归 `ssot-write-level`（`index`）；`.gen/contract*` 归 `ssot-write-contract`（`global`） | `gen.stale` |
-| `ssot-write-behavior` | `compile.quint`、`behavior.names`、`behavior.spec`、`behavior.witness`、`behavior.call`、`behavior.assume`、`behavior.init`、`behavior.participant`、`behavior.dead-action`、`behavior.concept-mix`、`behavior.run` |
+| `ssot-write-behavior` | `compile.quint`、`behavior.names`、`behavior.spec`、`behavior.witness`、`behavior.call`、`behavior.assume`、`behavior.init`、`behavior.participant`、`behavior.anchor`、`behavior.dead-action`、`behavior.concept-mix`、`behavior.run` |
 | `ssot-write-behavior` | `replay.initial`、`replay.pre`、`replay.post`、`replay.inv`、`replay.frame`、`replay.fn-graph`、`replay.eval`、`replay.incomplete` |
 | `ssot-requirement` | `requirement.format`、`hint.requirement-unallocated`、`hint.requirement-unformalized`；`requirement.allocation`（锚点错归对应写作 skill） |
 | 对应载体的写作 skill（`requirements@*` 归 `ssot-requirement`） | `precisification.name`、`precisification.duplicate-variant`、`precisification.partial-coverage` |
@@ -62,4 +62,4 @@
 | 先修所列根因 error | `po.blocked` |
 | 调大 `--deadline` 或降采样重跑 | `resource.deadline` |
 | 评审逐条判断，确有问题交对应写作 skill | `behavior.nonlocal-read`、`replay.outcome`、`po.inconclusive`、`gen.function`、`spec.loose`、`spec.loose-incomplete` |
-| 评审逐条判断，确有问题交对应写作 skill | `hint.export`、`hint.single-business`、`hint.struct-unread`、`hint.string`、`hint.sampled`、`hint.state-unused`、`hint.no-ext`、`hint.unstated-relation`、`hint.unjudged-inv`、`hint.concept-homonym`、`hint.concept-relation`、`hint.concept-flow` |
+| 评审逐条判断，确有问题交对应写作 skill | `hint.export`、`hint.single-business`、`hint.struct-unread`、`hint.string`、`hint.sampled`、`hint.state-unused`、`hint.no-ext`、`hint.unstated-relation`、`hint.unjudged-inv`、`hint.concept-homonym`、`hint.concept-relation`、`hint.concept-flow`、`hint.participant-anchor` |

@@ -39,6 +39,7 @@ export const RULES = {
   "behavior.assume": "quint",
   "behavior.run": "quint",
   "behavior.participant": "quint",
+  "behavior.anchor": "quint",
   "behavior.dead-action": "quint",
   "behavior.nonlocal-read": "quint",
   "behavior.concept-mix": "quint",
@@ -71,6 +72,7 @@ export const RULES = {
   "hint.concept-homonym": "vdm",
   "hint.concept-relation": "vdm",
   "hint.concept-flow": "quint",
+  "hint.participant-anchor": "quint",
   "spec.loose": "vdm",
   "spec.loose-incomplete": "vdm",
 } as const;

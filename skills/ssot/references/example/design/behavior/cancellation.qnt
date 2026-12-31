@@ -255,11 +255,15 @@ module cancellation {
 
   // ---------- participants ----------
 
+  // @element: buyer
   pure val participant_buyer = Set("placeOrder", "requestCancel")
+  // @element: checkout.service
   pure val participant_orderService = Set("startItem", "sendReserve", "fulfillCommit", "fulfillSettle",
     "beginCancel", "cancelOutOfStock", "serviceLost", "cancelRelease", "cancelSettle", "cancelAnchor")
   val epoch_orderService = epoch
+  // @environment
   pure val participant_network = Set("answerReserve")
+  // @environment
   pure val participant_crashEnv = Set("crash")
 
   action step = {

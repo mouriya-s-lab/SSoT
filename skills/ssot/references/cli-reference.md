@@ -42,7 +42,7 @@ Authoritative usage, options, exit codes, temporary directories, and signal hand
 - **Evaluation rule & sampling boundary**: `explicit function`s are classified as `post RESULT = <body>`; counterexample search runs only over inputs (`state_before`/`state_after`/`result`/`value`) satisfying both old and new type `inv` predicates.
 - **Scope**: `ssot changes` compares VDM definitions, type concept relations, and the `precisification` set only (not LikeC4 or Quint source text); omitting `--precisification`/`--prec` compares every `precisification` present on either side.
 
-## CLI-4 Full Diagnostic Ownership (74 Rules)
+## CLI-4 Full Diagnostic Ownership (76 Rules)
 
 Exact triggers and locations are printed in the raw diagnostic message. For judgment criteria, see `SSOT-5`, `VDM-7`, `QNT-6`, and `READ-1.3`.
 
@@ -54,7 +54,7 @@ Exact triggers and locations are printed in the raw diagnostic message. For judg
 | `ssot-write-theory` | `theory.module` |
 | `ssot-write-contract` | `contract.module` (`ssot-write-level` when `#contract` tags a non-leaf element) |
 | `.gen/structure*` -> `ssot-write-level` (`index`); `.gen/contract*` -> `ssot-write-contract` (`global`) | `gen.stale` |
-| `ssot-write-behavior` | `compile.quint`, `behavior.names`, `behavior.spec`, `behavior.witness`, `behavior.call`, `behavior.assume`, `behavior.init`, `behavior.participant`, `behavior.dead-action`, `behavior.concept-mix`, `behavior.run` |
+| `ssot-write-behavior` | `compile.quint`, `behavior.names`, `behavior.spec`, `behavior.witness`, `behavior.call`, `behavior.assume`, `behavior.init`, `behavior.participant`, `behavior.anchor`, `behavior.dead-action`, `behavior.concept-mix`, `behavior.run` |
 | `ssot-write-behavior` | `replay.initial`, `replay.pre`, `replay.post`, `replay.inv`, `replay.frame`, `replay.fn-graph`, `replay.eval`, `replay.incomplete` |
 | `ssot-requirement` | `requirement.format`, `hint.requirement-unallocated`, `hint.requirement-unformalized`; `requirement.allocation` (bad anchor goes to owning write skill) |
 | Owning carrier write skill (`ssot-requirement` for `requirements@*`) | `precisification.name`, `precisification.duplicate-variant`, `precisification.partial-coverage` |
@@ -62,4 +62,4 @@ Exact triggers and locations are printed in the raw diagnostic message. For judg
 | Fix listed root-cause error first | `po.blocked` |
 | Increase `--deadline` or reduce sampling and rerun | `resource.deadline` |
 | Reviewer evaluates per item; route confirmed defects to owning write skill | `behavior.nonlocal-read`, `replay.outcome`, `po.inconclusive`, `gen.function`, `spec.loose`, `spec.loose-incomplete` |
-| Reviewer evaluates per item; route confirmed defects to owning write skill | `hint.export`, `hint.single-business`, `hint.struct-unread`, `hint.string`, `hint.sampled`, `hint.state-unused`, `hint.no-ext`, `hint.unstated-relation`, `hint.unjudged-inv`, `hint.concept-homonym`, `hint.concept-relation`, `hint.concept-flow` |
+| Reviewer evaluates per item; route confirmed defects to owning write skill | `hint.export`, `hint.single-business`, `hint.struct-unread`, `hint.string`, `hint.sampled`, `hint.state-unused`, `hint.no-ext`, `hint.unstated-relation`, `hint.unjudged-inv`, `hint.concept-homonym`, `hint.concept-relation`, `hint.concept-flow`, `hint.participant-anchor` |

@@ -144,6 +144,17 @@ export async function verifyExplainNames(): Promise<number> {
     equal([other.code, other.report.summary.naming], [1, 1], "--module sees conflicts with other modules");
     const text = await runSsot(["explain", "check", dir, ...zh]);
     equal([text.stdout.includes("[naming]"), text.stdout.includes('shop_api`Payer "客户" @ contract/shop.api.vdmsl:'), text.stdout.includes("1 naming")], [true, true, true], `text output names both sides:\n${text.stdout}`);
+    const pendingText = await runSsot(["explain", "check", dir, "--pending", ...zh]);
+    equal(
+      [
+        pendingText.code,
+        pendingText.stdout.includes("[fresh] contract/shop_api type:Payer"),
+        pendingText.stdout.includes('same-concept shop_ledger`Client: "买家"'),
+        pendingText.stdout.includes("[naming]"),
+      ],
+      [1, true, true, true],
+      `--pending text output lists fresh conflicting types and their known names:\n${pendingText.stdout}`,
+    );
     const formal = await runSsot(["check", dir]);
     equal(/客户|knownNames|\[naming\]/.test(formal.stdout), false, "ssot check does not read business names");
 

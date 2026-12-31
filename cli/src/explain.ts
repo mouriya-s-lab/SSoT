@@ -2680,7 +2680,11 @@ function formatCheckHuman(report: ExplainReport): string {
     return lines.join("\n");
   }
   const actionable = report.items.filter(
-    (item) => item.status === "stale" || item.status === "orphaned" || (item.status === "missing" && item.required),
+    (item) =>
+      item.status === "stale" ||
+      item.status === "orphaned" ||
+      (item.status === "missing" && item.required) ||
+      item.knownNames.length > 0,
   );
   for (const item of actionable) {
     const loc = item.location ? ` @ ${item.location}` : "";

@@ -124,13 +124,14 @@ const HELP: { readonly [T in HelpTopic]: CommandHelp } = {
     ],
   },
   gherkin: {
-    usage: ["gherkin <design> [--out <dir>] [--module <name>] [--json] [--precisification <name> | --prec <name>]"],
+    usage: ["gherkin <design> [--out <dir>] [--module <name>] [--json] [--lang zh|en] [--precisification <name> | --prec <name>]"],
     summary: "Derive Gherkin specs one-way from compiled theory, contract, and behavior modules plus explain/ overlays",
-    details: ["Uses version-anchored authored Gherkin from explain/ when present, otherwise derives scenarios automatically."],
+    details: ["Uses version-anchored authored Gherkin from explain/ (or explain/en/ for --lang en) when present, otherwise derives scenarios automatically in the selected language."],
     options: [
       ["--out <dir>", "Write <dir>/<theory|contract|behavior>/<module>.feature files"],
       ["--module <name>", "Process only the named module"],
       ["--json", "Emit JSON summary"],
+      ["--lang zh|en", "Overlay and scenario language; auto-detected from locale (zh* -> zh, otherwise en; override via SSOT_LANG or --lang)"],
       PRECISIFICATION_REQUIRED,
     ],
     exits: [

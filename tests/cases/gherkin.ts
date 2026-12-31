@@ -102,12 +102,33 @@ export async function verifyGherkinLayer(): Promise<number> {
   try {
     cpSync(BASE, copy, { recursive: true });
 
-    const [derivedJsonRes, badUsageRes] = await Promise.all([
-      runCli(["gherkin", copy, "--json"]),
+    const [derivedJsonRes, derivedEnRes, badUsageRes, missingLangRes, badLangRes, dupLangRes] = await Promise.all([
+      runCli(["gherkin", copy, "--json", "--lang", "zh"]),
+      runCli(["gherkin", copy, "--json", "--lang", "en"]),
       runCli(["gherkin", copy, "--nope"]),
+      runCli(["gherkin", copy, "--lang"]),
+      runCli(["gherkin", copy, "--lang", "fr"]),
+      runCli(["gherkin", copy, "--lang", "en", "--lang", "zh"]),
     ]);
     check(badUsageRes.code === 2 && badUsageRes.stdout.includes("usage error:"), `bad flag exits 2: ${badUsageRes.stdout}`);
+    check(missingLangRes.code === 2 && missingLangRes.stdout.includes("--lang"), `missing --lang value exits 2: ${missingLangRes.stdout}`);
+    check(badLangRes.code === 2 && badLangRes.stdout.includes("fr"), `invalid --lang exits 2: ${badLangRes.stdout}`);
+    check(dupLangRes.code === 2 && dupLangRes.stdout.includes("--lang"), `duplicate --lang exits 2: ${dupLangRes.stdout}`);
     check(derivedJsonRes.code === 0, `derived ssot gherkin --json exits 0, got ${derivedJsonRes.code}: ${derivedJsonRes.stdout}`);
+    check(derivedEnRes.code === 0, `derived ssot gherkin --lang en exits 0, got ${derivedEnRes.code}: ${derivedEnRes.stdout}`);
+    const derivedEn = JSON.parse(derivedEnRes.stdout) as {
+      ok: boolean;
+      features: { module: string; gherkin: { text: string } }[];
+    };
+    const derivedEnLedger = derivedEn.features.find((f) => f.module === "shop_ledger")?.gherkin.text ?? "";
+    check(
+      derivedEn.ok === true &&
+        derivedEnLedger.includes("@business-rules") &&
+        derivedEnLedger.includes("Rule: Data consistency rules") &&
+        derivedEnLedger.includes("Refused call:") &&
+        !derivedEnLedger.includes("数据一致性规则"),
+      `--lang en derives English Gherkin rules and steps: ${derivedEnLedger}`,
+    );
 
     const derived = JSON.parse(derivedJsonRes.stdout) as {
       ok: boolean;
@@ -245,7 +266,7 @@ export async function verifyGherkinLayer(): Promise<number> {
     const afterComment = await checkExplain(copy, "zh", { module: "shop_ledger" });
     check(afterComment.items.find((i) => i.key === "gherkin")?.status === "fresh", "comment edit keeps authored gherkin fresh");
 
-    const exportRes = await runCli(["gherkin", copy, "--out", outDir, "--json"]);
+    const exportRes = await runCli(["gherkin", copy, "--out", outDir, "--json", "--lang", "zh"]);
     check(exportRes.code === 0, `ssot gherkin --out exits 0: ${exportRes.stdout}`);
     check(existsSync(join(outDir, "contract", "shop_ledger.feature")), "writes contract/shop_ledger.feature");
     check(existsSync(join(outDir, "behavior", "flow.feature")), "writes behavior/flow.feature");
@@ -256,6 +277,46 @@ export async function verifyGherkinLayer(): Promise<number> {
         !exportedText.includes("@contract") &&
         exportedText.includes("Rule: 每笔订单至多入账一次且关账后不可再入账"),
       `exported .feature reflects authored Gherkin with deduplicated single-language tags: ${exportedText}`,
+    );
+
+    const enOverlayText = await runCli(["gherkin", copy, "--module", "shop_ledger", "--lang", "en"]);
+    check(
+      enOverlayText.code === 0 && !enOverlayText.stdout.includes("每笔订单至多入账一次"),
+      `--lang en ignores Chinese authored overlay and derives English Gherkin: ${enOverlayText.stdout}`,
+    );
+    await writeExplain(copy, "en", "contract", "shop_ledger", {
+      gherkin: {
+        gherkin: {
+          feature: "Authoritative Order Ledger",
+          rules: [
+            {
+              id: "single-entry",
+              title: "Record each order at most once",
+              sourceKeys: ["op:record"],
+              scenarios: [
+                {
+                  id: "record-first",
+                  title: "Accept first entry",
+                  kind: "behavior",
+                  sourceKeys: ["op:record"],
+                  steps: [
+                    { keyword: "Given", text: "order o1 is absent from the ledger" },
+                    { keyword: "When", text: "record is called for o1" },
+                    { keyword: "Then", text: "o1 is recorded with its amount" },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      },
+    });
+    const enAuthoredRes = await runCli(["gherkin", copy, "--module", "shop_ledger", "--lang", "en"]);
+    check(
+      enAuthoredRes.code === 0 &&
+        enAuthoredRes.stdout.includes("Feature: Authoritative Order Ledger") &&
+        enAuthoredRes.stdout.includes("Rule: Record each order at most once"),
+      `--lang en reads authored Gherkin from explain/en/: ${enAuthoredRes.stdout}`,
     );
 
     const built = await buildSite(join(copy, "structure"), "zh");

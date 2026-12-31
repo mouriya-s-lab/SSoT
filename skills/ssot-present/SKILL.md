@@ -6,7 +6,7 @@ hide: true
 
 # ssot-present: Outbound Presentation and Visual Semantic Diff
 
-Run by `ssot:presenter`. Pass the requested language as `--lang <en|zh>` on every `ssot explain` and `ssot diff` command; add `--prec <name>` to every command when `@<precisification>` variants exist.
+Run by `ssot:presenter`. Pass `--lang <en|zh>` on every `ssot explain`, `ssot diff`, and `ssot gherkin` command; add `--prec <name>` to every command when `@<precisification>` variants exist.
 
 | Field | Value |
 |---|---|
@@ -31,7 +31,7 @@ Run `ssot explain check <design> --pending --json --lang <en|zh>`; inspect only 
    - Read each type's `knownNames` before naming it: copy the title and shared enum labels of `same-concept` types exactly; use `imported` names in prose. IF an existing name is wrong, THEN change it in every module of the group.
    - Keep `REQ-<n>` in descriptions for requirement links; never alter machine keys (`version`, `sourceKeys`, `traceTarget`).
    - See `READ-3.1` for variant vs. shared placement under `--prec`.
-2. IF `explain write` exits `2` on jargon, THEN rewrite flagged fields and re-run. Run `ssot gherkin <design> --module <module>` to verify derived scenarios.
+2. IF `explain write` exits `2` on jargon, THEN rewrite flagged fields and re-run. Run `ssot gherkin <design> --module <module> --lang <en|zh>` to verify derived scenarios.
 3. Run `ssot explain prune <design> --json --lang <en|zh>` to remove stale entries for deleted definitions or modules.
 4. Re-run `ssot explain check <design> --json --lang <en|zh>`; confirm `missing`, `stale`, `orphaned`, `summary.jargon`, and `summary.naming` all equal `0`.
 

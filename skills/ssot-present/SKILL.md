@@ -19,22 +19,21 @@ Run by `ssot:presenter`. Pass `--prec <name>` when `@<precisification>` variants
 
 ## PRES-1 Probe Pending Items
 
-Run `ssot explain check <design> --pending --json`; inspect only `missing`, `stale`, `orphaned`, and `jargonViolations`. Add `--module <module>` for one module; for `all`, process module by module across `theory`, `contract`, and `behavior`. Read only pending modules, imported signatures, and attached verbatim `REQ-<n>` entries.
+Run `ssot explain check <design> --pending --json`; inspect only `missing`, `stale`, `orphaned`, `jargonViolations`, and `nameConflicts`. Add `--module <module>` for one module; for `all`, process module by module across `theory`, `contract`, and `behavior`. Read only pending modules, imported signatures, and attached verbatim `REQ-<n>` entries.
 
 ## PRES-2 Write and Re-Verify Overlays
-
-`--lang` defaults to system locale (`--lang en` writes `explain/en/`, `--lang zh` writes `explain/`); match user language:
 
 1. Assemble annotation JSON for each pending module and write it:
    ```sh
    ssot explain write <design> <theory|contract|behavior> <module> (--stdin | --file <json>)
    ```
    - Cover all human-visible labels: module title/summary, types, fields, operations, functions, constants (`value:<name>`), enum `quotes`, participants (`participant:<id>`), rules, and scenario titles; customize `gherkin` only when needed (auto-derived otherwise).
+   - Read each type's `knownNames` before naming it: copy the title and shared enum labels of `same-concept` types exactly; use `imported` names in prose. IF an existing name is wrong, THEN change it in every module of the group.
    - Keep `REQ-<n>` in descriptions for requirement links; never alter machine keys (`version`, `sourceKeys`, `traceTarget`).
    - Pass `--prec <name>` on every command for multi-`precisification` designs; see `READ-3.1` for variant vs. shared placement.
 2. IF `explain write` exits `2` on jargon, THEN rewrite flagged fields and re-run. Run `ssot gherkin <design> --module <module>` to verify derived scenarios.
 3. Run `ssot explain prune <design> --json` to remove stale entries for deleted definitions or modules.
-4. Re-run `ssot explain check <design> --json`; confirm `missing`, `stale`, `orphaned`, and `summary.jargon` all equal `0`.
+4. Re-run `ssot explain check <design> --json`; confirm `missing`, `stale`, `orphaned`, `summary.jargon`, and `summary.naming` all equal `0`.
 
 ## PRES-3 Five-Category explain.jargon Firewall and Conceptual-Translation Whitelist
 

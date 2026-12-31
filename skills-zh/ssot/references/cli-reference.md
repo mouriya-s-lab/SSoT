@@ -17,7 +17,7 @@
 | `check` 退 `2` | `usage-error` 或 `--view` 视图 id 不存在；改命令 |
 | `render` 退 `1` | LikeC4 编译或结构规则失败（或导出图为空），交 `ssot-write-level` / `ssot-write-deploy`；`struct.view-size` 走 `READ-6` |
 | `eval` 退 `2` 或 `1` | `2` 改表达式或参数；`1` 先查规格编译或 VDMJ 求值报错 |
-| `explain check` 退 `1` | 有 `missing`/`stale`/`orphaned` 或 `explain.jargon` 违例，派 `ssot:presenter` |
+| `explain check` 退 `1` | 有 `missing`/`stale`/`orphaned`、`explain.jargon` 违例，或 `@same-as` 类型业务名不一致，派 `ssot:presenter` |
 | `diff` 退 `2` 且列出未提交文件 | 主会话先 `git commit`，再重派 `ssot:presenter`；其余情形由它按 `PRES-4` 处理 |
 | 多 `precisification` 的 `check` | 退出码取各 `precisification` 中最重者，逐个核对结论行与跨分支标注（`READ-4`） |
 

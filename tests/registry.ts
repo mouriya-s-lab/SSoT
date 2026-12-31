@@ -27,6 +27,7 @@ import {
 import { verifyLayersTierBands, verifyRenderLayers, verifyRenderProjections } from "./cases/render";
 import { verifySeveralViews } from "./cases/views-several";
 import { verifyExplainLayer } from "./cases/explain";
+import { verifyExplainNames } from "./cases/explain-names";
 import { verifyGherkinLayer } from "./cases/gherkin";
 import { verifyEvalCommand } from "./cases/eval";
 import { verifyHotspotsCommand } from "./cases/hotspots";
@@ -393,6 +394,13 @@ export function buildTasks(resultsDir: string): readonly TestTask[] {
       run: async (): Promise<Outcome> => {
         const checks = await verifyExplainLayer();
         return { id: "explain", expect: "-", ok: true, line: `${checks} explain overlay check, write, prune, jargon firewall, and glossary overlay assertions passed` };
+      },
+    },
+    {
+      id: "explain-names",
+      run: async (): Promise<Outcome> => {
+        const checks = await verifyExplainNames();
+        return { id: "explain-names", expect: "-", ok: true, line: `${checks} same-concept business-name conflict, exemption, language and precisification isolation, and known-name listing assertions passed` };
       },
     },
     {

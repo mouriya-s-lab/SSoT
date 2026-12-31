@@ -1,9 +1,10 @@
 import { readFileSync } from "node:fs";
 import type { VdmDefinition, VdmModule, VdmProject } from "./compile/vdm";
+import { assertNever } from "./diag";
 import { precedingComments } from "./reqrefs";
 
 export type ConceptRelation = "same-as" | "distinct-from" | "subset-of";
-export type Relatedness = "same" | "subset" | "distinct" | "unstated";
+export type Passing = "fits" | "narrows" | "distinct" | "unstated";
 
 export interface ConceptClaim {
   readonly relation: ConceptRelation;
@@ -24,9 +25,16 @@ export interface AnnotatedDefinition {
 export interface Concepts {
   readonly types: ReadonlySet<string>;
   readonly annotated: readonly AnnotatedDefinition[];
-  readonly relate: (a: string, b: string) => Relatedness;
-  readonly contradicts: (type: string, claim: ConceptClaim) => boolean;
+  readonly within: (a: string, b: string) => boolean;
+  readonly definedFrom: (a: string, b: string) => boolean;
+  readonly passing: (from: string, to: string) => Passing;
+  readonly conflict: (a: string, b: string) => Conflict | null;
+  readonly mutualSubset: (a: string, b: string) => boolean;
 }
+
+export type Conflict =
+  | { readonly kind: "related" }
+  | { readonly kind: "shared-subset"; readonly type: string };
 
 type TypeDefinition = Extract<VdmDefinition, { category: "type" }>;
 
@@ -60,30 +68,53 @@ function aliasOf(module: string, d: TypeDefinition): string | null {
   return target === typeKey(module, d.name) ? null : target;
 }
 
+class Links {
+  private readonly next = new Map<string, Set<string>>();
+  private readonly closed = new Map<string, ReadonlySet<string>>();
+
+  add(from: string, to: string): void {
+    const targets = this.next.get(from);
+    if (targets === undefined) this.next.set(from, new Set([to]));
+    else targets.add(to);
+  }
+
+  from(key: string): ReadonlySet<string> {
+    const known = this.closed.get(key);
+    if (known !== undefined) return known;
+    const seen = new Set([key]);
+    for (const at of seen) for (const target of this.next.get(at) ?? []) seen.add(target);
+    this.closed.set(key, seen);
+    return seen;
+  }
+}
+
 export function conceptsOf(project: VdmProject): Concepts {
   const types = new Set<string>();
   const annotated: AnnotatedDefinition[] = [];
-  const parents = new Map<string, string>();
-  const find = (key: string): string => {
-    let root = key;
-    for (let next = parents.get(root); next !== undefined; next = parents.get(root)) root = next;
-    return root;
+  const supersets = new Links(), definitions = new Links(), same = new Links();
+  const apart = new Map<string, Set<string>>();
+  const separate = (a: string, b: string): void => {
+    const others = apart.get(a);
+    if (others === undefined) apart.set(a, new Set([b]));
+    else others.add(b);
   };
-  const subsets: (readonly [string, string])[] = [];
-  const distinct: (readonly [string, string])[] = [];
-  const state = (from: string, relation: ConceptRelation, to: string): void => {
+  const state = (from: string, { relation, target }: ConceptClaim): void => {
     switch (relation) {
-      case "same-as": {
-        const a = find(from), b = find(to);
-        if (a !== b) parents.set(a, b);
+      case "same-as":
+        for (const links of [supersets, definitions, same]) {
+          links.add(from, target);
+          links.add(target, from);
+        }
         return;
-      }
       case "subset-of":
-        subsets.push([from, to]);
+        supersets.add(from, target);
         return;
       case "distinct-from":
-        distinct.push([from, to]);
+        separate(from, target);
+        separate(target, from);
         return;
+      default:
+        assertNever(relation);
     }
   };
   for (const m of project.modules) for (const d of m.definitions) if (d.category === "type") types.add(typeKey(m.name, d.name));
@@ -94,35 +125,27 @@ export function conceptsOf(project: VdmProject): Concepts {
       if (notes.claims.length > 0 || notes.malformed.length > 0) annotated.push({ module: m, definition: d, notes });
       if (d.category !== "type") continue;
       const key = typeKey(m.name, d.name), alias = aliasOf(m.name, d);
-      if (alias !== null) state(key, d.inv === null ? "same-as" : "subset-of", alias);
-      for (const claim of notes.claims) if (types.has(claim.target) && claim.target !== key) state(key, claim.relation, claim.target);
+      if (alias !== null) {
+        supersets.add(key, alias);
+        definitions.add(key, alias);
+      }
+      for (const claim of notes.claims) if (types.has(claim.target) && claim.target !== key) state(key, claim);
     }
   }
-  const supersets = new Map<string, Set<string>>();
-  for (const [from, to] of subsets) {
-    const set = supersets.get(find(from)) ?? new Set<string>();
-    set.add(find(to));
-    supersets.set(find(from), set);
-  }
-  const reaches = (from: string, to: string): boolean => {
-    const seen = new Set([from]);
-    for (const at of seen) {
-      if (at === to) return true;
-      for (const next of supersets.get(at) ?? []) seen.add(next);
-    }
+  const within = (a: string, b: string): boolean => supersets.from(a).has(b);
+  const definedFrom = (a: string, b: string): boolean => definitions.from(a).has(b);
+  const distinct = (a: string, b: string): boolean => {
+    const others = supersets.from(b);
+    for (const at of supersets.from(a)) for (const other of apart.get(at) ?? []) if (others.has(other)) return true;
     return false;
   };
-  const apart = new Set(distinct.flatMap(([a, b]) => [`${find(a)} ${find(b)}`, `${find(b)} ${find(a)}`]));
-  const relate = (a: string, b: string): Relatedness => {
-    const x = find(a), y = find(b);
-    if (x === y) return "same";
-    if (apart.has(`${x} ${y}`)) return "distinct";
-    return reaches(x, y) || reaches(y, x) ? "subset" : "unstated";
+  const passing = (from: string, to: string): Passing =>
+    within(from, to) || definedFrom(to, from) ? "fits" : within(to, from) ? "narrows" : distinct(from, to) ? "distinct" : "unstated";
+  const conflict = (a: string, b: string): Conflict | null => {
+    if (within(a, b) || within(b, a)) return { kind: "related" };
+    for (const type of types) if (within(type, a) && within(type, b)) return { kind: "shared-subset", type };
+    return null;
   };
-  const contradicts = (type: string, claim: ConceptClaim): boolean => {
-    if (claim.relation !== "distinct-from") return false;
-    const x = find(type), y = find(claim.target);
-    return x === y || reaches(x, y) || reaches(y, x);
-  };
-  return { types, annotated, relate, contradicts };
+  const mutualSubset = (a: string, b: string): boolean => within(a, b) && within(b, a) && !same.from(a).has(b);
+  return { types, annotated, within, definedFrom, passing, conflict, mutualSubset };
 }

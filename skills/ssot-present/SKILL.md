@@ -23,7 +23,7 @@ Run `ssot explain check <design> --pending --json --lang <en|zh>`; inspect only 
 
 ## PRES-2 Write and Re-Verify Overlays
 
-1. Assemble annotation JSON for each pending module and write it:
+1. Assemble bare item-map JSON (`SERVE-4`) for each pending module and write it:
    ```sh
    ssot explain write <design> <theory|contract|behavior> <module> (--stdin | --file <json>) --lang <en|zh>
    ```

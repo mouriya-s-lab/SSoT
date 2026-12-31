@@ -149,7 +149,7 @@ const HELP: { readonly [T in HelpTopic]: CommandHelp } = {
     summary: "Check, write, or prune <design>/explain/ overlays with AST/IR freshness and explain.jargon enforcement",
     details: [
       "check: reports missing, stale, orphaned, and jargon-violating overlay entries using comment-stripped AST/IR hashes, and types declared @same-as whose titles or shared quote labels differ in this language; --pending filters items to actionable entries only and lists, per type, the names already given to its same-concept and imported types.",
-      "write: writes a module's overlay JSON under explain/[en/]<theory|contract|behavior>/<module>[@<prec>].json (covering module, types, quotes, value:<name>, state, field:<name>, inv:state, op:<name>, fn:<name>, participant:<id>, var:<name>, action:<name>, property:<name>, target:<name>, and gherkin), rejecting layer mismatches and explain.jargon hits with exit 2.",
+      'write: writes a module\'s overlay JSON under explain/[en/]<theory|contract|behavior>/<module>[@<prec>].json, rejecting layer mismatches and explain.jargon hits with exit 2. Input JSON must be a bare item map { "<key>": { "title", "summary"?, "description"?, "concern"?, "section"?, "quotes"?, "gherkin"? } } with no outer { schema, carrier, module, items } wrapper and no version fields (keys: module, type:<name>, value:<name>, state:<name>, field:<name>, inv:state, op:<name>, fn:<name>, participant:<id>, var:<name>, action:<name>, property:<name>, target:<name>, gherkin).',
       "prune: removes orphaned entries, misplaced overlay files, and empty files.",
     ],
     options: [

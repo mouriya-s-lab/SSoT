@@ -23,7 +23,7 @@ hide: true
 
 ## PRES-2 写入与复验
 
-1. 对每个待办模块组装 `annotation JSON` 并写入：
+1. 对每个待办模块组装裸条目映射 JSON（`SERVE-4`）并写入：
    ```sh
    ssot explain write <design> <theory|contract|behavior> <module> (--stdin | --file <json>) --lang <zh|en>
    ```

@@ -2709,6 +2709,13 @@ function formatCheckHuman(report: ExplainReport): string {
   return lines.join("\n");
 }
 
+function looksLikeSidecarWrapper(rec: Readonly<Record<string, unknown>>): boolean {
+  return asRecord(rec.items) !== null ||
+    typeof rec.schema === "number" ||
+    typeof rec.carrier === "string" ||
+    typeof rec.module === "string";
+}
+
 function parsePatchJson(rawText: string): Readonly<Record<string, Omit<ExplainSidecarItem, "version">>> {
   let parsed: unknown;
   try {
@@ -2718,10 +2725,19 @@ function parsePatchJson(rawText: string): Readonly<Record<string, Omit<ExplainSi
   }
   const rec = asRecord(parsed);
   if (!rec) throw new ExplainError("overlay JSON top level must be a JSON object");
+  if (looksLikeSidecarWrapper(rec)) {
+    throw new ExplainError(
+      'explain write expects a bare item map { "<key>": { "title": "...", ... } }, not the outer sidecar wrapper { schema, carrier, module, items }; pass only the inner items object without version fields',
+    );
+  }
   const out: Record<string, Omit<ExplainSidecarItem, "version">> = {};
   for (const [key, val] of Object.entries(rec)) {
     const itemRec = asRecord(val);
-    if (!itemRec) throw new ExplainError(`overlay item ${key} must be a JSON object`);
+    if (!itemRec) {
+      throw new ExplainError(
+        `overlay item "${key}" must be a JSON object; explain write expects a bare { "<key>": { "title": "...", ... } } map`,
+      );
+    }
     out[key] = itemRec as Omit<ExplainSidecarItem, "version">;
   }
   return out;

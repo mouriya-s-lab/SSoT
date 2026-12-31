@@ -1,5 +1,6 @@
 import { type FSWatcher, type Stats, lstatSync, readdirSync, realpathSync, watch } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
+import { VIEW_SIZE_WAIVER } from "./files";
 
 interface Seen {
   readonly ino: number;
@@ -55,7 +56,7 @@ export function watchTree(design: string, changed: (file: string) => void): { re
     seen.set(path, { ino: now.ino, size: now.size, mtimeMs: now.mtimeMs, directory, watcher });
     if (report && (!kept || (!directory && (before.size !== now.size || before.mtimeMs !== now.mtimeMs)))) changed(relative(root, path));
     if (!directory) return;
-    const children = new Set((unlessGone(() => readdirSync(path)) ?? []).filter((name) => !name.startsWith(".")).map((name) => join(path, name)));
+    const children = new Set((unlessGone(() => readdirSync(path)) ?? []).filter((name) => !name.startsWith(".") || (path === root && name === VIEW_SIZE_WAIVER)).map((name) => join(path, name)));
     for (const known of seen.keys()) if (known !== path && dirname(known) === path) children.add(known);
     for (const child of children) compare(child, report);
   };

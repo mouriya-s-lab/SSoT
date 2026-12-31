@@ -28,7 +28,7 @@
 
 Skill 间不互调，跨切片写明 `{skill, target, reason}`，由主会话编排：
 
-- **`sequential dispatch`**：判断 → 写 → 评审。仅结构/部署写后跑 `ssot render` 送审；有 `struct.view-size` 时不送审，先走 `READ-6`。
+- **`sequential dispatch`**：判断 → 写 → 评审。仅结构/部署写后跑 `ssot render` 送审；有 `struct.view-size` 时先走 `READ-6`，拆分或经用户授权不拆后再送审。
 - **`review-fix loop`**：按 `SSOT-3` 的 `verdict` 处置，检查通过且无本切片 `blocker` 即放行，不求零发现。
 - **`parallel dispatch`**：文件不相交的切片并行。
 - **`escalation`**：上游缺陷退回上游写作 skill。

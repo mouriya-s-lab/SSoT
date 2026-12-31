@@ -68,7 +68,7 @@ Classify every def by `specification determinacy` first. Never collapse `vague` 
 |`blocker`|Hard-rule breach, overmodeling, missing `REQ-*`/hazard constraint, vacuous property, logic/state/boundary bug, illegible/wrong C4 hierarchy/edges, in-slice error|Return to writing slice to fix/prune and recheck (`escalate` if upstream)|Yes|
 |`non-blocking`|Naming/readability suggestions, minor tweaks|Note in summary; do not reject|No|
 |`tooling-bug`|Valid source, bad diagram (mismatch/`visual occlusion`/legend breach), or checker/`ssot eval`/replay contradicts spec|Escalate to user with diagram ID/cmd output + location; never warp design|No|
-|`human-decision`|`vague` choice, oversized view split (`READ-6`), unsourced/conflicting comment vs. def, `candidate legacy invariant`, clarification|Escalate with `minimal distinguishing trace` + options; never decide for user|Suspend|
+|`human-decision`|`vague` choice, oversized view (`READ-6`), unsourced/conflicting comment vs. def, `candidate legacy invariant`, clarification|Escalate with `minimal distinguishing trace` + options; never decide for user|Suspend|
 
 - `minimal-admission` first: Verify provenance first. Defs without `REQ-*`, admitted `falsifiable hazard`, or observer/consumer = `blocker`: delete, unexport, or demote to `token`/`is not yet specified`. Never self-justify via header promises or fabricated downstream refs.
 - `anti-overmodeling & anti-scope-creep`: Never invent faults outside `REQ-*`/hazards, demand expanding off-hazard `token`/`is not yet specified`, add undeclared infra, or reject `intentional underspecification` as missing constraints/vagueness. Never fabricate elements/exports/guards/constraints to silence diagnostics.

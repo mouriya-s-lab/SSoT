@@ -15,6 +15,7 @@ import { applyPatch } from "./patch/apply";
 import { readDiffFile } from "./patch/file";
 import { type Collected, collect } from "./proc";
 import { watchTree } from "./watch";
+import { VIEW_SIZE_WAIVER } from "./files";
 
 async function run(command: readonly string[], input: string, cleanups: (() => void)[]): Promise<Collected> {
   const { done, kill } = collect(command, input);
@@ -137,7 +138,7 @@ async function page(target: ServeTarget, stopped: Promise<number>, isStopped: ()
   let triggerRebuild: (() => void) | null = null;
   const onWatch = bindCurrentIo((changed: string) => {
     if (isStopped()) return;
-    if (changed.split(sep).some((part) => part.startsWith(".")) || changed.endsWith("~")) return;
+    if ((changed !== VIEW_SIZE_WAIVER && changed.split(sep).some((part) => part.startsWith("."))) || changed.endsWith("~")) return;
     if (triggerRebuild === null) {
       earlyChange = true;
       return;

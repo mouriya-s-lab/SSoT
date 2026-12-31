@@ -68,7 +68,7 @@ Use strictly five C4 kinds, each with fixed level and child rules:
 
 - **Unique top-level view**: One `view index` (no `of`) with `include *` covering all top-level elements.
 - **Zoom views**: Non-leaf elements need >= 1 `view <id> of <fqn>`. `<id>` = last FQN segment + `View` (prepend parent's last segment on clash; add topic word before `View` if multiple). `include *` shows element, direct children, and linked externals (no grandchildren), lifting other-system endpoints to top-level boxes.
-- **Relation cap**: > 30 drawn relations (`struct.view-size`) is a design defect, not layout. Split via `READ-6`:
+- **Relation cap**: > 30 drawn relations (`struct.view-size`) is a design defect, not layout. Resolve via `READ-6`:
   - Mixed responsibilities / unclear hierarchy: re-partition parts (`index` is unique—only option).
   - Valid partition in loosely coupled clusters: draw multiple topical views (deployment views too).
 - **Topical views**: `include *` then `exclude` out-of-scope children (solely linked externals vanish). An element's views together must cover all direct children and edges; linked children must share >= 1 view.

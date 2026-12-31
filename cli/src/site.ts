@@ -1,5 +1,5 @@
 import { mkdirSync, readFileSync } from "node:fs";
-import { replaceFile } from "./files";
+import { replaceFile, viewSizeWaiver } from "./files";
 import { basename, dirname, join, resolve } from "node:path";
 import { type C4Result, type C4View, type Structure, c4Files, compileLikeC4 } from "./compile/likec4";
 import { type QuintCompile, type QuintModule, type TraceSpool, type VirtualStage, compileBehavior, compiledIrOf, withTraceSpool } from "./compile/quint";
@@ -280,7 +280,7 @@ export async function buildC4Diagrams(structure: string, locale: Locale = "zh"):
   const compiled = await readStructure(structure);
   if (compiled.kind === "failed") return compiled;
   const s = compiled.structure;
-  const c4Diagnostics = [...compiled.diagnostics, ...structureRules(s)];
+  const c4Diagnostics = [...compiled.diagnostics, ...structureRules(s, viewSizeWaiver(dirname(resolve(structure))))];
   if (c4Diagnostics.some((d) => d.severity === "error")) return { kind: "failed", diagnostics: c4Diagnostics };
   const owner = elementOfModule(s);
   const contractFqns = new Map<string, { readonly module: string; readonly poStatus: PoSummaryStatus }>(
@@ -355,9 +355,9 @@ export async function buildSite(structure: string, locale: Locale): Promise<Site
   const compiled = await compileLikeC4(structure);
   if (compiled.kind === "failed") return compiled;
   const s = compiled.structure;
-  const c4Diagnostics = [...compiled.diagnostics, ...structureRules(s)];
-  if (c4Diagnostics.some((d) => d.severity === "error")) return { kind: "failed", diagnostics: c4Diagnostics };
   const root = dirname(resolve(structure));
+  const c4Diagnostics = [...compiled.diagnostics, ...structureRules(s, viewSizeWaiver(root))];
+  if (c4Diagnostics.some((d) => d.severity === "error")) return { kind: "failed", diagnostics: c4Diagnostics };
   const owner = elementOfModule(s);
   return withTraceSpool((spool) => withLazyTempDir("/tmp/ssot-site-", async (lazy) => {
     const stage = lazy.path;

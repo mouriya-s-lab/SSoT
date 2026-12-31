@@ -68,6 +68,7 @@ const HELP: { readonly [T in HelpTopic]: CommandHelp } = {
       "When the design defines precisifications and neither --precisification nor --prec is passed, runs every precisification, merges identical diagnostics with [all precisifications] or [precisifications: ...], and takes the severest exit code.",
       "When independent choices are multiplied into more than two choices or more than six precisifications, reports that and exits 1 before expanding any of them; --precisification / --prec still checks a single one.",
       "Temporary work directories are deleted on exit unless output cites a retained ITF trace (safety violation or replay error).",
+      "A view listed in <design>/.view-size-waiver (one view id per line; surrounding whitespace and blank lines are ignored) is not reported as struct.view-size; other views and diagnostics are unaffected.",
     ],
     options: [
       ["--view <view-id>", "Restrict simulation, replay, and QuickCheck to logical view <view-id>'s slice closure"],
@@ -92,7 +93,7 @@ const HELP: { readonly [T in HelpTopic]: CommandHelp } = {
     details: [
       "Compiles and validates structure/*.c4 only; does not compile theory, contract, or behavior modules and does not require the VDM program.",
       "Order: logical views (index top-down) followed by deployment views; exits 1 without writing files on structure errors.",
-      "A view that draws more than 30 relations is a structure error (struct.view-size), so nothing is exported; <relation-count> is the number of relations drawn in that view.",
+      "A view that draws more than 30 relations is a structure error (struct.view-size), so nothing is exported, unless <design>/.view-size-waiver lists its view id (one per line; surrounding whitespace and blank lines are ignored); <relation-count> is the number of relations drawn in that view.",
       "Writes and lists each PNG as soon as its view is drawn; an interrupted run keeps the PNGs already listed.",
       "A view too large to lay out is reported on stderr with the relation or element that does not fit; in structure/*.c4 redraw the parts it shows, or draw the same element as several views (index is unique, so only the former applies to it). The other views are still exported and the command exits 1.",
     ],
@@ -112,6 +113,7 @@ const HELP: { readonly [T in HelpTopic]: CommandHelp } = {
       "Auto-detects default --lang from locale (SSOT_LANG > LC_ALL > LC_MESSAGES > LANG > LANGUAGE: zh* -> zh, other locales -> en; override via SSOT_LANG or --lang); --lang en switches UI labels and derived descriptions to English and overlays explain/en/.",
       "Routes use #/<diagram-id>, node anchors #node-<id>, and edge anchors #edge-<src>--<dst>[--n]; comments are managed via adeck comment.",
       "Requires adeck on PATH. On partial compilation failure, skips only the failing layer and downstream layers; on structure failure, retains the previous render.",
+      "Views listed in <design>/.view-size-waiver are exempt from struct.view-size; adding, editing, or removing that file rebuilds the page.",
       "On SIGINT or SIGTERM, stops watching, terminates child Quint/VDMJ processes, removes temp directories, and exits 0.",
     ],
     options: [["--lang zh|en", "Page language; auto-detected from locale (zh* -> zh, otherwise en; override via SSOT_LANG or --lang)"], PRECISIFICATION_REQUIRED],

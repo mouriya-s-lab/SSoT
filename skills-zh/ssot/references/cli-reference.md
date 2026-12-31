@@ -49,7 +49,7 @@
 | 归属 | 诊断 |
 |---|---|
 | `ssot-write-level`（部署视图与节点归 `ssot-write-deploy`） | `compile.c4`、`struct.kinds`、`struct.nesting`、`struct.external`、`struct.group`、`struct.code-ref`、`struct.layering`、`struct.views`、`struct.ids`、`struct.vocab-leak` |
-| 用户选定拆分（`READ-6`） | `struct.view-size` |
+| 用户决定拆分或授权不拆（`READ-6`） | `struct.view-size` |
 | 拥有该模块的 `ssot-write-theory` / `ssot-write-contract` | `compile.vdm`、`vdm.import-cycle`、`contract.layering`、`contract.body`、`spec.implicit`、`spec.arity`、`spec.illegal-states`、`spec.split-record`、`spec.concept-relation`、`po.failed`、`gen.unmappable`、`gen.names`、`requirement.anchor` |
 | `ssot-write-theory` | `theory.module` |
 | `ssot-write-contract` | `contract.module`（`#contract` 标在非叶子上归 `ssot-write-level`） |

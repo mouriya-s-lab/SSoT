@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
-import { replaceFile } from "./src/files";
+import { replaceFile, viewSizeWaiver } from "./src/files";
 import { withLazyTempDir, withTempDir } from "./src/tempdir";
 import { basename, join, resolve } from "node:path";
 import {
@@ -367,7 +367,7 @@ async function runCheck(l: Layout, o: CheckOptions, stage: string, spool: TraceS
   const loose = ready ? settle(looseExamples(ready, f.checked, o.deadlineMs)) : null;
   let obligationsAt = ds.length;
   if (s) {
-    ds.push(...structureRules(s));
+    ds.push(...structureRules(s, viewSizeWaiver(l.root)));
     ds.push(...freshness(l, "structure.json", f.structureJson!));
     ds.push(...moduleRules(s, f.contractFiles, f.project));
     ds.push(...theoryModuleRules(s, f.theoryFiles, f.project, f.importers));

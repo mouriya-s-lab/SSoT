@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { cpSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { ExplainItemReport, ExplainReport, ExplainSidecarItem } from "../../cli/src/explain";
+import { type ExplainItemReport, type ExplainReport, type ExplainSidecarItem, readExplainSidecar } from "../../cli/src/explain";
 import { runSsot } from "../cli-exec";
 import { scratchDir } from "../git-scratch";
 
@@ -11,11 +11,15 @@ type Entry = Omit<ExplainSidecarItem, "version">;
 type Names = Readonly<Record<string, Entry>>;
 
 const LEDGER: Names = {
-  "type:Client": { title: "买家" },
+  "type:Client": { title: "买家", description: "承担货款的一方。" },
+  "field:closed": { title: "已关账订单", description: "不再记账的订单。" },
+  "op:close": { title: "关账", description: "关闭一张已记账的订单。" },
   "type:Status": { title: "单据状态", quotes: { Open: "进行中", Done: "已完成" } },
 };
 const API: Names = {
-  "type:Buyer": { title: "买家" },
+  "type:Buyer": { title: "买家", description: "提交订单的人。" },
+  "field:closed": { title: "停止受理的订单", description: "不能再修改的订单。" },
+  "op:close": { title: "停止受理", description: "拒绝这张订单的后续修改。" },
   "type:Payer": { title: "买家" },
   "type:Phase": { title: "单据状态", quotes: { Open: "进行中", Done: "已完成", Void: "已作废" } },
   "type:VipBuyer": { title: "会员" },
@@ -56,6 +60,11 @@ function makeDesign(): string {
     ["types OrderId renamed OrderId", "types OrderId renamed OrderId; Client renamed Client"],
     ["types struct Reply", "types Buyer; Payer; VipBuyer; struct Patron; struct Phase; struct Reply"],
     ["types\n  Reply =", API_TYPES],
+    ["    place : OrderId * nat ==> Reply", "    place : OrderId * nat ==> Reply;\n    close : OrderId ==> ()"],
+    [
+      "operations\n  place(",
+      "state Desk of\n  closed : set of OrderId\ninit s == s = mk_Desk({})\nend\noperations\n  close(o : OrderId)\n  ext wr closed\n  pre o not in set closed\n  post closed = closed~ union {o};\n\n  place(",
+    ],
   );
   return dir;
 }
@@ -80,6 +89,11 @@ const conflicts = (r: ExplainReport): readonly (readonly [string | null, readonl
 
 const known = (item: ExplainItemReport | undefined): readonly string[] =>
   (item?.knownNames ?? []).map((n) => `${n.relation} ${n.module}\`${n.type}=${n.title}`).sort();
+
+const labels = (dir: string, module: string, key: string): readonly (string | undefined)[] => {
+  const item = readExplainSidecar(dir, "zh", "vdm", module)?.items[key];
+  return [item?.title, item?.description];
+};
 
 const files = (dir: string): readonly string[] => readdirSync(join(dir, "explain"), { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".json")).sort();
 
@@ -106,6 +120,19 @@ export async function verifyExplainNames(): Promise<number> {
     await write(dir, "behavior", "flow", {}, ...zh);
     const agreed = await report(dir, ...zh);
     equal([agreed.code, conflicts(agreed.report)], [0, []], "matching names pass, and subset, alias, and one-sided literals are not compared");
+    equal(
+      ["field:closed", "op:close"].map((key) => [labels(dir, "shop_ledger", key), labels(dir, "shop_api", key)]),
+      [
+        [["已关账订单", "不再记账的订单。"], ["停止受理的订单", "不能再修改的订单。"]],
+        [["关账", "关闭一张已记账的订单。"], ["停止受理", "拒绝这张订单的后续修改。"]],
+      ],
+      "the passing design names the same field and operation differently in the two modules",
+    );
+    equal(
+      [labels(dir, "shop_ledger", "type:Client"), labels(dir, "shop_api", "type:Buyer")],
+      [["买家", "承担货款的一方。"], ["买家", "提交订单的人。"]],
+      "the passing design describes one concept in different words",
+    );
 
     await write(dir, "contract", "shop_api", { ...API, "type:Payer": { title: "客户" } }, ...zh);
     const title = await report(dir, ...zh);

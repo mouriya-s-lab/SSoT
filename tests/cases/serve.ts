@@ -31,7 +31,10 @@ interface EmbeddedSite {
   readonly workbench: {
     readonly elements: Readonly<Record<string, unknown>>;
     readonly contracts: Readonly<Record<string, unknown>>;
-    readonly wirings: Readonly<Record<string, unknown>>;
+    readonly wirings: Readonly<Record<string, {
+      readonly participants: readonly { readonly id: string; readonly name: string; readonly elementFqn: string | null }[];
+      readonly tracks: readonly { readonly steps: readonly { readonly id: string; readonly actorElementFqn: string | null; readonly calls: readonly { readonly contract: string }[] }[] }[];
+    }>>;
     readonly explain: { readonly fresh: number; readonly stale: number; readonly missing: number; readonly orphaned: number };
   } | null;
 }
@@ -52,6 +55,17 @@ async function serveViewerIn(root: string): Promise<number> {
   mkdirSync(project);
   fixtureGitNow(project, ["init", "-q"]);
   cpSync(BASE, design, { recursive: true });
+  const flowPath = join(design, "behavior", "flow.qnt");
+  const flow = readFileSync(flowPath, "utf8")
+    .replace("  // 下单客户\n", "  // @element: user\n  // 下单客户\n")
+    .replace("  action step = {", `  // 标记待记账：在 API 进程内标记，稍后再记下订单金额。
+  action doMark = all { lastCall' = NoCall, ledger' = ledger, placed' = placed }
+  // 接口进程
+  pure val participant_api = Set("doMark")
+
+  action step = {`)
+    .replace("doClose(o) }", "doClose(o), doMark }");
+  writeFileSync(flowPath, flow);
   const server = startSsotServe([design, "--lang", "zh"]);
   const text = (): string => server.output();
   const redraws = (): number => {
@@ -83,6 +97,16 @@ async function serveViewerIn(root: string): Promise<number> {
     assert.ok(Object.keys(first.workbench.contracts).length > 0, "workbench.contracts 不应为空");
     assert.ok(Object.keys(first.workbench.wirings).length > 0, "workbench.wirings 不应为空");
     assert.ok(typeof first.workbench.explain.missing === "number", "workbench.explain 应包含覆盖统计");
+
+    const wiring = first.workbench.wirings.flow!;
+    assert.deepEqual(
+      Object.fromEntries(wiring.participants.map((p) => [p.id, [p.name, p.elementFqn]])),
+      { customer: ["下单客户", "user"], accounting: ["账务", null], api: ["接口进程", null] },
+      "参与者链接只来自写明的元素，写明元素不改变参与者名称",
+    );
+    const steps = new Map(wiring.tracks.flatMap((track) => track.steps).map((step) => [step.id, step]));
+    assert.deepEqual([steps.get("doMark")?.actorElementFqn, steps.get("doMark")?.calls], [null, []], "不调用契约的步骤不应显示调用");
+    assert.deepEqual([steps.get("doPlace")?.actorElementFqn, steps.get("doPlace")?.calls.map((c) => c.contract)], ["user", ["shop_api"]]);
 
     const indexDiagram = first.diagrams.find((d) => d.id === "index");
     assert.ok(indexDiagram?.scene !== null && (indexDiagram?.scene?.nodes.length ?? 0) > 0, "C4 视图应携带 SpatialScene");

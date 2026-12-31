@@ -12,6 +12,7 @@ import { fixtureGitNow, scratchRoot } from "./git-scratch";
 import { mutations as base, verifications as baseVerifications } from "./cases/base";
 import { mutations as deadline } from "./cases/deadline";
 import { mutations as concepts } from "./cases/concepts";
+import { mutations as participantAnchor } from "./cases/participant-anchor";
 import { mutations as hints, verifyProjections as verifyHintProjections } from "./cases/hints";
 import { mutations as structure, verifyStructureExport, verifyStructureProjections } from "./cases/structure";
 import { mutations as codeRef, verifyCodeRefE2E } from "./cases/code-ref";
@@ -88,7 +89,7 @@ export interface TestTask {
   readonly run: () => Promise<Outcome>;
 }
 
-const all: readonly FixtureMutation[] = [...core, ...contractBody, ...replay, ...initial, ...attribution, ...deadline, ...hints, ...concepts, ...structure, ...codeRef, ...witnessError, ...base, ...theory, ...requirements, ...model, ...loose, ...specLimits, ...illegalStates, ...purefn, ...readingLinks];
+const all: readonly FixtureMutation[] = [...core, ...contractBody, ...replay, ...initial, ...attribution, ...deadline, ...hints, ...concepts, ...participantAnchor, ...structure, ...codeRef, ...witnessError, ...base, ...theory, ...requirements, ...model, ...loose, ...specLimits, ...illegalStates, ...purefn, ...readingLinks];
 
 function hitLine(out: string, rule: string): string | undefined {
   return out.split("\n").find((l) => /^(error|warning|info) \[/.test(l) && l.includes(`/${rule}]`));

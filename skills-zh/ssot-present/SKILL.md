@@ -19,7 +19,7 @@ hide: true
 
 ## PRES-1 探测待办
 
-运行 `ssot explain check <design> --pending --json`，只取 `missing`、`stale`、`orphaned` 与 `jargonViolations`；单模块追加 `--module <module>`，`all` 按 `theory` / `contract` / `behavior` 逐模块处理。只读待同步模块、其导入的签名与关联 `REQ-<n>` 原文。
+运行 `ssot explain check <design> --pending --json`，只取 `missing`、`stale`、`orphaned`、`jargonViolations` 与 `nameConflicts`；单模块追加 `--module <module>`，`all` 按 `theory` / `contract` / `behavior` 逐模块处理。只读待同步模块、其导入的签名与关联 `REQ-<n>` 原文。
 
 ## PRES-2 写入与复验
 
@@ -28,11 +28,12 @@ hide: true
    ssot explain write <design> <theory|contract|behavior> <module> (--stdin | --file <json>)
    ```
    - 覆盖全部人类可见标签：标题与摘要、类型/字段/操作/函数/常量（`value:<name>`）、枚举 `quotes`、参与者（`participant:<id>`）、规则与场景标题，按需定制 `gherkin`（未定制时自动派生）。
+   - 写类型前先读该条的 `knownNames`：`same-concept` 的标题与共有枚举译名逐字沿用；`imported` 的名字用于正文。已有名字不合适时，在同组全部模块一起改。
    - 描述中保留 `REQ-<n>`，页面靠它生成需求链接；不改动 `version`、`sourceKeys`、`traceTarget` 等机器键。
    - 多 `precisification` 时每条命令带 `--prec <name>`，写到变体文件还是共用文件见 `READ-3.1`。
 2. 因黑话退 `2` 时按报错改写后重写；需核对派生场景时运行 `ssot gherkin <design> --module <module>`。
 3. `ssot explain prune <design> --json` 清除已删除定义或模块的残留。
-4. 重跑 `ssot explain check <design> --json`，确认 `missing`、`stale`、`orphaned`、`summary.jargon` 均为 `0`。
+4. 重跑 `ssot explain check <design> --json`，确认 `missing`、`stale`、`orphaned`、`summary.jargon`、`summary.naming` 均为 `0`。
 
 ## PRES-3 出站 5 类禁词防火墙与概念转译白名单
 

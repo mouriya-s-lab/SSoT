@@ -17,7 +17,7 @@ Authoritative usage, options, exit codes, temporary directories, and signal hand
 | `check` exits `2` | `usage-error` or unknown `--view` ID; correct the command |
 | `render` exits `1` | LikeC4 compilation or structure rule failure (or empty export); route to `ssot-write-level` / `ssot-write-deploy`; route `struct.view-size` to `READ-6` |
 | `eval` exits `2` or `1` | On `2`, fix expression or flags; on `1`, inspect spec compilation or VDMJ evaluation error |
-| `explain check` exits `1` | `missing`, `stale`, `orphaned`, or `explain.jargon` entries exist; dispatch `ssot:presenter` |
+| `explain check` exits `1` | `missing`, `stale`, `orphaned`, or `explain.jargon` entries exist, or `@same-as` types have different business names; dispatch `ssot:presenter` |
 | `diff` exits `2` listing dirty files | Main session runs `git commit` first, then redispatches `ssot:presenter`; all other cases follow `PRES-4` |
 | Multi-`precisification` `check` | Exit code is the severest across branches; inspect each verdict line and branch tag (`READ-4`) |
 

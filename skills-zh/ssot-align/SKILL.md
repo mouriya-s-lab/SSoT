@@ -61,7 +61,7 @@ hide: true
 ```markdown
 ### 1. 盘点与阻断状态
 - 起点：`<hash>`；产物：structure=<n> / theory=<n> / contract=<n> / behavior=<n> / 变体=<列表> / 遗留=<列表>
-- `ssot check` 退出码=<…>；被阻断层=<无 / 层与原因>；`explain check`=<fresh/stale/missing/orphaned/jargon>
+- `ssot check` 退出码=<…>；被阻断层=<无 / 层与原因>；`explain check`=<fresh/stale/missing/orphaned/jargon/naming>
 - 需先清波次 1 再重入：<是 / 否>
 
 ### 2. 波次 1

@@ -61,7 +61,7 @@ Translate user-decision items into the audience's native domain language: state 
 ```markdown
 ### 1. Inventory & Gating
 - Start: `<hash>`; Artifacts: structure=<n> / theory=<n> / contract=<n> / behavior=<n> / variants=<list> / legacy=<list>
-- `ssot check` exit=<code>; Blocked=<none / layer & reason>; `explain check`=<fresh/stale/missing/orphaned/jargon>
+- `ssot check` exit=<code>; Blocked=<none / layer & reason>; `explain check`=<fresh/stale/missing/orphaned/jargon/naming>
 - Clear Wave 1 before re-entry: <yes / no>
 
 ### 2. Wave 1

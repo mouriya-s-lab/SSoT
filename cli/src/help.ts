@@ -146,12 +146,12 @@ const HELP: { readonly [T in HelpTopic]: CommandHelp } = {
     ],
     summary: "Check, write, or prune <design>/explain/ overlays with AST/IR freshness and explain.jargon enforcement",
     details: [
-      "check: reports missing, stale, orphaned, and jargon-violating overlay entries using comment-stripped AST/IR hashes; --pending filters items to actionable entries only.",
+      "check: reports missing, stale, orphaned, and jargon-violating overlay entries using comment-stripped AST/IR hashes, and types declared @same-as whose titles or shared quote labels differ in this language; --pending filters items to actionable entries only and lists, per type, the names already given to its same-concept and imported types.",
       "write: writes a module's overlay JSON under explain/[en/]<theory|contract|behavior>/<module>[@<prec>].json (covering module, types, quotes, value:<name>, state, field:<name>, inv:state, op:<name>, fn:<name>, participant:<id>, var:<name>, action:<name>, property:<name>, target:<name>, and gherkin), rejecting layer mismatches and explain.jargon hits with exit 2.",
       "prune: removes orphaned entries, misplaced overlay files, and empty files.",
     ],
     options: [
-      ["--pending", "For explain check: output only missing (required), stale, orphaned, or jargon-violating items"],
+      ["--pending", "For explain check: output only missing (required), stale, orphaned, jargon-violating, or conflictingly named items, with known names per type"],
       ["--json", "Emit JSON for check, write, or prune"],
       ["--module <name>", "Restrict explain check to one module"],
       ["--stdin | --file <json>", "Input source for explain write (mutually exclusive, one required)"],
@@ -159,8 +159,8 @@ const HELP: { readonly [T in HelpTopic]: CommandHelp } = {
       PRECISIFICATION_REQUIRED,
     ],
     exits: [
-      ["0", "check: all required items fresh with 0 orphans and 0 jargon hits; write / prune: completed"],
-      ["1", "check: missing, stale, orphaned, or explain.jargon entries"],
+      ["0", "check: all required items fresh with 0 orphans, 0 jargon hits, and 0 naming conflicts; write / prune: completed"],
+      ["1", "check: missing, stale, orphaned, or explain.jargon entries, or naming conflicts between @same-as types"],
       ["2", "Compile/validation/usage/jargon-write error, design not git-protected, or toolchain not installed"],
       SIGNAL_EXITS,
     ],

@@ -12,7 +12,9 @@ import {
   type VdmModule,
   compileVdm,
 } from "./compile/vdm";
+import { conceptsOf, typeKey } from "./concepts";
 import { type Diagnostic, assertNever, global } from "./diag";
+import { type KnownName, type NameConflict, type NameOf, knownNames, nameConflicts } from "./explain-names";
 import { generateSettled } from "./gen/settle";
 import { type JargonViolation, scanExplainJargon } from "./jargon-firewall";
 import { type JsonLike, sha256Version } from "./json";
@@ -103,7 +105,9 @@ export interface ExplainItemCheck {
   readonly diagramId: string | null;
 }
 
-export type ExplainItemReport = ExplainItemCheck;
+export interface ExplainItemReport extends ExplainItemCheck {
+  readonly knownNames: readonly KnownName[];
+}
 
 export interface ExplainReport {
   readonly designDir: string;
@@ -117,9 +121,11 @@ export interface ExplainReport {
     readonly orphaned: number;
     readonly optionalMissing: number;
     readonly jargon: number;
+    readonly naming: number;
   };
-  readonly items: readonly ExplainItemCheck[];
+  readonly items: readonly ExplainItemReport[];
   readonly jargonViolations: readonly JargonViolation[];
+  readonly nameConflicts: readonly NameConflict[];
 }
 
 export interface ExplainCoverageSummary {
@@ -228,6 +234,7 @@ export function formatExplainSummaryLine(summary: {
   readonly missing: number;
   readonly orphaned: number;
   readonly jargon?: number;
+  readonly naming?: number;
 }): string {
   const parts = [
     `${summary.fresh} fresh`,
@@ -236,6 +243,7 @@ export function formatExplainSummaryLine(summary: {
   ];
   if (summary.orphaned > 0) parts.push(`${summary.orphaned} orphaned`);
   if ((summary.jargon ?? 0) > 0) parts.push(`${summary.jargon} jargon`);
+  if ((summary.naming ?? 0) > 0) parts.push(`${summary.naming} naming`);
   return `explain check: ${parts.join(" · ")}`;
 }
 
@@ -1772,7 +1780,7 @@ function evaluateFormalAgainstSidecars(
   return { checks, itemStatus, sidecars, jargonViolations, error: null };
 }
 
-function summarizeChecks(checks: readonly ExplainItemCheck[], jargonCount: number): ExplainReport["summary"] {
+function summarizeChecks(checks: readonly ExplainItemCheck[]): Omit<ExplainReport["summary"], "jargon" | "naming"> {
   let fresh = 0;
   let stale = 0;
   let missing = 0;
@@ -1797,7 +1805,7 @@ function summarizeChecks(checks: readonly ExplainItemCheck[], jargonCount: numbe
         assertNever(item.status);
     }
   }
-  return { fresh, stale, missing, orphaned, optionalMissing, jargon: jargonCount };
+  return { fresh, stale, missing, orphaned, optionalMissing };
 }
 
 async function compileDesignForExplain(designDir: string): Promise<CompiledDesign> {
@@ -1962,6 +1970,49 @@ function collectAllFormalItems(
   return { items, moduleSet };
 }
 
+function failedReport(designDir: string, error: string, diagnostics: readonly Diagnostic[]): ExplainReport {
+  return {
+    designDir,
+    ok: false,
+    error,
+    diagnostics,
+    summary: { fresh: 0, stale: 0, missing: 0, orphaned: 0, optionalMissing: 0, jargon: 0, naming: 0 },
+    items: [],
+    jargonViolations: [],
+    nameConflicts: [],
+  };
+}
+
+function typeNames(
+  designDir: string,
+  locale: Locale,
+  formalItems: readonly FormalItem[],
+  theoryModules: ReadonlySet<string>,
+  loaded: ReadonlyMap<string, ExplainSidecarFile>,
+): NameOf {
+  const locations = new Map(formalItems.flatMap((item) =>
+    item.key.startsWith("type:") ? [[typeKey(item.module, item.key.slice("type:".length)), relativeLocation(designDir, item.location)] as const] : [],
+  ));
+  const sidecars = new Map<string, ExplainSidecarFile | null>();
+  const sidecarOf = (module: string): ExplainSidecarFile | null => {
+    const known = loaded.get(`vdm:${module}`) ?? sidecars.get(module);
+    if (known !== undefined) return known;
+    const read = readExplainSidecar(designDir, locale, "vdm", module, theoryModules.has(module));
+    sidecars.set(module, read);
+    return read;
+  };
+  return (module, type) => {
+    const entry = sidecarOf(module)?.items[`type:${type}`];
+    if (entry === undefined) return null;
+    const title = entry.title?.trim() || null;
+    const quotes = Object.fromEntries(
+      Object.entries(entry.quotes ?? {}).flatMap(([quote, label]) => (label.trim() === "" ? [] : [[quote, label.trim()] as const])),
+    );
+    if (title === null && Object.keys(quotes).length === 0) return null;
+    return { module, type, title, quotes, location: locations.get(typeKey(module, type)) ?? null };
+  };
+}
+
 export async function checkExplain(
   designDir: string,
   locale: Locale,
@@ -1969,66 +2020,49 @@ export async function checkExplain(
 ): Promise<ExplainReport> {
   const root = resolve(designDir);
   const compiled = await compileDesignForExplain(root);
-  if (compiled.failed) {
-    return {
-      designDir: root,
-      ok: false,
-      error: "design compilation failed; cannot run explain check",
-      diagnostics: compiled.diagnostics,
-      summary: { fresh: 0, stale: 0, missing: 0, orphaned: 0, optionalMissing: 0, jargon: 0 },
-      items: [],
-      jargonViolations: [],
-    };
-  }
+  if (compiled.failed) return failedReport(root, "design compilation failed; cannot run explain check", compiled.diagnostics);
 
   const { items: formalItems, moduleSet } = collectAllFormalItems(compiled.vdmModules, compiled.initials, compiled.quintModules, compiled.theoryModules);
   const moduleFilter = options?.module ?? null;
   const evaluated = evaluateFormalAgainstSidecars(root, locale, formalItems, moduleSet, moduleFilter, compiled.theoryModules);
-  if (evaluated.error !== null) {
-    return {
-      designDir: root,
-      ok: false,
-      error: evaluated.error,
-      diagnostics: compiled.diagnostics,
-      summary: { fresh: 0, stale: 0, missing: 0, orphaned: 0, optionalMissing: 0, jargon: 0 },
-      items: [],
-      jargonViolations: [],
-    };
-  }
-
+  if (evaluated.error !== null) return failedReport(root, evaluated.error, compiled.diagnostics);
   if (moduleFilter !== null && evaluated.checks.length === 0) {
-    return {
-      designDir: root,
-      ok: false,
-      error: `no theory, contract, or behavior module named ${moduleFilter}`,
-      diagnostics: compiled.diagnostics,
-      summary: { fresh: 0, stale: 0, missing: 0, orphaned: 0, optionalMissing: 0, jargon: 0 },
-      items: [],
-      jargonViolations: [],
-    };
+    return failedReport(root, `no theory, contract, or behavior module named ${moduleFilter}`, compiled.diagnostics);
   }
 
-  const summary = summarizeChecks(evaluated.checks, evaluated.jargonViolations.length);
-  const ok = summary.stale === 0 && summary.missing === 0 && summary.orphaned === 0 && summary.jargon === 0;
-  const jargonKeys = new Set(evaluated.jargonViolations.map((v) => `${v.module}\0${v.key}`));
-  const items = options?.pending
-    ? evaluated.checks.filter(
-        (item) =>
-          item.status === "stale" ||
-          item.status === "orphaned" ||
-          (item.status === "missing" && item.required) ||
-          jargonKeys.has(`${item.module}\0${item.key}`),
-      )
-    : evaluated.checks;
-  return {
-    designDir: root,
-    ok,
-    error: null,
-    diagnostics: compiled.diagnostics,
-    summary,
-    items,
-    jargonViolations: evaluated.jargonViolations,
-  };
+  try {
+    const concepts = conceptsOf({ modules: compiled.vdmModules });
+    const nameOf = typeNames(root, locale, formalItems, compiled.theoryModules, evaluated.sidecars);
+    const conflicts = nameConflicts(concepts, nameOf, moduleFilter);
+    const summary = { ...summarizeChecks(evaluated.checks), jargon: evaluated.jargonViolations.length, naming: conflicts.length };
+    const ok = summary.stale === 0 && summary.missing === 0 && summary.orphaned === 0 && summary.jargon === 0 && summary.naming === 0;
+    const report = (items: readonly ExplainItemReport[]): ExplainReport => ({
+      designDir: root,
+      ok,
+      error: null,
+      diagnostics: compiled.diagnostics,
+      summary,
+      items,
+      jargonViolations: evaluated.jargonViolations,
+      nameConflicts: conflicts,
+    });
+    if (!options?.pending) return report(evaluated.checks.map((item) => ({ ...item, knownNames: [] })));
+
+    const flagged = new Set([
+      ...evaluated.jargonViolations.map((v) => `${v.module}\0${v.key}`),
+      ...conflicts.flatMap((c) => c.names.map((n) => `${n.module}\0type:${n.type}`)),
+    ]);
+    const modules = new Map(compiled.vdmModules.map((m) => [m.name, m]));
+    return report(evaluated.checks.flatMap((item) => {
+      const pending = item.status === "stale" || item.status === "orphaned" || (item.status === "missing" && item.required);
+      if (!pending && !flagged.has(`${item.module}\0${item.key}`)) return [];
+      const module = item.carrier === "vdm" && item.status !== "orphaned" && item.key.startsWith("type:") ? modules.get(item.module) : undefined;
+      return [{ ...item, knownNames: module === undefined ? [] : knownNames(concepts, modules, module, item.key.slice("type:".length), nameOf) }];
+    }));
+  } catch (e) {
+    if (e instanceof ExplainError) return failedReport(root, e.message, compiled.diagnostics);
+    throw e;
+  }
 }
 
 function validateGherkinReferences(
@@ -2450,7 +2484,7 @@ export function resolveExplainedGlossaries(
 } {
   const { items: formalItems, moduleSet } = collectAllFormalItems(vdmModules, initials, quintModules, theoryModules);
   const evaluated = evaluateFormalAgainstSidecars(designDir, locale, formalItems, moduleSet, null, theoryModules);
-  const summary = summarizeChecks(evaluated.checks, evaluated.jargonViolations.length);
+  const summary = summarizeChecks(evaluated.checks);
 
   const authoredGherkin = new Map<string, AuthoredGherkinFeature>();
   for (const [modKey, sidecar] of evaluated.sidecars) {
@@ -2659,9 +2693,17 @@ function formatCheckHuman(report: ExplainReport): string {
           : "";
     lines.push(`[${item.status}] ${item.layer}/${item.module} ${item.key}${ver}${loc}`);
     if (item.formalSnippet) lines.push(`    ${item.formalSnippet}`);
+    for (const n of item.knownNames) {
+      const quotes = Object.entries(n.quotes).map(([quote, label]) => ` <${quote}>=${JSON.stringify(label)}`).join("");
+      lines.push(`    ${n.relation} ${typeKey(n.module, n.type)}: ${JSON.stringify(n.title)}${quotes}`);
+    }
   }
   for (const v of report.jargonViolations) {
     lines.push(`[jargon:${v.category}] ${v.module} ${v.key}.${v.field}: matched ${JSON.stringify(v.match)} (${v.hint})`);
+  }
+  for (const c of report.nameConflicts) {
+    const names = c.names.map((n) => `${typeKey(n.module, n.type)} ${JSON.stringify(n.name)}${n.location === null ? "" : ` @ ${n.location}`}`);
+    lines.push(`[naming] @same-as types use different ${c.quote === null ? "titles" : `labels for <${c.quote}>`}: ${names.join("; ")}; write the same one in every module`);
   }
   lines.push(formatExplainSummaryLine(report.summary));
   return lines.join("\n");

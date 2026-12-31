@@ -784,7 +784,46 @@ Along this boundary, SSoT's downstream target is three high-signal test specific
 
 ---
 
-## 7. License
+## 7. An Ontology Engineering Perspective on SSoT
+
+Setting aside formal verification itself (QuickCheck counterexample search and Quint trace replay), a design directory in SSoT carries a deliberate, lightweight knowledge structure: verbatim requirements with excerpt-level allocations (`requirements.md`), runtime topology and deployment trust zones (`structure/*.c4`), authoritative identities, stateless value algebras, and cross-module concept alignment (`theory/*.vdmsl`, `contract/*.vdmsl`), cross-boundary actor anchors (`behavior/*.qnt`), explicit semantic uncertainty (`@<precisification>`), and bilingual business vocabularies (`explain/`).
+
+Examining the information SSoT carries—and deliberately refuses to carry—through the lens of **Ontology Engineering** clarifies what SSoT optimizes for and where its boundaries lie.
+
+### Strengths: A Restrained, High-Signal Software Ontology
+
+1. **Orthogonal upper-level categorization**: Many domain ontologies fail by mixing runtime agents, persistent fact stores, abstract values, deployment locations, and transient processes into one undifferentiated class graph. SSoT enforces strict upper-level separation across its carriers—runtime units and deployment sites in LikeC4, stateless value algebras in `theory module`s, single-owner persistent facts in `contract module`s, and dynamic cross-boundary interactions in `behavior module`s. Forbidding fake C4 components for pure value types and forbidding process-phase enums inside `module state` directly prevents classic OntoClean category confusions between rigid identities, abstract qualities, and transient phases.
+2. **Single identity carrier, directional concept alignment, and explicit cross-layer anchoring**:
+   - **Identity ownership & concept alignment**: `single-owner` binds each core identifier and enumeration to its authoritative `contract module`, while cross-module concept annotations (`@same-as`, `@subset-of`, `@distinct-from`) align concepts that cannot share a direct `import`. Definite contradictions—syntax/target errors, `@distinct-from` conflicting with equivalence or subset chains, or passing/comparing `@distinct-from` values across Quint behavior flows—are hard `error`s (`spec.concept-relation`, `behavior.concept-mix`), with `@distinct-from` propagating strictly downward to subsets (never upward to supersets). Unstated homonyms, narrowing flows from supertype to subtype, mutual-subset cycles, and heterogeneous collection joins remain `info` (`hint.concept-*`) for human review rather than forcing speculative annotations.
+   - **Unidirectional behavior-to-C4 anchoring**: Each behavior `participant_<id>` explicitly declares either `// @element: <fqn>` (referencing an existing C4 `actor`, `system`, `container`, `store`, or `component`, including `#external` and `#owned`) or `// @environment` (an actor absent from C4). Invalid targets or contradictions fail with `behavior.anchor` (`error`), unstated anchors or accesses missing a C4 relation report `hint.participant-anchor` (`info`), and the workbench projects only declared anchors without heuristic guessing or synthesized calls.
+3. **First-class separation of uncertainty types**: Rather than collapsing every unknown under a single open-world assumption, SSoT distinguishes `determined`, `implementation-defined`, `nondeterministic`, `vague` (`@<precisification>` families under `supervaluation`), and `epistemic unknown` (`po.inconclusive`). Design-time consensus gaps are preserved explicitly as named candidate options instead of being silently flattened into implementer freedom.
+4. **Concept–lexicalization separation with cross-module consistency**: Mirroring the SKOS/OntoLex separation between formal concepts and human labels, SSoT isolates formal symbols from bilingual reader vocabularies in `explain/`. Comment-stripped AST/IR SHA-256 hashes detect stale or orphaned labels automatically; `explain.jargon = 0` keeps meta-level formal vocabulary out of domain prose; imported types inherit their owner's business title; and `explain check` enforces same-language title and shared quote-label consistency across explicit `@same-as` concepts while `explain check --pending` surfaces existing names ephemerally without persisting a global glossary.
+5. **Competency-question admission gating**: `requirements.md` allocations, the 3-gate `formalization admission criteria`, and `dual-signal triage` act as strict competency-question filters, blocking the classic failure mode of enterprise ontology efforts—expanding an unbounded domain taxonomy that no hazard or consumer justifies.
+
+### Deliberate Non-Goals: One-Way vs. Bidirectional Reference in LLM Contexts
+
+Classical ontology engineering treats a knowledge base as a passive query store and therefore encourages recording all contextual axioms and design rationale inside the ontology itself. SSoT is different because **LLM agents actively read and reason over `<design>/`**. Any document persisted inside SSoT ceases to be passive commentary and immediately becomes a **bidirectional reference**: LLMs anchor on it, extrapolate rules from it, and mix external assumptions or abandoned options back into active formal reasoning.
+
+SSoT therefore enforces a strict boundary between **bidirectional specification context** (inside `<design>/`) and **one-way external references** (outside `<design>/`):
+
+- **External `domain assumption`s ($W$) and resolved `precisification` rationale stay outside SSoT**: Although sufficiency is judged as $W, S \vdash R$ and design forks are resolved via `precisification family`, neither $W$ nor rejected branches and decision logs are persisted in `<design>/`. Because SSoT changes follow the GitHub issue and PR workflow, $W$ and decision history belong in the more concealed, one-way external index of git commits, issues, and PR threads—traceable by humans when needed, yet structurally prevented from polluting LLM reasoning over active specifications.
+- **No full-domain ER schema or heavy OWL/DL class hierarchy**: Leaving roughly 95% of low-risk CRUD paths and storage internals unexpanded at C4 (never expanding `store` into tables or columns) and avoiding heavyweight `is-a` inference hierarchies keeps maintenance cost bounded on large real-world codebases, where critical defects stem from state transitions, frame conditions, and concurrent interleavings rather than taxonomic classification.
+
+### Known Narrow Scope & Trade-Offs
+
+Even within its intended role, SSoT's information footprint remains deliberately narrow in three areas:
+
+| Ontology Dimension | SSoT Posture | Trade-Off & Rationale |
+|---|---|---|
+| **Non-hotspot domain model & C4 edge semantics** | C4 models runtime units with untyped `->` relations and natural-language verb phrases; `store` stays unexpanded | Deliberate restraint for maintainability; static graph queries cannot distinguish edge kinds (authoritative write, read query, event dispatch) or entity-relationship cardinality outside admitted contracts |
+| **Requirement structure** | `requirements.md` stores a flat verbatim `- REQ-<n>` list with excerpt allocations | Preserves faithful requirement wording and avoids speculative goal trees, at the cost of not encoding goal refinement hierarchies or explicit requirement-to-requirement conflict graphs |
+| **Non-functional quality attributes & real time** | Latency/SLO budgets, physical clocks, throughput, and fine-grained privacy taxonomies stay outside formal carriers (`code` allocation or deployment tags) | Keeps carriers focused on discrete functional consistency and bounded safety; operational SLAs and quantitative metrics belong in observability and test harnesses |
+
+In short, SSoT is not—and does not aim to be—an exhaustive enterprise domain ontology. It is a disciplined, LLM-context-hygienic **lightweight ontology of architectural boundaries, authoritative identity, cross-module concept alignment, and semantic determinacy**, keeping everything that should remain one-way reference outside the design directory while enforcing machine-checked consistency on everything that enters it.
+
+---
+
+## 8. License
 
 SSoT (including its CLI, renderer, VDM bridge, skill manuals, and benchmark suites) is licensed under the **GNU Affero General Public License v3.0 or later (`AGPL-3.0-or-later`)**; see [`LICENSE`](LICENSE).
 

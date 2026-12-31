@@ -6,7 +6,7 @@ hide: true
 
 # ssot-present: Outbound Presentation and Visual Semantic Diff
 
-Run by `ssot:presenter`. Pass `--prec <name>` when `@<precisification>` variants exist; pass `--lang en` or `--lang zh` to match user language.
+Run by `ssot:presenter`. Pass the requested language as `--lang <en|zh>` on every `ssot explain` and `ssot diff` command; add `--prec <name>` to every command when `@<precisification>` variants exist.
 
 | Field | Value |
 |---|---|
@@ -19,28 +19,26 @@ Run by `ssot:presenter`. Pass `--prec <name>` when `@<precisification>` variants
 
 ## PRES-1 Probe Pending Items
 
-Run `ssot explain check <design> --pending --json`; inspect only `missing`, `stale`, `orphaned`, `jargonViolations`, and `nameConflicts`. Add `--module <module>` for one module; for `all`, process module by module across `theory`, `contract`, and `behavior`. Read only pending modules, imported signatures, and attached verbatim `REQ-<n>` entries.
+Run `ssot explain check <design> --pending --json --lang <en|zh>`; inspect only `missing`, `stale`, `orphaned`, `jargonViolations`, and `nameConflicts`. Add `--module <module>` for one module; for `all`, process module by module across `theory`, `contract`, and `behavior`. Read only pending modules, imported signatures, and attached verbatim `REQ-<n>` entries.
 
 ## PRES-2 Write and Re-Verify Overlays
 
 1. Assemble annotation JSON for each pending module and write it:
    ```sh
-   ssot explain write <design> <theory|contract|behavior> <module> (--stdin | --file <json>)
+   ssot explain write <design> <theory|contract|behavior> <module> (--stdin | --file <json>) --lang <en|zh>
    ```
    - Cover all human-visible labels: module title/summary, types, fields, operations, functions, constants (`value:<name>`), enum `quotes`, participants (`participant:<id>`), rules, and scenario titles; customize `gherkin` only when needed (auto-derived otherwise).
    - Read each type's `knownNames` before naming it: copy the title and shared enum labels of `same-concept` types exactly; use `imported` names in prose. IF an existing name is wrong, THEN change it in every module of the group.
    - Keep `REQ-<n>` in descriptions for requirement links; never alter machine keys (`version`, `sourceKeys`, `traceTarget`).
-   - Pass `--prec <name>` on every command for multi-`precisification` designs; see `READ-3.1` for variant vs. shared placement.
+   - See `READ-3.1` for variant vs. shared placement under `--prec`.
 2. IF `explain write` exits `2` on jargon, THEN rewrite flagged fields and re-run. Run `ssot gherkin <design> --module <module>` to verify derived scenarios.
-3. Run `ssot explain prune <design> --json` to remove stale entries for deleted definitions or modules.
-4. Re-run `ssot explain check <design> --json`; confirm `missing`, `stale`, `orphaned`, `summary.jargon`, and `summary.naming` all equal `0`.
+3. Run `ssot explain prune <design> --json --lang <en|zh>` to remove stale entries for deleted definitions or modules.
+4. Re-run `ssot explain check <design> --json --lang <en|zh>`; confirm `missing`, `stale`, `orphaned`, `summary.jargon`, and `summary.naming` all equal `0`.
 
 ## PRES-3 Five-Category explain.jargon Firewall and Conceptual-Translation Whitelist
 
 > [!CAUTION]
 > `explain.jargon` scans `title`, `summary`, `description`, `concern[]`, `section`, `quotes` values, and `gherkin` on `ssot explain write` (exit `2`) and `ssot explain check` (exit `1`). Zero hits are required.
-
-Translate high-dimensional mathematical notation into the audience's native domain language for cognitive load reduction:
 
 | Category | Forbidden Terms in Human-Readable Fields (Rejected) | Native Domain Whitelist |
 |---|---|---|

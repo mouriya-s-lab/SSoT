@@ -189,9 +189,14 @@ async function verifyBaseLifecycle(): Promise<number> {
 
     const patchFile = join(baseCopy, "tmp-ledger-patch.json");
     writeFileSync(patchFile, JSON.stringify(ledgerPatch, null, 2));
-    const [cliWriteFile, cliWriteStdin, apiWriteRes, legacyVdmReject, legacyQuintReject, wrongLayerReject, wrapperReject, itemsOnlyWrapperReject, scalarItemReject] = await Promise.all([
+    const [cliWriteFile, cliWriteStdin, cliWriteSubprocessStdin, apiWriteRes, legacyVdmReject, legacyQuintReject, wrongLayerReject, wrapperReject, itemsOnlyWrapperReject, scalarItemReject] = await Promise.all([
       runCli(["explain", "write", baseCopy, "--lang", "zh", "contract", "shop_ledger", "--file", patchFile]),
       runCli(["explain", "write", baseCopy, "--lang", "zh", "behavior", "flow", "--stdin"], JSON.stringify(flowPatch)),
+      runSsot(["explain", "write", baseCopy, "--lang", "zh", "behavior", "flow", "--stdin"], {
+        stdin: JSON.stringify(flowPatch),
+        forceSubprocess: true,
+        timeout: 30_000,
+      }),
       writeExplain(baseCopy, "zh", "contract", "shop_api", apiPatch),
       runCli(["explain", "write", baseCopy, "--lang", "zh", "vdm", "shop_ledger", "--stdin"], JSON.stringify({ module: { title: "账本" } })),
       runCli(["explain", "write", baseCopy, "--lang", "zh", "quint", "flow", "--stdin"], JSON.stringify({ module: { title: "流程" } })),
@@ -212,6 +217,10 @@ async function verifyBaseLifecycle(): Promise<number> {
     rmSync(patchFile);
     check(cliWriteFile.code === 0, `expected exit 0 on explain write --file, got ${cliWriteFile.code}: ${cliWriteFile.stdout}`);
     check(cliWriteStdin.code === 0, `expected exit 0 on explain write --stdin, got ${cliWriteStdin.code}: ${cliWriteStdin.stdout}`);
+    check(
+      cliWriteSubprocessStdin.code === 0 && cliWriteSubprocessStdin.stdout.includes("wrote "),
+      `expected exit 0 on subprocess explain write --stdin, got ${cliWriteSubprocessStdin.code}: ${cliWriteSubprocessStdin.stdout}`,
+    );
     check(apiWriteRes.written === Object.keys(apiPatch).length, "writeExplain returns written count");
     check(existsSync(apiWriteRes.file), "writeExplain creates sidecar file");
     check(legacyVdmReject.code === 2, `legacy carrier 'vdm' must be rejected with exit 2, got ${legacyVdmReject.code}`);

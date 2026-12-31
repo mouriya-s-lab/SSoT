@@ -26,7 +26,7 @@ hide: true
 | 该不该建 | hazard 泛泛不可证伪、仅排练正常顺序，或单契约 `pre`/`post`/`inv` 已能挡住，判 `blocker` |
 | 范围最小 | 接入的契约恰足以表达 hazard；每个 `environment actor` 都是触发它所必需；无多余步骤，`payload` 收敛到最小身份集合 |
 | 外围环境 | 出现 `operational clone`、`environment complexity inversion`、拖入内部流水线步骤，或阻断环境动作制造 `vacuous pass`，判 `blocker` 退回重划边界 |
-| 主体划分 | 无包揽多进程的大节点；读写几乎所有状态变量的动作仅限崩溃类环境与停机接管收束；写明的 C4 元素确实完成它的全部动作，`@environment` 只用于 C4 没画的主体 |
+| 主体划分 | 无包揽多进程的大节点；读写几乎所有状态变量的动作仅限崩溃类环境与停机接管收束 |
 | `mutation / vacuity check` | 对每条 `safety` 构造一个应被拦截的错误模块或错位调用（如释放后仍接纳预留）；构造不出则性质大概率空洞，判 `blocker` |
 | 动作可达 | 每个具名动作都被模拟或 witness 轨迹命中（核查 `behavior.dead-action`）；留死分支凑形态判 `blocker` |
 | `witness*` 覆盖 | 每条性质涉及的关键交错都有 `val witness*`，且确实走到目标情形 |

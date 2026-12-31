@@ -35,7 +35,7 @@ module cancellation {
 
 - **按 `orthogonal state decomposition` 划分 `state variable`**：每个 `var`（经 `primed next-state` `v'` 演进）代表一个具备清晰生命周期的正交状态维度，模块内严格区分两类主体：
   - **`contract module`**（`design/contract/<fqn>.vdmsl`）：`contract state variable` 使用 `.gen/contract.qnt` 生成的状态类型，仅经对应 `Call variant` 改变（非本契约步骤遵守 `stuttering invariance`）。
-  - **`participant`（含 `environment actor`）**：进程内步骤、调用方、`in-flight message channel` 与崩溃环境等行为侧主体只在本模块声明类型与 `var`，不为其新增 C4 元素或 `contract module`；与已有 C4 元素的对应按 `QNT-4` 写明。
+  - **`participant`（含 `environment actor`）**：进程内步骤、调用方、`in-flight message channel` 与崩溃环境等行为侧主体只在本模块声明类型与 `var`，不为其新增 C4 元素或 `contract module`。
 - **只接所需契约与已证实故障环境**：接入的契约恰足以表达 `// @hazard:`，未涉及的不接；崩溃、乱序、重入等 `environment actor` 只接触发该 `falsifiable hazard` 或热点 commit/issue 证实发生过的那些，不预设所有对端都会使坏。
 - **`causal step chaining` 与故障生命周期切分**：按“上一步交出什么 `causal token` 解锁下一步”以及“崩溃时 `participant-local state` / `handoff set` 清空、跨崩溃 `in-flight message channel` 保留，还是留在持久化 `contract state variable` 里”切分 `var`；每步从输入 `handoff set` 取值、调契约操作、放入下一步 `handoff set`：
 
@@ -147,10 +147,7 @@ module cancellation {
   pure val participant_crashEnv = Set("crash")
 ```
 
-- **`participant` 与 C4 的对应**：新写模块时，在每个 `participant_<id>` 上方的注释里写明一种：
-  - `// @element: <fqn>`：它的全部动作都由该元素或其内部完成。五种 C4 元素、`#external` 系统与 `#owned` 部件均可，多个 `participant` 可指向同一元素。动作分属多个元素时写最近的共同上层，没有共同上层就拆分 `participant`。
-  - `// @environment`：网络、崩溃等 C4 没有画出的行为侧主体，不为它补画元素。
-  - 拿不准就不写，留下 `hint.participant-anchor` 交评审。
+- **C4 对应**：在每个新写的 `participant_<id>` 上方写明谁完成它的全部动作：`// @element: <fqn>` 指任一 C4 元素或其内部，`// @environment` 指 C4 没有画出的主体。
 - **`step` 顶层形态**：可运行模块的 `step` 只允许两种顶层写法：顶层 `any { ... }` 分发，各分支为具名动作或 `all { guard, namedAction(...) }`；或直接调用单个具名动作（`action step = doTouch`）。写成 `all { a, b }`、`if ... else`、内联 `all` 带赋值、经另一 `any` 动作包裹，或 `participant_* = Set("step")` 均被拒绝。
 - **动作名匹配规则**：`participant_<id>` 中的动作名必须是 `step` 里 `any` 各分支最先调用的动作（如 `all { roll == 1, requestCancel(o) }` 里为 `requestCancel`），与 ITF trace `mbt::actionTaken` 一致。
 - **`zero dead-action closure`**：仅在全量检查时判定：`step` 分发的每个具名动作在全量模拟与 `reachability witness` 轨迹中至少命中 1 次；0 次命中时删除该 `dead action`、修正永假守卫或补充到达它的 `val witness*`。

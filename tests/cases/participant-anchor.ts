@@ -114,6 +114,15 @@ export const mutations: readonly Mutation[] = [
     outputExcludes: ["no C4 element stated", "participant_customer is anchored"],
   },
   {
+    id: "anchor-unrelated-read", expect: "hint.participant-anchor", description: "reading a contract state that C4 draws no relation for is a hint too", regen: false, expectPass: true,
+    edits: [
+      { file: FLOW, find: "    not(o.in(placed)),\n", replace: "    not(o.in(placed)),\n    not(o.in(ledger.closed)),\n" },
+      above("customer", "@element: user"), above("accounting", "@element: shop.api"),
+    ],
+    outputIncludes: ["participant_customer is anchored to 'user' and uses contract 'shop.ledger', but C4 draws no relation"],
+    outputExcludes: ["participant_accounting is anchored"],
+  },
+  {
     id: "anchor-related-below", expect: "hint.struct-unread", description: "a relation drawn from a part of the anchored element counts", regen: true, expectPass: true,
     edits: [...reportsJob("reports.job -> ledger"), above("customer", "@element: user"), above("accounting", "@element: shop.reports")],
     outputExcludes: [UNRELATED, "behavior.anchor"],

@@ -26,7 +26,7 @@ Determine minimal cross-module ordering and convergence required by `// @hazard:
 | Behavior admission | Vague/unfalsifiable hazard, happy-path rehearsal only, or preventable by single-contract `pre`/`post`/`inv` → `blocker` |
 | Minimal scope | Wired contracts just cover the hazard; every `environment actor` needed to trigger it; no extra steps; minimal identity payloads |
 | Environment abstraction | `operational clone`, `environment complexity inversion`, internal pipeline steps, or blocking env actions for `vacuous pass` → `blocker` (re-scope) |
-| Participant partitioning | No mega-participant bundling multiple processes; near-global read/write actions restricted to crash actors and shutdown-takeover convergence; true anchors |
+| Participant partitioning | No mega-participant bundling multiple processes; near-global read/write actions restricted to crash actors and shutdown-takeover convergence |
 | `mutation / vacuity check` | For each `safety`, construct a faulty module or misordered call it must catch (e.g., accepting reserve after release); if impossible, property is likely vacuous → `blocker` |
 | Action reachability | Every named action hit by simulation or witness traces (`behavior.dead-action`); dead branches kept for form → `blocker` |
 | `witness*` coverage | Every key interleaving per property has a `val witness*` genuinely reaching target state |

@@ -206,6 +206,10 @@ async function verifyHelp(): Promise<number> {
       assert.equal(stdout.includes("评审仍以 render 导出的 PNG 为准"), false, `${name}: serve help must not contain removed screenshot-review claim`);
       extraChecks += 1;
     }
+    if (topic === "gherkin") {
+      assert.ok(stdout.includes("--lang"), `${name}: gherkin help must document --lang`);
+      extraChecks += 1;
+    }
     if (topic === "explain") {
       assert.ok(stdout.includes("<theory|contract|behavior>") && stdout.includes("--pending"), `${name}: explain help must document <theory|contract|behavior> and --pending`);
       assert.ok(stdout.includes("bare item map") && stdout.includes("wrapper"), `${name}: explain help must document bare item map input format`);

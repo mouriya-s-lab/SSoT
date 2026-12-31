@@ -6,7 +6,7 @@ hide: true
 
 # ssot-present：出站可视化呈现与视觉变更对照
 
-由 `ssot:presenter` 执行。每条 `ssot explain` 与 `ssot diff` 命令以 `--lang <zh|en>` 指明任务要求的语言；存在 `@<precisification>` 变体时每条命令必传 `--prec <name>`。
+由 `ssot:presenter` 执行。每条 `ssot explain`、`ssot diff` 与 `ssot gherkin` 命令以 `--lang <zh|en>` 指明任务要求的语言；存在 `@<precisification>` 变体时每条命令必传 `--prec <name>`。
 
 | 项 | 内容 |
 |---|---|
@@ -31,7 +31,7 @@ hide: true
    - 写类型前先读该条的 `knownNames`：`same-concept` 的标题与共有枚举译名逐字沿用；`imported` 的名字用于正文。已有名字不合适时，在同组全部模块一起改。
    - 描述中保留 `REQ-<n>`，页面靠它生成需求链接；不改动 `version`、`sourceKeys`、`traceTarget` 等机器键。
    - 带 `--prec` 时写到变体文件还是共用文件，见 `READ-3.1`。
-2. 因黑话退 `2` 时按报错改写后重写；需核对派生场景时运行 `ssot gherkin <design> --module <module>`。
+2. 因黑话退 `2` 时按报错改写后重写；需核对派生场景时运行 `ssot gherkin <design> --module <module> --lang <zh|en>`。
 3. `ssot explain prune <design> --json --lang <zh|en>` 清除已删除定义或模块的残留。
 4. 重跑 `ssot explain check <design> --json --lang <zh|en>`，确认 `missing`、`stale`、`orphaned`、`summary.jargon`、`summary.naming` 均为 `0`。
 

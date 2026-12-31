@@ -2,6 +2,7 @@ import { mkdirSync } from "node:fs";
 import { replaceFile } from "./files";
 import { join, resolve } from "node:path";
 import { format } from "./diag";
+import { type Locale, defaultLocale, localeUsage, parseLocale } from "./locale";
 import { buildSite } from "./site";
 import type { WorkbenchGherkinFeature } from "./viewer/types";
 
@@ -10,6 +11,7 @@ export interface GherkinCliOptions {
   readonly out: string | null;
   readonly module: string | null;
   readonly json: boolean;
+  readonly locale: Locale;
 }
 
 export type GherkinCliParse =
@@ -37,6 +39,7 @@ export function parseGherkinArgs(args: readonly string[]): GherkinCliParse {
   let out: string | null = null;
   let module: string | null = null;
   let json = false;
+  let locale: Locale | null = null;
   for (let i = 0; i < rest.length; i++) {
     const flag = rest[i]!;
     if (flag === "--json") {
@@ -49,15 +52,22 @@ export function parseGherkinArgs(args: readonly string[]): GherkinCliParse {
       const value = rest[++i];
       if (value === undefined || value.startsWith("--")) return { kind: "usage", message: "--module requires a module name" };
       module = value;
+    } else if (flag === "--lang") {
+      if (locale !== null) return { kind: "usage", message: "--lang may only be specified once" };
+      const value = rest[++i];
+      if (value === undefined || value.startsWith("--")) return { kind: "usage", message: "--lang requires a locale (zh or en)" };
+      const parsed = parseLocale(value);
+      if (parsed === null) return { kind: "usage", message: localeUsage(value) };
+      locale = parsed;
     } else {
       return { kind: "usage", message: `gherkin does not recognize argument ${flag}` };
     }
   }
-  return { kind: "ok", options: { design: resolve(design), out, module, json } };
+  return { kind: "ok", options: { design: resolve(design), out, module, json, locale: locale ?? defaultLocale() } };
 }
 
 export async function runGherkinCommand(options: GherkinCliOptions, precisification: string | null = null): Promise<number> {
-  const built = await buildSite(join(options.design, "structure"), "zh");
+  const built = await buildSite(join(options.design, "structure"), options.locale);
   const precField = precisification === null ? {} : { precisification };
   if (built.kind === "failed" || built.skipReasons.length > 0) {
     if (options.json) {

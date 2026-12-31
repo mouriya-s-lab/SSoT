@@ -30,6 +30,7 @@ export interface Concepts {
   readonly passing: (from: string, to: string) => Passing;
   readonly conflict: (a: string, b: string) => Conflict | null;
   readonly mutualSubset: (a: string, b: string) => boolean;
+  readonly statedSame: (key: string) => ReadonlySet<string>;
 }
 
 export type Conflict =
@@ -147,5 +148,6 @@ export function conceptsOf(project: VdmProject): Concepts {
     return null;
   };
   const mutualSubset = (a: string, b: string): boolean => within(a, b) && within(b, a) && !same.from(a).has(b);
-  return { types, annotated, within, definedFrom, passing, conflict, mutualSubset };
+  const statedSame = (key: string): ReadonlySet<string> => same.from(key);
+  return { types, annotated, within, definedFrom, passing, conflict, mutualSubset, statedSame };
 }

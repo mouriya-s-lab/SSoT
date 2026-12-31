@@ -60,7 +60,7 @@ Formal sources and human presentation are strictly separated along the outbound 
 
 See `ORCH-4` for when to dispatch `ssot:presenter`, and `ssot-present` for authoring steps and the `explain.jargon` banned-term table.
 
-- **Check status**: The main session may run read-only `ssot explain check <design> --json` (fast compile, no simulation or QuickCheck) at any time to inspect `summary.{fresh, stale, missing, orphaned, optionalMissing, jargon}`, `items[]`, and `jargonViolations[]`.
+- **Check status**: The main session may run read-only `ssot explain check <design> --json` (fast compile, no simulation or QuickCheck) at any time to inspect `summary.{fresh, stale, missing, orphaned, optionalMissing, jargon, naming}`, `items[]`, `jargonViolations[]`, and `nameConflicts[]`.
 - **Output paths**: `explain/<theory|contract|behavior>/<M>.json` for Chinese and `explain/en/<theory|contract|behavior>/<M>.json` for English; see `READ-3.1` for `@R.json` rules under `--prec R`.
 
 ## SERVE-5 Interactive Page Sections and 11 Page Types

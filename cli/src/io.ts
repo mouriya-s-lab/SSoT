@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { readSync } from "node:fs";
 import { format } from "node:util";
 
 interface IoStore {
@@ -85,10 +86,30 @@ export function bindCurrentIo<A extends readonly unknown[], R>(fn: (...args: A) 
   return (...args: A): R => storage.run(store, () => fn(...args));
 }
 
+const STDIN_CHUNK = 65536;
+
+function isRetryableReadError(error: unknown): boolean {
+  if (!(error instanceof Error && "code" in error)) return false;
+  return error.code === "EAGAIN" || error.code === "EWOULDBLOCK" || error.code === "EINTR";
+}
+
 export async function readStdinText(): Promise<string> {
   const store = storage.getStore();
   if (store !== undefined && store.stdin !== null) return store.stdin;
   const chunks: Buffer[] = [];
-  for await (const chunk of process.stdin) chunks.push(chunk as Buffer);
+  const buf = Buffer.allocUnsafe(STDIN_CHUNK);
+  for (;;) {
+    try {
+      const n = readSync(0, buf, 0, buf.length, null);
+      if (n === 0) break;
+      chunks.push(Buffer.from(buf.subarray(0, n)));
+    } catch (error) {
+      if (isRetryableReadError(error)) {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        continue;
+      }
+      throw error;
+    }
+  }
   return new TextDecoder().decode(Buffer.concat(chunks));
 }

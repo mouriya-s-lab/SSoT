@@ -337,10 +337,10 @@ function splitAdvice(s: Structure, v: C4View): string {
   return `the direct children of ${v.viewOf} shown here ${shape}; split it before review by redrawing the parts of ${v.viewOf} or by drawing ${v.viewOf} as several views`;
 }
 
-function viewSizes(s: Structure): Diagnostic[] {
+function viewSizes(s: Structure, waived: ReadonlySet<string>): Diagnostic[] {
   return s.views.flatMap((v) => {
     const drawn = (v.deployment ?? v).edges.length;
-    return v.declared && v.type !== "dynamic" && drawn > MAX_DRAWN_RELATIONS
+    return v.declared && v.type !== "dynamic" && drawn > MAX_DRAWN_RELATIONS && !waived.has(v.id)
       ? [diag("struct.view-size", view(v.id), v.at, `view '${v.id}' draws ${drawn} relations, more than the limit of ${MAX_DRAWN_RELATIONS}; ${splitAdvice(s, v)}`)]
       : [];
   });
@@ -371,6 +371,6 @@ function icons(s: Structure): Diagnostic[] {
   return out;
 }
 
-export function structureRules(s: Structure): Diagnostic[] {
-  return [...kinds(s), ...nesting(s), ...external(s), ...groups(s), ...codeRefs(s), ...ids(s), ...layering(s), ...views(s), ...viewSizes(s), ...icons(s)];
+export function structureRules(s: Structure, sizeWaived: ReadonlySet<string>): Diagnostic[] {
+  return [...kinds(s), ...nesting(s), ...external(s), ...groups(s), ...codeRefs(s), ...ids(s), ...layering(s), ...views(s), ...viewSizes(s, sizeWaived), ...icons(s)];
 }

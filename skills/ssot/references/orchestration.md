@@ -28,7 +28,7 @@ On-demand: [readings.md](readings.md) (multi-`precisification`), [serve-and-expl
 
 Skills never call each other; handoffs emit `{skill, target, reason}` for main-session routing:
 
-- `sequential dispatch`: Judge->write->verify. Run `ssot render` before review for structure/deploy only; on `struct.view-size`, skip review and run `READ-6`.
+- `sequential dispatch`: Judge->write->verify. Run `ssot render` before review for structure/deploy only; on `struct.view-size`, run `READ-6` first, then review once split or user-waived.
 - `review-fix loop`: Dispose per `SSOT-3`; pass on clean checks + zero in-slice `blocker`s—never chase zero findings.
 - `parallel dispatch`: Run slices with disjoint write files concurrently.
 - `escalation`: Route upstream defects to owning upstream write skill.

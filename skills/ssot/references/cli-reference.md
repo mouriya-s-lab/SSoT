@@ -49,7 +49,7 @@ Exact triggers and locations are printed in the raw diagnostic message. For judg
 | Owner | Diagnostics |
 |---|---|
 | `ssot-write-level` (`ssot-write-deploy` for deployment views/nodes) | `compile.c4`, `struct.kinds`, `struct.nesting`, `struct.external`, `struct.group`, `struct.code-ref`, `struct.layering`, `struct.views`, `struct.ids`, `struct.vocab-leak` |
-| User selects split (`READ-6`) | `struct.view-size` |
+| User decides split or waiver (`READ-6`) | `struct.view-size` |
 | Owning `ssot-write-theory` / `ssot-write-contract` | `compile.vdm`, `vdm.import-cycle`, `contract.layering`, `contract.body`, `spec.implicit`, `spec.arity`, `spec.illegal-states`, `spec.split-record`, `po.failed`, `gen.unmappable`, `gen.names`, `requirement.anchor` |
 | `ssot-write-theory` | `theory.module` |
 | `ssot-write-contract` | `contract.module` (`ssot-write-level` when `#contract` tags a non-leaf element) |

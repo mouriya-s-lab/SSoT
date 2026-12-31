@@ -114,9 +114,12 @@ Once the user selects a `precisification` (or eliminates some candidates), execu
 3. **Refresh generated artifacts**: Run `ssot gen <design>` to regenerate shared `.gen/structure.json` and `.gen/contract.qnt` and automatically prune stale `.gen/*@*` files.
 4. **Regression check and presentation sync**: Run `ssot check <design>` to verify zero errors (`ssot changes --base <rev>` classifies removed branches as `precisification-resolved` and new ones as `precisification-added`; see `CLI-3`), then dispatch `ssot:presenter` per `SERVE-4` to sync `explain/` and refresh `ssot serve`.
 
-## READ-6 Split Candidates for Oversized Views
+## READ-6 Split or Waiver for Oversized Views
 
-Execute this procedure whenever any view triggers `struct.view-size`. The user chooses how to split; authors only produce candidates. See `C4-4` for the two split methods and when each applies.
+Execute this procedure whenever any view triggers `struct.view-size`. The user decides how to split, or authorizes keeping a view unsplit; authors only produce candidates. See `C4-4` for the two split methods and when each applies.
+
+> [!WARNING]
+> Never write `<design>/.view-size-waiver` without the user's authorization for every view ID added.
 
 ### READ-6.1 Authoring Candidates
 
@@ -142,10 +145,12 @@ Return one entry per candidate; keep rationale and cost in the delivery report o
 - Cost: <added/deleted/renamed/moved elements; contract modules with changed FQN and attached behavior modules; or "none">
 ```
 
-### READ-6.3 User Selection and Closeout
+### READ-6.3 User Decision and Closeout
 
-1. The main session starts `ssot serve <design> --prec <name>` for each candidate (`SERVE-1.1`) and hands the URLs plus the four fields above to the user for visual selection. The main session may explain trade-offs but never decides for the user.
-2. IF the user rejects all candidates, THEN rewrite candidates per feedback.
+1. The main session starts `ssot serve <design> --prec <name>` for each candidate (`SERVE-1.1`) and hands the user the URLs plus the four fields above.
+2. Alongside the candidates, offer "authorize no split", listing each oversized view ID and its relation count. The main session may explain trade-offs but never decides for the user.
+3. IF the user authorizes no split for any view, THEN follow `READ-6.4`.
+4. IF the user rejects all candidates without authorizing, THEN rewrite candidates per feedback.
 
 Once the user selects a candidate, close out in order. Because the chosen candidate may rename contracts—preventing zero errors at `READ-5` step 4—use only `READ-5` steps 1–3 first:
 
@@ -154,3 +159,11 @@ Once the user selects a candidate, close out in order. Because the chosen candid
 3. Submit the structure slice for review and iterate until approved.
 4. Hand off contract modules with changed FQNs per `WLVL-3`, update imports in attached behavior modules, and review each until `ssot check` reaches zero errors.
 5. Finally, dispatch `ssot:presenter` per `ORCH-4`.
+
+### READ-6.4 Authorized Waiver
+
+1. Delete all split-candidate `@<precisification>` files and run `ssot gen <design>`.
+2. Add each authorized view ID to `<design>/.view-size-waiver`, one per line.
+3. Run `ssot check <design>`.
+4. IF unlisted views still report `struct.view-size`, THEN repeat `READ-6.1` for them.
+5. OTHERWISE `git commit` and submit the structure slice for review as usual (`ORCH-2`).

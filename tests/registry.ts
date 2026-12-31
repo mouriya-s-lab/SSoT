@@ -13,7 +13,7 @@ import { mutations as base, verifications as baseVerifications } from "./cases/b
 import { mutations as deadline } from "./cases/deadline";
 import { mutations as concepts } from "./cases/concepts";
 import { mutations as hints, verifyProjections as verifyHintProjections } from "./cases/hints";
-import { mutations as structure, verifyStructureExport, verifyStructureProjections } from "./cases/structure";
+import { mutations as structure, verifyStructureExport, verifyStructureProjections, verifyViewSizeWaiverServe } from "./cases/structure";
 import { mutations as codeRef, verifyCodeRefE2E } from "./cases/code-ref";
 import { mutations as witnessError } from "./cases/witness-error";
 import {
@@ -386,6 +386,11 @@ export function buildTasks(resultsDir: string): readonly TestTask[] {
       id: "struct-export",
       run: async (): Promise<Outcome> =>
         settled("struct-export", await verifyStructureExport(), (checks) => `${checks} relation-limit export refusal and #owned equivalence assertions passed`),
+    },
+    {
+      id: "struct-view-size-serve",
+      run: async (): Promise<Outcome> =>
+        settled("struct-view-size-serve", await verifyViewSizeWaiverServe(), (checks) => `${checks} serve rebuild assertions on view-size waiver add, edit, and removal passed`),
     },
     {
       id: "explain",

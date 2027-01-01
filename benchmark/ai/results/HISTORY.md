@@ -1,6 +1,6 @@
 # SSoT Benchmark Longitudinal Registry (Date × Skill Version × Model)
 
-- **Generated**: 2027-01-01T21:59:15.560Z
+- **Generated**: 2027-01-01T22:23:55.111Z
 - **Total Archived Evaluations**: 9
 
 ## 1. All Archived Evaluations

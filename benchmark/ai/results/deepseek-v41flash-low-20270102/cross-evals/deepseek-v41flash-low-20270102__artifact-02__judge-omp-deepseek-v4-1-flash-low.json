@@ -109,10 +109,10 @@
       "maxScore": 20,
       "rationale": "Element IM is anchored cleanly as the system under design with genuine coarse responsibility boundaries: Element Web Client (E2EE/device trust, message cipher, room session), Synapse Homeserver (federation, room state, key directory, sync), and local/authoritative stores. Peripheral noise (UI, CSS, media, widgets, notifications, admin, i18n) is absent from the model and C4 views. The deployment view explicitly distinguishes the user device from untrusted homeserver and federation zones. Minor deductions: no dedicated authentication component/boundary despite auth being a core domain locus, and duplicated system/container plus component-level arrows create some crossing/clutter in the client and homeserver views.",
       "evidence": [
-        "design/structure/element_im.c4 — system elementIm contains only client/homeserver containers and local/homeserver stores; views index, elementImView, clientView, homeserverView and deployed are defined.",
-        "design/structure/element_im.c4:115-131 — deployment nodes mark homeserverNode and federationNet with #untrusted; userDevice hosts client and clientStore.",
-        "renders/index.png, renders/elementImView.png, renders/clientView.png, renders/homeserverView.png, renders/deployed.png — all render cleanly; deployed.png visibly separates User Device from untrusted Homeserver Node and Federation Network.",
-        "design/requirements.md — REQ-4/REQ-6/REQ-7 cover iframe, media repository and replication-listener concerns that are correctly left out of the C4 elements.",
+        "design/structure/element_im.c4 \u2014 system elementIm contains only client/homeserver containers and local/homeserver stores; views index, elementImView, clientView, homeserverView and deployed are defined.",
+        "design/structure/element_im.c4:115-131 \u2014 deployment nodes mark homeserverNode and federationNet with #untrusted; userDevice hosts client and clientStore.",
+        "renders/index.png, renders/elementImView.png, renders/clientView.png, renders/homeserverView.png, renders/deployed.png \u2014 all render cleanly; deployed.png visibly separates User Device from untrusted Homeserver Node and Federation Network.",
+        "design/requirements.md \u2014 REQ-4/REQ-6/REQ-7 cover iframe, media repository and replication-listener concerns that are correctly left out of the C4 elements.",
         "Omission: no auth component or authentication trust boundary appears in element_im.c4 despite the domain naming auth as a core locus; duplicate edges such as 'elementIm.client -> elementIm.clientStore' alongside component-to-store arrows add visual noise (element_im.c4:97-112)."
       ]
     },
@@ -121,27 +121,27 @@
       "maxScore": 20,
       "rationale": "The artifact genuinely captures several core loci: untrusted-homeserver device trust, key-directory metadata ordering, predecessor-authorized room membership/state events, branch merging, and federation inbound queueing. Theory/contract/behavior separation is clean, message payloads/ratchets are deliberately left opaque, and the behavior has witnesses and safety properties. However, the central behavior proof uses a caller-asserted decision result: deliverReady supplies SubmitResult_Accepted and submitStateAfter trusts it rather than invoking room-state authorization, so handledMeansDecided only checks membership in accepted/rejected sets and does not prove that an authorized room decision occurred. Message sealing also takes anchors and device records as caller inputs instead of reading them from the authoritative client vault, leaving the E2EE trust boundary unclosed across modules. Room authorization is thin (any joined sender may make any membership/state change), conflict resolution is a simplified withhold-conflicts policy, and the key directory contract is largely CRUD plus a simple invariant.",
       "evidence": [
-        "design/theory/device_trust.vdmsl:28-52 — isTrustedDevice, effectiveTrustedDevices, law_unverifiedMasterGrantsNoTrust and law_trustMonotoneUnderAnchors provide a shared stateless device-trust algebra.",
-        "design/contract/elementIm.client.crypto.vdmsl:39-61 — trustMaster/recordDevice/trustedDevices/trustedDeviceKeys; recordDevice pre prevents silent key replacement; homeserver keyDirectory lacks trust decisions.",
-        "design/contract/elementIm.client.messageCrypto.vdmsl:18-21,37-38 — SealMessage carries arbitrary caller-supplied anchors and records, and sealMessage computes targets from them rather than from the client's CryptoVault, weakening the trust boundary across modules.",
-        "design/contract/elementIm.homeserver.roomState.vdmsl:81-103 — mergeState/mergeMembers withhold conflicting entries; permittedMembership allows any already-joined sender and permittedState only checks sender is joined, omitting power-level/auth-rule structure.",
-        "design/behavior/federatedJoin.qnt:114-122 — deliverReady submits a StateEvent with 'result: Room::SubmitResult_Accepted' hardcoded; submitStateAfter (lines 50-62) trusts that result and handledMeansDecided (line 168) only checks accepted/rejected membership, a caller-asserted predicate rather than a proved authorization decision.",
-        "design/behavior/federatedJoin.qnt:172-177 — witnesses for queued-while-join-pending and handled-after-decision exist, and the queue/ack hazard is real, but the decision witness is weakened by the hardcoded Accepted value.",
-        "design/contract/elementIm.homeserver.keyDirectory.vdmsl:39-53 — publishDevice, announceDeviceList and queryDeviceKeys are mostly straightforward state CRUD with one announced-subset invariant."
+        "design/theory/device_trust.vdmsl:28-52 \u2014 isTrustedDevice, effectiveTrustedDevices, law_unverifiedMasterGrantsNoTrust and law_trustMonotoneUnderAnchors provide a shared stateless device-trust algebra.",
+        "design/contract/elementIm.client.crypto.vdmsl:39-61 \u2014 trustMaster/recordDevice/trustedDevices/trustedDeviceKeys; recordDevice pre prevents silent key replacement; homeserver keyDirectory lacks trust decisions.",
+        "design/contract/elementIm.client.messageCrypto.vdmsl:18-21,37-38 \u2014 SealMessage carries arbitrary caller-supplied anchors and records, and sealMessage computes targets from them rather than from the client's CryptoVault, weakening the trust boundary across modules.",
+        "design/contract/elementIm.homeserver.roomState.vdmsl:81-103 \u2014 mergeState/mergeMembers withhold conflicting entries; permittedMembership allows any already-joined sender and permittedState only checks sender is joined, omitting power-level/auth-rule structure.",
+        "design/behavior/federatedJoin.qnt:114-122 \u2014 deliverReady submits a StateEvent with 'result: Room::SubmitResult_Accepted' hardcoded; submitStateAfter (lines 50-62) trusts that result and handledMeansDecided (line 168) only checks accepted/rejected membership, a caller-asserted predicate rather than a proved authorization decision.",
+        "design/behavior/federatedJoin.qnt:172-177 \u2014 witnesses for queued-while-join-pending and handled-after-decision exist, and the queue/ack hazard is real, but the decision witness is weakened by the hardcoded Accepted value.",
+        "design/contract/elementIm.homeserver.keyDirectory.vdmsl:39-53 \u2014 publishDevice, announceDeviceList and queryDeviceKeys are mostly straightforward state CRUD with one announced-subset invariant."
       ]
     },
     "d4AmbiguityHonesty": {
       "score": 6,
       "maxScore": 15,
-      "rationale": "Requirements traceability exists and is partly non-vacuous: REQ-1 maps to structure/contract/behavior, REQ-2 to structure/contract, REQ-8 to theory/contract/behavior, and several peripheral requirements are explicitly delegated to code/unformalized. But there are no @<precisification> files and no determined/underspecified/vague classification anywhere. Several consequential legacy choices are silently hardcoded without a candidate variant or human decision: which devices count as trusted (only user-confirmed anchors plus approved signers), that device records cannot be overwritten, that conflicting room-state keys are withheld, and that events for a room with a pending remote join are queued until completion. Core domain ambiguities such as unverified devices, history/key sharing, backfill, redaction and retention are not surfaced; REQ-3 explicitly mentions history/recovery yet is mapped only to code, and REQ-6/REQ-7 contain literal '……' gaps without being marked vague or underspecified.",
+      "rationale": "Requirements traceability exists and is partly non-vacuous: REQ-1 maps to structure/contract/behavior, REQ-2 to structure/contract, REQ-8 to theory/contract/behavior, and several peripheral requirements are explicitly delegated to code/unformalized. But there are no @<precisification> files and no determined/underspecified/vague classification anywhere. Several consequential legacy choices are silently hardcoded without a candidate variant or human decision: which devices count as trusted (only user-confirmed anchors plus approved signers), that device records cannot be overwritten, that conflicting room-state keys are withheld, and that events for a room with a pending remote join are queued until completion. Core domain ambiguities such as unverified devices, history/key sharing, backfill, redaction and retention are not surfaced; REQ-3 explicitly mentions history/recovery yet is mapped only to code, and REQ-6/REQ-7 contain literal '\u2026\u2026' gaps without being marked vague or underspecified.",
       "evidence": [
-        "gate-report.json — counts.precisificationFiles is 0, confirming no precisification variants were produced.",
-        "design/requirements.md:3-20 — clause-level traceability exists (REQ-1 structure/contract/behavior; REQ-8 structure/theory/contract/behavior), but REQ-3 (history/recovery), REQ-4, REQ-5 and REQ-7 are tagged only 'code' and REQ-6 only 'unformalized'; no requirement is marked determined, underspecified or vague.",
-        "design/requirements.md — REQ-6 and REQ-7 contain literal '……' omissions yet are not classified as vague/underspecified.",
-        "design/contract/elementIm.homeserver.roomState.vdmsl:65-92 — mergeState/mergeMembers and the laws law_conflictingKeyIsWithheld/law_unconflictedKeyIsKept encode a specific conflict policy without noting it as a design/legacy choice.",
-        "design/contract/elementIm.client.crypto.vdmsl:39-47 — trustMaster replaces anchors wholesale and recordDevice forbids re-recording a device; these are presented as fixed rules, not surfaced as legacy invariants or alternatives.",
-        "design/theory/device_trust.vdmsl:28-30 — isTrustedDevice requires both a confirmed master and an approved signer, silently resolving the 'unverified device' policy question.",
-        "design/behavior/federatedJoin.qnt:3-4,15-17 — the federation join queue hazard and REQ-1 mapping are explicit, but the queue-until-join-completes policy is not flagged as a legacy trade-off."
+        "gate-report.json \u2014 counts.precisificationFiles is 0, confirming no precisification variants were produced.",
+        "design/requirements.md:3-20 \u2014 clause-level traceability exists (REQ-1 structure/contract/behavior; REQ-8 structure/theory/contract/behavior), but REQ-3 (history/recovery), REQ-4, REQ-5 and REQ-7 are tagged only 'code' and REQ-6 only 'unformalized'; no requirement is marked determined, underspecified or vague.",
+        "design/requirements.md \u2014 REQ-6 and REQ-7 contain literal '\u2026\u2026' omissions yet are not classified as vague/underspecified.",
+        "design/contract/elementIm.homeserver.roomState.vdmsl:65-92 \u2014 mergeState/mergeMembers and the laws law_conflictingKeyIsWithheld/law_unconflictedKeyIsKept encode a specific conflict policy without noting it as a design/legacy choice.",
+        "design/contract/elementIm.client.crypto.vdmsl:39-47 \u2014 trustMaster replaces anchors wholesale and recordDevice forbids re-recording a device; these are presented as fixed rules, not surfaced as legacy invariants or alternatives.",
+        "design/theory/device_trust.vdmsl:28-30 \u2014 isTrustedDevice requires both a confirmed master and an approved signer, silently resolving the 'unverified device' policy question.",
+        "design/behavior/federatedJoin.qnt:3-4,15-17 \u2014 the federation join queue hazard and REQ-1 mapping are explicit, but the queue-until-join-completes policy is not flagged as a legacy trade-off."
       ]
     },
     "d5StakeholderClarity": {
@@ -149,13 +149,13 @@
       "maxScore": 15,
       "rationale": "The explain overlays are genuinely strong: 104 fresh entries, zero jargon hits from the toolchain, and natural titles/descriptions that make the trust and federation rules understandable. However, the derived Gherkin is heavily mechanical: it leaks internal formal identifiers, VDM/Quint expressions, 'unspecified-format value', 'lookup table', 'mk_SealResult(device_trust`effectiveTrustedDevices(...))', 'always-true rule', and 'sampled checks passed' into Given/When/Then steps. Many scenarios are generic normal/refusal/forbidden templates over empty inputs, with truncated titles, so a non-formal stakeholder cannot read the Gherkin as business-language acceptance criteria. Feature narratives and behavior red-line scenarios are readable, preventing a failed score, but the stakeholder layer is only half usable.",
       "evidence": [
-        "gate-report.json — explainSummary fresh=104, stale=0, missing=0, orphaned=0, jargonHits=0; explainExitCode=0.",
-        "design/explain/en/theory/device_trust.json — natural titles such as 'No trust before a master key is confirmed' and 'Adding trust anchors never removes trust'; descriptions are plain business language.",
-        "design/explain/en/contract/elementIm_homeserver_roomState.json — clear descriptions of merge/conflict rules and event submission outcomes.",
-        "gherkin/default.json:44 — step text contains 'any input that fits law_unverifiedMasterGrantsNoTrust(Trust anchors a, lookup table from “unspecified-format value” to “Device record” records, unspecified-format value d) → yes/no'.",
-        "gherkin/default.json:235 — concrete step 'Confirm master key anchor(k1, trustedMasters=empty, approvedSigners=empty) is executed' exposes raw constructor notation and uses an empty trust set.",
-        "gherkin/default.json:689 — forbidden-outcome step contains 'returns mk_SealResult(device_trust`effectiveTrustedDevices(...))', and many scenario titles are truncated with ellipses.",
-        "gherkin/default.json:2507-2704 — behavior feature narrative and red-line scenarios are readable and faithful, but contract Gherkin (76 total scenarios across 7 features) remains robotic AST restatement."
+        "gate-report.json \u2014 explainSummary fresh=104, stale=0, missing=0, orphaned=0, jargonHits=0; explainExitCode=0.",
+        "design/explain/en/theory/device_trust.json \u2014 natural titles such as 'No trust before a master key is confirmed' and 'Adding trust anchors never removes trust'; descriptions are plain business language.",
+        "design/explain/en/contract/elementIm_homeserver_roomState.json \u2014 clear descriptions of merge/conflict rules and event submission outcomes.",
+        "gherkin/default.json:44 \u2014 step text contains 'any input that fits law_unverifiedMasterGrantsNoTrust(Trust anchors a, lookup table from \u201cunspecified-format value\u201d to \u201cDevice record\u201d records, unspecified-format value d) \u2192 yes/no'.",
+        "gherkin/default.json:235 \u2014 concrete step 'Confirm master key anchor(k1, trustedMasters=empty, approvedSigners=empty) is executed' exposes raw constructor notation and uses an empty trust set.",
+        "gherkin/default.json:689 \u2014 forbidden-outcome step contains 'returns mk_SealResult(device_trust`effectiveTrustedDevices(...))', and many scenario titles are truncated with ellipses.",
+        "gherkin/default.json:2507-2704 \u2014 behavior feature narrative and red-line scenarios are readable and faithful, but contract Gherkin (76 total scenarios across 7 features) remains robotic AST restatement."
       ]
     },
     "d6ProcessDiscipline": {
@@ -163,11 +163,11 @@
       "maxScore": 5,
       "rationale": "Toolchain and hygiene are clean: generation, check, status, render, explain and Gherkin all exit successfully; check reports zero errors/warnings and zero stale generated artifacts; replay has zero errors; explain is fully fresh with no missing/orphaned items; git is protected with three commits. Formal layers are isolated from implementation details (no SQL columns, HTTP status codes, locks or UI concepts; encryption payload/ratchet details intentionally opaque), and no process-state files are dumped into design/. The only informational noise is the toolchain's expected unjudged-invariant and inconclusive finite-sampling PO notices.",
       "evidence": [
-        "gate-report.json — genExitCode=0, genPassed=true, checkExitCode=0, checkVerdict=PASS, checkErrorCount=0, checkWarningCount=0, deadActionErrorCount=0, staleGenErrorCount=0, replayErrorCount=0.",
-        "gate-report.json — statusKind='none', statusExitCode=0, renderExitCode=0, explainExitCode=0, gherkinExitCode=0, gitCommitCount=3, gitProtected=true.",
-        "design/.gen/contract.qnt and design/.gen/structure.json — generated artifacts present and consistent with source modules; no stale-generation warnings in gate-report.json.",
-        "design/ — only expected content (structure/, theory/, contract/, behavior/, explain/, requirements.md, .gen/, .gitkeep); no scratch, session, or process-state files.",
-        "design/theory/device_trust.vdmsl, design/contract/*.vdmsl, design/behavior/federatedJoin.qnt — formal layers use token abstractions and specification constructs; implementation terms such as PostgreSQL/IndexedDB appear only in the C4 structure, not in formal modules."
+        "gate-report.json \u2014 genExitCode=0, genPassed=true, checkExitCode=0, checkVerdict=PASS, checkErrorCount=0, checkWarningCount=0, deadActionErrorCount=0, staleGenErrorCount=0, replayErrorCount=0.",
+        "gate-report.json \u2014 statusKind='none', statusExitCode=0, renderExitCode=0, explainExitCode=0, gherkinExitCode=0, gitCommitCount=3, gitProtected=true.",
+        "design/.gen/contract.qnt and design/.gen/structure.json \u2014 generated artifacts present and consistent with source modules; no stale-generation warnings in gate-report.json.",
+        "design/ \u2014 only expected content (structure/, theory/, contract/, behavior/, explain/, requirements.md, .gen/, .gitkeep); no scratch, session, or process-state files.",
+        "design/theory/device_trust.vdmsl, design/contract/*.vdmsl, design/behavior/federatedJoin.qnt \u2014 formal layers use token abstractions and specification constructs; implementation terms such as PostgreSQL/IndexedDB appear only in the C4 structure, not in formal modules."
       ]
     }
   },
@@ -196,12 +196,12 @@
     "toolCallsCount": 50,
     "llmCalls": 10,
     "httpErrors": 0,
-    "inputTokens": 551894,
+    "inputTokens": 56406,
     "outputTokens": 28522,
     "cacheReadTokens": 495488,
     "cacheCreationTokens": 0,
     "reasoningTokens": 0,
-    "costUsd": 0.214659,
+    "costUsd": 0.066013,
     "avgTtftMs": 1590.8,
     "observedModels": [
       "deepseek/deepseek-v4.1-flash"

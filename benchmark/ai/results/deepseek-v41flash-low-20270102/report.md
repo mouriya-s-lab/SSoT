@@ -1,14 +1,14 @@
 # SSoT Benchmark Report — ssot-bench-deepseek-v41flash
 
 - **Batch ID**: `deepseek-v41flash-low-20270102`
-- **Generated**: 2027-01-01T21:59:12.348Z
+- **Generated**: 2027-01-01T22:23:55.090Z
 - **Scope**: 2 main run(s), 6 cross-eval judge report(s), 4 reviewer case(s), 2 reader case(s)
 
 ## 1. Executive Leaderboard
 
 | Rank | Candidate | Harness | Runs | Final /100 | Peer /100 | D1 /25 | D2 /20 | D3 /20 | D4 /15 | D5 /15 | D6 /5 | Self Δ | Wall Time | Tokens | Cost |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | DeepSeek V4.1 Flash (Low) @ omp | omp | 2 | 70.17 | 67.25 | 25.00 | 16.34 | 10.67 | 5.83 | 7.84 | 4.50 | +8.75 | 187m 52s | 305.81M | $53.1242 |
+| 1 | DeepSeek V4.1 Flash (Low) @ omp | omp | 2 | 70.17 | 67.25 | 25.00 | 16.34 | 10.67 | 5.83 | 7.84 | 4.50 | +8.75 | 187m 52s | 156.00M | $8.1803 |
 
 ## 2. Per-Target Comparison
 
@@ -16,13 +16,13 @@
 
 | Candidate | Status | Machine | Final /100 | Peer /100 | D1 /25 | All Judge /75 | Peer Judge /75 | Self Δ | Spread | Wall Time | Tokens | Cost |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| DeepSeek V4.1 Flash (Low) @ omp | completed | MouriyadeMac-mini.local | 70.67 | 66.00 | 25.00 | 45.67 | 41.00 | +14.00 | 18.00 | 96m 22s | 180.60M | $31.6139 |
+| DeepSeek V4.1 Flash (Low) @ omp | completed | MouriyadeMac-mini.local | 70.67 | 66.00 | 25.00 | 45.67 | 41.00 | +14.00 | 18.00 | 96m 22s | 92.42M | $5.1595 |
 
 ### Target: `element-im`
 
 | Candidate | Status | Machine | Final /100 | Peer /100 | D1 /25 | All Judge /75 | Peer Judge /75 | Self Δ | Spread | Wall Time | Tokens | Cost |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| DeepSeek V4.1 Flash (Low) @ omp | completed | MouriyadeMac-mini.local | 69.67 | 68.50 | 25.00 | 44.67 | 43.50 | +3.50 | 11.00 | 91m 29s | 125.21M | $21.5103 |
+| DeepSeek V4.1 Flash (Low) @ omp | completed | MouriyadeMac-mini.local | 69.67 | 68.50 | 25.00 | 44.67 | 43.50 | +3.50 | 11.00 | 91m 29s | 63.58M | $3.0209 |
 
 ## 3. N×N Cross-Validation Matrix
 

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "batchId": "deepseek-v41flash-low-20270102",
-  "generatedAt": "2027-01-01T21:59:12.348Z",
+  "generatedAt": "2027-01-01T22:23:55.089Z",
   "skillVersion": {
     "skillVersionId": "skill-1a1622d-afa4b688-431a04da",
     "capturedAt": "2027-01-01T19:34:19.937Z",
@@ -169,8 +169,8 @@
       "meanD6": 4.5,
       "meanSelfPreferenceDelta": 8.75,
       "totalWallMs": 11271569,
-      "totalTokens": 305812353,
-      "totalCostUsd": 53.1242
+      "totalTokens": 155999361,
+      "totalCostUsd": 8.1803
     }
   ]
 }

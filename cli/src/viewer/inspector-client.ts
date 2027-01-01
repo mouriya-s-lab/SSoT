@@ -1171,7 +1171,7 @@ function createInspectorController(ctx) {
           '<div class="insp-meta-cell"><span class="insp-meta-k">${sq(t.metaKind)}</span><div class="insp-meta-v">' + esc(nodeCtx.kindLabel) + '</div></div>' +
           '<div class="insp-meta-cell"><span class="insp-meta-k">${sq(t.metaTech)}</span><div class="insp-meta-v">' + esc(nodeCtx.technology || "${dq(t.notSpecified)}") + '</div></div>' +
           (item.groupName ? '<div class="insp-meta-cell full"><span class="insp-meta-k">${sq(t.metaGroup)}</span><div class="insp-meta-v">' + esc(item.groupName) + '</div></div>' : "") +
-          '<div class="insp-meta-cell full"><span class="insp-meta-k">${sq(t.metaId)}</span><div class="insp-meta-v"><span class="code-id">' + splitIdWbr(item.elementFqn || item.id) + '</span></div></div>' +
+          '<div class="insp-meta-cell full"><span class="insp-meta-k">${sq(t.metaId)}</span><div class="insp-meta-v"><span class="code-id">' + splitIdWbr(item.elementFqn || item.id.replace(/~before$/, "")) + '</span></div></div>' +
           (tags.length > 0 ? '<div class="insp-meta-cell full"><div class="tag-row">' + tags.map(function (tag) { return '<span class="insp-chip">#' + esc(tag) + '</span>'; }).join("") + '</div></div>' : "") +
         '</div>' +
       '</section>';
@@ -1385,14 +1385,17 @@ function createInspectorController(ctx) {
   function collectOldConnections(nodeCtx) {
     var scene = ctx.state.current.scene;
     var id = (nodeCtx.sceneNode || nodeCtx.sceneFrame).id;
+    var ids = [id, id.replace(/~before$/, "")];
     var outDirect = [];
     var inDirect = [];
     scene.edges.forEach(function (e) {
       if (e.patch === "added" || e.patch === "after") return;
-      var dir = e.source === id ? "out" : e.target === id ? "in" : null;
+      var dir = ids.indexOf(e.source) >= 0 ? "out" : ids.indexOf(e.target) >= 0 ? "in" : null;
       if (!dir) return;
       var otherId = dir === "out" ? e.target : e.source;
-      var other = findSceneItem(scene.nodes, otherId) || findSceneItem(scene.frames, otherId);
+      var otherOldId = otherId + "~before";
+      var other = findSceneItem(scene.nodes, otherOldId) || findSceneItem(scene.frames, otherOldId) ||
+        findSceneItem(scene.nodes, otherId) || findSceneItem(scene.frames, otherId);
       (dir === "out" ? outDirect : inDirect).push({
         relId: null,
         dir: dir,

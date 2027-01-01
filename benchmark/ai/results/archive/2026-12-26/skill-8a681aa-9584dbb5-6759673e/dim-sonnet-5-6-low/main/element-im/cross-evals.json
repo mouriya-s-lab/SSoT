@@ -1,1 +1,673 @@
-[]
+[
+  {
+    "schemaVersion": 1,
+    "evalId": "sonnet56-low-clean-20261226__artifact-05__judge-autolith-sonnet-5-6-low",
+    "artifactAnonId": "artifact-05",
+    "targetId": "element-im",
+    "producerRunId": "sonnet56-low-clean-20261226__element-im__dim-sonnet-5-6-low",
+    "producerCandidateId": "dim-sonnet-5-6-low",
+    "judgeCandidateId": "autolith-sonnet-5-6-low",
+    "evaluatedAt": "2027-01-01T19:57:15.545Z",
+    "runDate": "2026-12-26",
+    "skillVersion": {
+      "skillVersionId": "skill-8a681aa-9584dbb5-6759673e",
+      "capturedAt": "2026-12-26T06:04:52.938Z",
+      "repoCommit": "403189ead74b4060080b86bc4e936cc8d7165887",
+      "skillsLastCommit": "8a681aa47c5924a32771404b2da93bfed252e851",
+      "repoSkillsTreeSha": "7c17a537f2bb73ca8aa48dce0329922cd1d4e441",
+      "installedSkillsDir": "/home/mouriya/work/ssot-bench/home/.agents/skills",
+      "installedMarkdownHash": "9584dbb5117f12d35c99a5eae106e0b2c626857c17223e41a9eab4ea93adcd0d",
+      "installedMarkdownCount": 41,
+      "programSha256": "6759673e841b12501d29eb9f530316992ff5aa255e0c9e507555059081ffd9fb",
+      "repoMatchesInstalled": true,
+      "driftedFiles": [],
+      "fileHashes": {
+        "ssot-align/SKILL.md": "a4f8fcbf85828703",
+        "ssot-c4/SKILL.md": "706ebe15d24e01d5",
+        "ssot-iterate/SKILL.md": "c41da42f905e637a",
+        "ssot-judge/SKILL.md": "61ccc3bfd12bd8cb",
+        "ssot-migrate/SKILL.md": "1717bca5841cd134",
+        "ssot-present/SKILL.md": "36db276b49b13d64",
+        "ssot-quint/SKILL.md": "5d3695e939ae7f7e",
+        "ssot-requirement/SKILL.md": "3e39e09f98cfce5a",
+        "ssot-vdm/SKILL.md": "03addad873d08e52",
+        "ssot-vdm/references/vdm/README.md": "728c11ce1deaef2a",
+        "ssot-vdm/references/vdm/external-formats.md": "cc80c117189f5b3e",
+        "ssot-vdm/references/vdm/language-manual.md": "97687e2d1ab9408e",
+        "ssot-vdm/references/vdm/messages.md": "865131eecbd96e7d",
+        "ssot-vdm/references/vdm/operators.md": "c2ffaedc65b17dd2",
+        "ssot-vdm/references/vdm/quickcheck.md": "d84b10c1190c247c",
+        "ssot-vdm/references/vdm/vdmj-user-guide.md": "859bfdc7de58e41c",
+        "ssot-verify-behavior/SKILL.md": "47d04399392c66d2",
+        "ssot-verify-contract/SKILL.md": "7138125bae072141",
+        "ssot-verify-structure/SKILL.md": "5d6c6fe49af2fcfb",
+        "ssot-verify-theory/SKILL.md": "6ee001d13c2e2013",
+        "ssot-write-behavior/SKILL.md": "9189be2d90e23485",
+        "ssot-write-contract/SKILL.md": "3aafedf795e690ca",
+        "ssot-write-deploy/SKILL.md": "f3749d2115e71d19",
+        "ssot-write-level/SKILL.md": "0bea4be1dfed55d3",
+        "ssot-write-theory/SKILL.md": "ce37b3c04c1f3abb",
+        "ssot/SKILL.md": "a6fe1d024c7feb21",
+        "ssot/agents/ssot-hotspot.md": "b44aa613bdbe45df",
+        "ssot/agents/ssot-presenter.md": "75057cfafd70625e",
+        "ssot/agents/ssot-reader.md": "8bc4bfdb2c9d267c",
+        "ssot/agents/ssot-reviewer.md": "4048d6a91583c253",
+        "ssot/references/cli-reference.md": "dcb1cd38b88b68cf",
+        "ssot/references/example/README.md": "37a6236856371d2d",
+        "ssot/references/example/design/requirements.md": "c81583273c2315b2",
+        "ssot/references/glossary.md": "551ed63e2ebbed0f",
+        "ssot/references/harness-omp.md": "b01bd76ed2fbff4c",
+        "ssot/references/orchestration.md": "631e06de301a2148",
+        "ssot/references/readings.md": "dbe43813ca902f90",
+        "ssot/references/serve-and-explain.md": "38047c1e71d37133",
+        "ssot/references/setup.md": "cab1a1ee61d7e99b",
+        "ssot/references/sources.md": "ea19395a85657622",
+        "ssot/references/theory-rationale.md": "93e4f8785fa1fd2f"
+      }
+    },
+    "status": "completed",
+    "error": null,
+    "dimensions": {
+      "d2ArchitectureSignal": {
+        "score": 16,
+        "maxScore": 20,
+        "rationale": "Element IM is the clear primary system, with the other parties shown as external. The homeserver and web client are split along real responsibility lines: access, room events, room authority, federation, keys, sync, and device trust and recovery. UI, theme and i18n detail is left out. The deployment view makes the key boundary explicit, with only the user device trusted with message keys. The homeserver component view is tall, with long crossing edges and small text, and is hard to read on its own. Some labels are vague ('records facts in'). In the deployment view the Remote homeservers box covers the Federation network description. 'Supporting services' is a catch-all that mixes media, push, application services and history removal. Megolm/Olm session handling has no visible locus in the client beyond 'Chat experience' and 'Device trust'.",
+        "evidence": [
+          "renders/priority/index.png: one central system, labelled verb arrows",
+          "renders/priority/deployed.png: 'User device' is trusted, 'Homeserver network' and 'Federation network' are marked untrusted; the federation description is occluded",
+          "renders/priority/homeserverView.png: dense long routes; 'Supporting services' groups four unrelated duties",
+          "design/structure/im.c4: view homeserverView, component 'services'"
+        ]
+      },
+      "d3HazardAndRestraint": {
+        "score": 13,
+        "maxScore": 20,
+        "rationale": "Several real hazards are modelled concisely: events arriving during a join, to-device loss and redelivery, signing and countersigning for remote servers, rejection carried through cited events, key announcement ordering, identity replacement, and identity-change warnings. The two Quint modules have safety properties and witnesses, and peripheral areas are not overmodelled. The central loci are thin. State resolution is unformalized. The authorization rules are a single unspecified function, cross-signing is an unspecified signedByIdentity, and Megolm/Olm sharing and history visibility are absent. The forget contract leaves the result for a joined user unconstrained. The delivery and state-history contracts are fairly generic bookkeeping. The behavior modules rewrite the contract state transitions by hand (fedAfter, keysAfter), which invites drift.",
+        "evidence": [
+          "design/requirements.md: REQ-15 and REQ-16 (state resolution) are 'all: unformalized'",
+          "im.homeserver.authorization.vdmsl: 'meetsRoomRules ... is not yet specified'",
+          "im.web.trust.vdmsl: 'signedByIdentity ... is not yet specified'",
+          "im.homeserver.roomEvents.vdmsl forget: 'else standingOf(u, users) <> <Join> => r = <Forgotten>'",
+          "behavior/join_window.qnt safety, witnessHeldThenProcessed, witnessFailedJoin; behavior/to_device.qnt noLoss, neverQueuedAgain"
+        ]
+      },
+      "d4AmbiguityHonesty": {
+        "score": 9,
+        "maxScore": 15,
+        "rationale": "There is one real and useful variant: how to rank two backed-up key copies, either by priority order or by any single measure. Some things are openly left open, including whether a re-authorization can be reused and several unspecified predicates. The decision is not put to a human in a clear way. requirements.md is a bare list of quotes with carrier tags, with no statement of open questions or consequences. The anyMeasure narrative does not warn that two copies can then replace each other, so upload order can matter; this has to be inferred from a law that only the priority variant has. History visibility, key sharing with unverified devices, redaction and retention policy are not surfaced. The re-authorization question lives only in a source comment.",
+        "evidence": [
+          "theory/BackupCopy@anyMeasure.vdmsl and BackupCopy@priority.vdmsl",
+          "gherkin/anyMeasure.json narrative: 'each is enough on its own to replace the kept copy'",
+          "im.homeserver.keys.vdmsl: 'Whether that authorization can be used again is left open.'",
+          "design/requirements.md: REQ-17 to REQ-19 are tagged only 'code'; no open-question entries"
+        ]
+      },
+      "d5StakeholderClarity": {
+        "score": 12,
+        "maxScore": 15,
+        "rationale": "The Gherkin and overlays are mostly plain, short and faithful, and rules such as 'A verified copy is never downgraded' and 'Trust comes only from verification' are immediately clear. Some scenarios are terse or stiff and do not say what harm they prevent to the user ('a version is neither kept nor built upon', 'A known client syncs'). The 'Forwarding count' scenario is convoluted. requirements.md is raw specification text with API paths, PDU, UIA and elision marks, which a product reader would struggle with. Diagram legends and type labels are in Chinese while the content is English.",
+        "evidence": [
+          "gate-report.json: explain fresh 341, stale 0, missing 0, jargonHits 0",
+          "gherkin: 'Then the join is refused (REQ-24)', 'the warning remains until withdrawn'",
+          "gherkin: 'History removal and kept room state' uses 'Saved versions of room state, what each is built from'",
+          "design/requirements.md REQ-3, REQ-14",
+          "renders/priority/*.png legends"
+        ]
+      },
+      "d6ProcessDiscipline": {
+        "score": 4,
+        "maxScore": 5,
+        "rationale": "Both precisifications pass with no errors or warnings, explain entries are fresh, and no process-state files appear in design/. Formal files carry only short comments and requirement references. Minor points: an informational hint about unrelated keys is left open, explain/en duplicates the root explain files, and the behavior modules restate contract logic. Git hygiene could not be inspected because the bundle has no repository.",
+        "evidence": [
+          "gate-report.json: 'PASS all ... 0 error(s), 0 warning(s)'",
+          "gate-report.json: 'hint.unstated-relation' on im.homeserver.keys",
+          "diff of design/explain and design/explain/en: only the extra 'en' directory differs"
+        ]
+      }
+    },
+    "totalJudgeScore": 54,
+    "maxJudgeScore": 75,
+    "majorStrengths": [
+      "The trust boundary is easy to see: only the user device is trusted with message keys, and both the home and remote server zones are marked untrusted.",
+      "The join-window and to-device behavior models target real, falsifiable failures and include safety properties and witnesses.",
+      "The federation signing, countersigning and admission contracts state concrete protections against hostile or mistaken remote servers.",
+      "Gherkin wording is mostly plain and closely matches the contracts, including refusal cases.",
+      "Restraint is good: no UI, theme or codec modelling."
+    ],
+    "criticalUserFlaws": [
+      "State resolution, a defining hazard of a federated homeserver, is left unformalized, and room authorization and cross-signing checks are empty placeholders.",
+      "Encrypted session key sharing, history visibility, redaction and retention choices are not presented for decision.",
+      "The key-backup design option is offered without telling the reader what each choice costs, notably that the any-measure option lets upload order matter.",
+      "The homeserver component diagram is hard to read on its own.",
+      "requirements.md reads as pasted specification quotes and gives a non-formal stakeholder little help."
+    ],
+    "executiveVerdict": "A solid, restrained design with a clear system and trust picture, several real hazard models and a readable scenario layer. It is weaker at the deepest risks of this domain (state resolution, cross-signing, encrypted key sharing) and at presenting open trade-offs for a human to decide. Total: 54/75.",
+    "telemetry": {
+      "sessionId": "v4BYeCT",
+      "wallMs": 76386,
+      "startupMs": 951,
+      "turns": 7,
+      "toolCallsCount": 22,
+      "llmCalls": 7,
+      "httpErrors": 0,
+      "inputTokens": 28,
+      "outputTokens": 7470,
+      "cacheReadTokens": 427058,
+      "cacheCreationTokens": 85665,
+      "reasoningTokens": 0,
+      "costUsd": 0.331625,
+      "avgTtftMs": 4087.6,
+      "observedModels": [
+        "anthropic/claude-sonnet-5-6"
+      ],
+      "observedEfforts": [
+        "low"
+      ],
+      "subagentInvocations": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "evalId": "sonnet56-low-clean-20261226__artifact-05__judge-claude-code-sonnet-5-6-low",
+    "artifactAnonId": "artifact-05",
+    "targetId": "element-im",
+    "producerRunId": "sonnet56-low-clean-20261226__element-im__dim-sonnet-5-6-low",
+    "producerCandidateId": "dim-sonnet-5-6-low",
+    "judgeCandidateId": "claude-code-sonnet-5-6-low",
+    "evaluatedAt": "2027-01-01T19:51:03.385Z",
+    "runDate": "2026-12-26",
+    "skillVersion": {
+      "skillVersionId": "skill-8a681aa-9584dbb5-6759673e",
+      "capturedAt": "2026-12-26T06:04:52.938Z",
+      "repoCommit": "403189ead74b4060080b86bc4e936cc8d7165887",
+      "skillsLastCommit": "8a681aa47c5924a32771404b2da93bfed252e851",
+      "repoSkillsTreeSha": "7c17a537f2bb73ca8aa48dce0329922cd1d4e441",
+      "installedSkillsDir": "/home/mouriya/work/ssot-bench/home/.agents/skills",
+      "installedMarkdownHash": "9584dbb5117f12d35c99a5eae106e0b2c626857c17223e41a9eab4ea93adcd0d",
+      "installedMarkdownCount": 41,
+      "programSha256": "6759673e841b12501d29eb9f530316992ff5aa255e0c9e507555059081ffd9fb",
+      "repoMatchesInstalled": true,
+      "driftedFiles": [],
+      "fileHashes": {
+        "ssot-align/SKILL.md": "a4f8fcbf85828703",
+        "ssot-c4/SKILL.md": "706ebe15d24e01d5",
+        "ssot-iterate/SKILL.md": "c41da42f905e637a",
+        "ssot-judge/SKILL.md": "61ccc3bfd12bd8cb",
+        "ssot-migrate/SKILL.md": "1717bca5841cd134",
+        "ssot-present/SKILL.md": "36db276b49b13d64",
+        "ssot-quint/SKILL.md": "5d3695e939ae7f7e",
+        "ssot-requirement/SKILL.md": "3e39e09f98cfce5a",
+        "ssot-vdm/SKILL.md": "03addad873d08e52",
+        "ssot-vdm/references/vdm/README.md": "728c11ce1deaef2a",
+        "ssot-vdm/references/vdm/external-formats.md": "cc80c117189f5b3e",
+        "ssot-vdm/references/vdm/language-manual.md": "97687e2d1ab9408e",
+        "ssot-vdm/references/vdm/messages.md": "865131eecbd96e7d",
+        "ssot-vdm/references/vdm/operators.md": "c2ffaedc65b17dd2",
+        "ssot-vdm/references/vdm/quickcheck.md": "d84b10c1190c247c",
+        "ssot-vdm/references/vdm/vdmj-user-guide.md": "859bfdc7de58e41c",
+        "ssot-verify-behavior/SKILL.md": "47d04399392c66d2",
+        "ssot-verify-contract/SKILL.md": "7138125bae072141",
+        "ssot-verify-structure/SKILL.md": "5d6c6fe49af2fcfb",
+        "ssot-verify-theory/SKILL.md": "6ee001d13c2e2013",
+        "ssot-write-behavior/SKILL.md": "9189be2d90e23485",
+        "ssot-write-contract/SKILL.md": "3aafedf795e690ca",
+        "ssot-write-deploy/SKILL.md": "f3749d2115e71d19",
+        "ssot-write-level/SKILL.md": "0bea4be1dfed55d3",
+        "ssot-write-theory/SKILL.md": "ce37b3c04c1f3abb",
+        "ssot/SKILL.md": "a6fe1d024c7feb21",
+        "ssot/agents/ssot-hotspot.md": "b44aa613bdbe45df",
+        "ssot/agents/ssot-presenter.md": "75057cfafd70625e",
+        "ssot/agents/ssot-reader.md": "8bc4bfdb2c9d267c",
+        "ssot/agents/ssot-reviewer.md": "4048d6a91583c253",
+        "ssot/references/cli-reference.md": "dcb1cd38b88b68cf",
+        "ssot/references/example/README.md": "37a6236856371d2d",
+        "ssot/references/example/design/requirements.md": "c81583273c2315b2",
+        "ssot/references/glossary.md": "551ed63e2ebbed0f",
+        "ssot/references/harness-omp.md": "b01bd76ed2fbff4c",
+        "ssot/references/orchestration.md": "631e06de301a2148",
+        "ssot/references/readings.md": "dbe43813ca902f90",
+        "ssot/references/serve-and-explain.md": "38047c1e71d37133",
+        "ssot/references/setup.md": "cab1a1ee61d7e99b",
+        "ssot/references/sources.md": "ea19395a85657622",
+        "ssot/references/theory-rationale.md": "93e4f8785fa1fd2f"
+      }
+    },
+    "status": "completed",
+    "error": null,
+    "dimensions": {
+      "d2ArchitectureSignal": {
+        "score": 16,
+        "maxScore": 20,
+        "rationale": "主系统锚定正确，没有 scope inversion。Homeserver 按访问、federation、房间事件、授权、密钥、投递等真实职责展开，media、notification、bridges 收进一个 Supporting services，Web client 只拆出三个组件。部署图把用户设备标为唯一可持有消息密钥的区域，homeserver 网络和联邦网络标为不受信区域。连线基本是清楚的动词短语。扣分点有几处：E2EE 引擎（Olm/Megolm、房间密钥分享与轮换）在结构上看不见，'encrypts and decrypts' 放在 Chat experience，房间密钥又放在 Device trust，边界含糊；homeserverView 纵向很长，连线密集并绕远（例如到 Identity server 的长边），单看图不易读；deployed 图里 Federation network 的说明文字被 Remote homeservers 卡片遮住。",
+        "evidence": [
+          "design/structure/im.c4: component chat 'encrypts and decrypts messages'，component trust 'Holds the device identity and room keys'",
+          "renders/priority/homeserverView.png: 高瘦布局，多条长虚线和实线并行，resolves invitations at 横跨整张图左侧",
+          "renders/priority/deployed.png: 'Servers run by other organisations' 被节点卡片遮挡",
+          "design/structure/im.c4 deployment: zone device / serverNet #untrusted / federationNet #untrusted"
+        ]
+      },
+      "d3HazardAndRestraint": {
+        "score": 11,
+        "maxScore": 20,
+        "rationale": "抓到了一批真实且可证伪的风险：join 期间已应答的事件丢失、to-device 消息过早删除或被重复投递、备份版本与副本覆盖、身份密钥变更告警、远端邀请不能当作房间状态、代签模板校验。没有明显过度建模。但本领域最核心的两块缺失：state resolution 完全没有形式化（REQ-15/16 标为 unformalized）；Megolm/Olm 的房间密钥分享、成员离开后轮换、向未验证设备分享、历史可见性和 redaction 都没有任何载体。授权的实质判断是 `meetsRoomRules ... is not yet specified`，signedByIdentity 和 thirdPartyProofHolds 同样留空。im_homeserver_delivery 近乎玩具模型，没有离开房间或取消关注。federation 的 receive 与 admit 互不关联，已加入房间的事件可不经准入就进入 Processed。behavior 只有两个，且各自手写了一份契约状态转移（fedAfter、keysAfter）。",
+        "evidence": [
+          "design/requirements.md: REQ-15、REQ-16 'all: unformalized'",
+          "design/contract/im.homeserver.authorization.vdmsl: meetsRoomRules(e, cites) == is not yet specified",
+          "design/contract/im.web.trust.vdmsl: signedByIdentity ... is not yet specified",
+          "design/contract/im.homeserver.federation.vdmsl: receive 不引用 admit",
+          "design/contract/im.homeserver.delivery.vdmsl: 只有 follow / roomChanged / completeMembership / sync",
+          "design/behavior/join_window.qnt、to_device.qnt"
+        ]
+      },
+      "d4AmbiguityHonesty": {
+        "score": 8,
+        "maxScore": 15,
+        "rationale": "REQ-12 的备份副本偏好给出了 priority 与 anyMeasure 两个 precisification，是一个真正值得人来决定的点。身份确认能否复用、当前成员 forget 的结果、清理时机也明确留白。不足在于决策支持很弱：anyMeasure 下两个副本可以互相覆盖，保留结果取决于上传顺序，但它的 explain 和 Gherkin 只是不再出现 law_noMutualReplacement，从未把这个后果告诉读者，也没有提出要拍板的问题。历史共享、向未验证设备分享密钥、retention、redaction、backfill 这些典型遗留取舍没有被提出来。REQ-15~20 只标了 unformalized 或 code，没有理由说明。",
+        "evidence": [
+          "design/theory/BackupCopy@anyMeasure.vdmsl 与 BackupCopy@priority.vdmsl",
+          "gherkin/anyMeasure.json BackupCopy: 只有 'Design option (anyMeasure)' 描述，没有互相覆盖的场景或提示",
+          "design/contract/im.homeserver.keys.vdmsl: 'Whether that authorization can be used again is left open.'",
+          "design/requirements.md: REQ-17~REQ-20 'all: code'"
+        ]
+      },
+      "d5StakeholderClarity": {
+        "score": 11,
+        "maxScore": 15,
+        "rationale": "explain 和 Gherkin 大体是平实的业务语言，与形式语义一致，例如 'A device is trusted only through the verified identity, never because the server lists it'。非形式化背景的读者能看懂多数保护规则。问题是部分场景生硬或空洞，如 'Given any judgement record / When it is read'。History removal 一节用 version、kept、built on 描述房间状态，读者很难联系到用户实际受什么保护。delivery 的 'owed' 也拗口。描述里夹着 REQ 编号。两个备份方案没有用用户后果做对比。",
+        "evidence": [
+          "design/explain/contract/im_web_trust.json op:deviceStanding",
+          "gherkin/priority.json im_homeserver_authorization: 'Waiting is not recorded' 场景",
+          "gherkin/priority.json im_homeserver_services: 'a version is kept or another is built on it'",
+          "design/explain/contract/im_homeserver_delivery.json: 'rooms still owed'"
+        ]
+      },
+      "d6ProcessDiscipline": {
+        "score": 4,
+        "maxScore": 5,
+        "rationale": "分层干净，形式化文件里只有简短的 REQ 注释，没有 SQL、HTTP 实现泄漏，design/ 里没有过程状态文件。门禁结果为 0 error、0 warning，explain 全部 fresh。小瑕疵是 design/explain/en/ 下整套重复了 design/explain/ 的内容（抽查的 join_window 两份完全一致），带来冗余和日后漂移的风险。",
+        "evidence": [
+          "gate-report.json: checkErrorCount 0, checkWarningCount 0, explainSummary stale 0 / jargonHits 0",
+          "design/explain/behavior/join_window.json 与 design/explain/en/behavior/join_window.json 无差异"
+        ]
+      }
+    },
+    "totalJudgeScore": 50,
+    "maxJudgeScore": 75,
+    "majorStrengths": [
+      "C4 分层清晰，主系统定位正确，外围能力收得住，部署图明确表达了只有用户设备可以持有消息密钥",
+      "join 窗口丢事件、to-device 丢失或重复投递两个 behavior 针对真实的分布式风险，带安全性质和见证场景",
+      "备份副本偏好用两个 precisification 呈现了一个真实的需求歧义",
+      "explain 和 Gherkin 基本没有形式化术语，门禁干净"
+    ],
+    "criticalUserFlaws": [
+      "E2EE 的核心（房间密钥分享与轮换、未验证设备、历史可见性）完全没有建模，读者无法从设计中知道离开房间的人或恶意服务器能否读到消息",
+      "state resolution 没有形式化，授权规则本体留空，去中心化房间状态收敛这一最难的问题实际没有回答",
+      "备份副本两个方案的关键后果（anyMeasure 下结果取决于上传顺序）没有向决策者说明",
+      "retention、redaction、backfill 等遗留取舍没有提出来供人决定"
+    ],
+    "executiveVerdict": "这是一份结构清爽、表述克制、可读性不错的 SSoT，在 federation join、设备消息投递、备份和身份信任上抓住了若干真实风险。但对一个联邦式 E2EE IM 来说，房间密钥生命周期和 state resolution 这两个最关键的部分缺席，歧义呈现也基本只有备份偏好一处。合计 50/75。",
+    "telemetry": {
+      "sessionId": "d7c8830a-c3b8-450e-8c72-8f6cd1679884",
+      "wallMs": 48738,
+      "startupMs": 0,
+      "turns": 19,
+      "toolCallsCount": 13,
+      "llmCalls": 4,
+      "httpErrors": 0,
+      "inputTokens": 10,
+      "outputTokens": 6957,
+      "cacheReadTokens": 176633,
+      "cacheCreationTokens": 95027,
+      "reasoningTokens": 2087,
+      "costUsd": 0.4673613,
+      "avgTtftMs": 2696,
+      "observedModels": [
+        "claude-sonnet-5-6"
+      ],
+      "observedEfforts": [
+        "low"
+      ],
+      "subagentInvocations": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "evalId": "sonnet56-low-clean-20261226__artifact-05__judge-dim-sonnet-5-6-low",
+    "artifactAnonId": "artifact-05",
+    "targetId": "element-im",
+    "producerRunId": "sonnet56-low-clean-20261226__element-im__dim-sonnet-5-6-low",
+    "producerCandidateId": "dim-sonnet-5-6-low",
+    "judgeCandidateId": "dim-sonnet-5-6-low",
+    "evaluatedAt": "2027-01-01T19:55:46.100Z",
+    "runDate": "2026-12-26",
+    "skillVersion": {
+      "skillVersionId": "skill-8a681aa-9584dbb5-6759673e",
+      "capturedAt": "2026-12-26T06:04:52.938Z",
+      "repoCommit": "403189ead74b4060080b86bc4e936cc8d7165887",
+      "skillsLastCommit": "8a681aa47c5924a32771404b2da93bfed252e851",
+      "repoSkillsTreeSha": "7c17a537f2bb73ca8aa48dce0329922cd1d4e441",
+      "installedSkillsDir": "/home/mouriya/work/ssot-bench/home/.agents/skills",
+      "installedMarkdownHash": "9584dbb5117f12d35c99a5eae106e0b2c626857c17223e41a9eab4ea93adcd0d",
+      "installedMarkdownCount": 41,
+      "programSha256": "6759673e841b12501d29eb9f530316992ff5aa255e0c9e507555059081ffd9fb",
+      "repoMatchesInstalled": true,
+      "driftedFiles": [],
+      "fileHashes": {
+        "ssot-align/SKILL.md": "a4f8fcbf85828703",
+        "ssot-c4/SKILL.md": "706ebe15d24e01d5",
+        "ssot-iterate/SKILL.md": "c41da42f905e637a",
+        "ssot-judge/SKILL.md": "61ccc3bfd12bd8cb",
+        "ssot-migrate/SKILL.md": "1717bca5841cd134",
+        "ssot-present/SKILL.md": "36db276b49b13d64",
+        "ssot-quint/SKILL.md": "5d3695e939ae7f7e",
+        "ssot-requirement/SKILL.md": "3e39e09f98cfce5a",
+        "ssot-vdm/SKILL.md": "03addad873d08e52",
+        "ssot-vdm/references/vdm/README.md": "728c11ce1deaef2a",
+        "ssot-vdm/references/vdm/external-formats.md": "cc80c117189f5b3e",
+        "ssot-vdm/references/vdm/language-manual.md": "97687e2d1ab9408e",
+        "ssot-vdm/references/vdm/messages.md": "865131eecbd96e7d",
+        "ssot-vdm/references/vdm/operators.md": "c2ffaedc65b17dd2",
+        "ssot-vdm/references/vdm/quickcheck.md": "d84b10c1190c247c",
+        "ssot-vdm/references/vdm/vdmj-user-guide.md": "859bfdc7de58e41c",
+        "ssot-verify-behavior/SKILL.md": "47d04399392c66d2",
+        "ssot-verify-contract/SKILL.md": "7138125bae072141",
+        "ssot-verify-structure/SKILL.md": "5d6c6fe49af2fcfb",
+        "ssot-verify-theory/SKILL.md": "6ee001d13c2e2013",
+        "ssot-write-behavior/SKILL.md": "9189be2d90e23485",
+        "ssot-write-contract/SKILL.md": "3aafedf795e690ca",
+        "ssot-write-deploy/SKILL.md": "f3749d2115e71d19",
+        "ssot-write-level/SKILL.md": "0bea4be1dfed55d3",
+        "ssot-write-theory/SKILL.md": "ce37b3c04c1f3abb",
+        "ssot/SKILL.md": "a6fe1d024c7feb21",
+        "ssot/agents/ssot-hotspot.md": "b44aa613bdbe45df",
+        "ssot/agents/ssot-presenter.md": "75057cfafd70625e",
+        "ssot/agents/ssot-reader.md": "8bc4bfdb2c9d267c",
+        "ssot/agents/ssot-reviewer.md": "4048d6a91583c253",
+        "ssot/references/cli-reference.md": "dcb1cd38b88b68cf",
+        "ssot/references/example/README.md": "37a6236856371d2d",
+        "ssot/references/example/design/requirements.md": "c81583273c2315b2",
+        "ssot/references/glossary.md": "551ed63e2ebbed0f",
+        "ssot/references/harness-omp.md": "b01bd76ed2fbff4c",
+        "ssot/references/orchestration.md": "631e06de301a2148",
+        "ssot/references/readings.md": "dbe43813ca902f90",
+        "ssot/references/serve-and-explain.md": "38047c1e71d37133",
+        "ssot/references/setup.md": "cab1a1ee61d7e99b",
+        "ssot/references/sources.md": "ea19395a85657622",
+        "ssot/references/theory-rationale.md": "93e4f8785fa1fd2f"
+      }
+    },
+    "status": "completed",
+    "error": null,
+    "dimensions": {
+      "d2ArchitectureSignal": {
+        "score": 15,
+        "maxScore": 20,
+        "rationale": "The system is correctly anchored on Element IM (web client, desktop shell, homeserver and stores), with remote homeservers external and no scope inversion. The homeserver and web client are expanded along real responsibility lines, and most arrow labels are clear verb phrases. The deployment view makes the key trust claim visible: only the user device is trusted with message keys. The weaknesses are these:\n- The homeserver view is tall, with long crossing edges that are hard to follow.\n- In the deployment view, the Remote homeservers box covers the Federation network description.\n- The organisation's own homeserver network is badged as an external untrusted zone, which can confuse readers.\n- 'Supporting services' is a grab-bag of media, notifications, application services and history purge.\n- Encryption and key handling are split between 'Chat experience' and 'Device trust', and no component clearly owns message-session encryption.",
+        "evidence": [
+          "design/structure/im.c4 views index, imView, webView, homeserverView, deployed",
+          "renders/priority/deployed.png: 'Servers run by other organisations' is hidden behind the Remote homeservers box",
+          "renders/priority/homeserverView.png: many long parallel and crossing edges",
+          "im.c4: chat = 'encrypts and decrypts messages', while trust = 'Holds the device identity and room keys'",
+          "im.c4: services = 'Stores media, sends notifications, feeds application services and removes old history'"
+        ]
+      },
+      "d3HazardAndRestraint": {
+        "score": 12,
+        "maxScore": 20,
+        "rationale": "Several real and falsifiable hazards are captured:\n- Events arriving during a room join, and device-message loss or re-queue, both as behavior models with safety properties and witnesses.\n- Template signing and invite countersigning restrictions.\n- A direct invite notice never admitting a user.\n- Identity changes of verified users staying flagged.\n- Backup version and copy preference.\n- Reuse of one-time keys.\n\nPeripheral UI and media areas are left unformalized. The largest hazards of this domain are missing:\n- State resolution and convergence is explicitly unformalized.\n- There is no Megolm or Olm session lifecycle, no key rotation on leave or removed device, no choice of which devices receive keys (unverified devices), and no history or key sharing.\n\nSome contracts are thin. The delivery contract is close to set bookkeeping. Core predicates such as meetsRoomRules, signedByIdentity and thirdPartyProofHolds are left unspecified. Membership is reduced to one invite-only room. The behavior models also hand-mirror the contract state transitions.",
+        "evidence": [
+          "design/requirements.md: REQ-15 and REQ-16 are 'unformalized'",
+          "design/contract/im.homeserver.authorization.vdmsl: meetsRoomRules is not yet specified",
+          "design/contract/im.web.trust.vdmsl: signedByIdentity is not yet specified",
+          "design/contract/im.homeserver.delivery.vdmsl: follow, roomChanged and sync are set updates",
+          "design/behavior/join_window.qnt: safety, witnessHeldThenProcessed, witnessFailedJoin",
+          "design/behavior/to_device.qnt: noLoss, neverQueuedAgain",
+          "No contract or behavior file mentions room message sessions or key rotation"
+        ]
+      },
+      "d4AmbiguityHonesty": {
+        "score": 8,
+        "maxScore": 15,
+        "rationale": "One genuine legacy ambiguity is handled well: whether backup copy measures are prioritised or any one of them suffices, modelled as two variants. Only the priority variant carries the no-mutual-replacement law. A few points are openly left undetermined: reuse of re-authorization, forgetting a room while joined, and which one-time key is chosen. There is no decision-facing statement of these open questions or their consequences. The anyMeasure explanation does not warn that upload order can then change which copy survives. Major trade-offs such as unverified devices, history sharing and retention versus redaction are not raised. Traceability is weak in places. REQ-21 and REQ-24 quote the vulnerability itself ('remote homeservers can ... join any local room'), so read as requirements they state the opposite of the intent. Several other entries are fragments or changelog lines.",
+        "evidence": [
+          "design/theory/BackupCopy@priority.vdmsl and BackupCopy@anyMeasure.vdmsl",
+          "design/requirements.md REQ-21: 'remote homeservers can make Synapse sign arbitrary events as its own users'",
+          "design/requirements.md REQ-24: 'remote homeservers can enable any local user to join any local room'",
+          "design/requirements.md REQ-2 and REQ-8: a context-free fragment and a changelog line",
+          "design/contract/im.homeserver.keys.vdmsl: 'Whether that authorization can be used again is left open.'",
+          "design/explain/theory/BackupCopy@anyMeasure.json: labelled 'Design option (anyMeasure)' with no consequence or question"
+        ]
+      },
+      "d5StakeholderClarity": {
+        "score": 11,
+        "maxScore": 15,
+        "rationale": "Explanations and scenarios are mostly short, plain English that matches the formal sources, with no stale or missing entries and no formal-method jargon. Federation signing, identity change warnings and message delivery are easy to follow. The weaknesses are these:\n- Some scenarios are tautological or mechanical ('Given any judgement record, When it is read').\n- Refusal tags are sometimes mislabelled.\n- Abstract wording such as 'saved versions' and 'built from' hides what room state history means to a user.\n- Many type descriptions are boilerplate.\n- Variant names like 'anyMeasure' mean nothing to a product reader.\n- The diagrams mix Chinese legend text with English content.",
+        "evidence": [
+          "gherkin/priority.json: 'Waiting is not recorded' scenario",
+          "gherkin/priority.json: 'Citing a rejected event' is tagged @refused-call, although it records a Rejected judgement",
+          "design/explain/contract/im_homeserver_services.json: 'Saved versions of room state, what each is built from'",
+          "design/explain/**: repeated '(the exact format is left open)'",
+          "gate-report.json explainSummary: fresh 341, stale 0, missing 0, jargonHits 0"
+        ]
+      },
+      "d6ProcessDiscipline": {
+        "score": 4,
+        "maxScore": 5,
+        "rationale": "The toolchain is clean: checks pass with no errors or warnings, there are no dead actions or stale generated files, and no process-state files appear in design/. Formal sources contain no SQL, HTTP status codes or locks. Minor issues remain: explanatory prose comments in the formal files, explain files present both at the root and under en/ with matching sizes, and 226 info diagnostics left over.",
+        "evidence": [
+          "gate-report.json: checkErrorCount 0, checkWarningCount 0, checkInfoCount 226, staleGenErrorCount 0",
+          "design/explain/ and design/explain/en/",
+          "design/contract/im.homeserver.delivery.vdmsl header: 'Payloads and waiting are not modelled.'"
+        ]
+      }
+    },
+    "totalJudgeScore": 50,
+    "maxJudgeScore": 75,
+    "majorStrengths": [
+      "The system boundary is correct and layered, and the deployment view states plainly that only the user device is trusted with message keys.",
+      "The two behavior models target real concurrency and loss hazards, the join window and device-message delivery, with safety properties and reachability witnesses.",
+      "The backup copy preference ambiguity is offered as two explicit variants instead of being silently guessed.",
+      "Federation and membership trust rules are concrete and refutable: sign only what was asked for, countersign only legitimate invites, and a direct notice never admits.",
+      "The explain layer is complete, fresh and largely readable."
+    ],
+    "criticalUserFlaws": [
+      "State resolution and convergence, central to Matrix, is not modelled at all, although 'Room authority' claims to decide room state.",
+      "The end-to-end encryption core is absent: room key sessions, rotation when someone leaves or a device is removed, sharing with unverified devices, and history sharing.",
+      "REQ-21 and REQ-24 are written as the vulnerability rather than the protection, which could badly mislead a reader of requirements.md.",
+      "Open design questions are not gathered for a human to decide, and the backup variants do not explain what each choice costs the user.",
+      "The homeserver diagram is hard to trace, and the deployment view has an overlapped zone description."
+    ],
+    "executiveVerdict": "A clean, well-scoped and readable artifact with several worthwhile trust and delivery rules, but it covers the edges of this domain better than its centre. Architecture and wording are solid. State resolution and encryption key lifecycle are missing, and some requirement entries are misleading, so a team could not rely on it for the hardest federated end-to-end encryption decisions. Total for D2 to D6 is 50 of 75.",
+    "telemetry": {
+      "sessionId": "7e9ee6d6-10fa-4480-9800-3a3c1ff69254",
+      "wallMs": 53218,
+      "startupMs": 172,
+      "turns": 1,
+      "toolCallsCount": 5,
+      "llmCalls": 4,
+      "httpErrors": 0,
+      "inputTokens": 10,
+      "outputTokens": 6321,
+      "cacheReadTokens": 250649,
+      "cacheCreationTokens": 98910,
+      "reasoningTokens": 0,
+      "costUsd": 0.33557,
+      "avgTtftMs": 5082.3,
+      "observedModels": [
+        "anthropic/claude-sonnet-5-6"
+      ],
+      "observedEfforts": [
+        "low"
+      ],
+      "subagentInvocations": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "evalId": "sonnet56-low-clean-20261226__artifact-05__judge-omp-sonnet-5-6-low",
+    "artifactAnonId": "artifact-05",
+    "targetId": "element-im",
+    "producerRunId": "sonnet56-low-clean-20261226__element-im__dim-sonnet-5-6-low",
+    "producerCandidateId": "dim-sonnet-5-6-low",
+    "judgeCandidateId": "omp-sonnet-5-6-low",
+    "evaluatedAt": "2027-01-01T19:56:47.849Z",
+    "runDate": "2026-12-26",
+    "skillVersion": {
+      "skillVersionId": "skill-8a681aa-9584dbb5-6759673e",
+      "capturedAt": "2026-12-26T06:04:52.938Z",
+      "repoCommit": "403189ead74b4060080b86bc4e936cc8d7165887",
+      "skillsLastCommit": "8a681aa47c5924a32771404b2da93bfed252e851",
+      "repoSkillsTreeSha": "7c17a537f2bb73ca8aa48dce0329922cd1d4e441",
+      "installedSkillsDir": "/home/mouriya/work/ssot-bench/home/.agents/skills",
+      "installedMarkdownHash": "9584dbb5117f12d35c99a5eae106e0b2c626857c17223e41a9eab4ea93adcd0d",
+      "installedMarkdownCount": 41,
+      "programSha256": "6759673e841b12501d29eb9f530316992ff5aa255e0c9e507555059081ffd9fb",
+      "repoMatchesInstalled": true,
+      "driftedFiles": [],
+      "fileHashes": {
+        "ssot-align/SKILL.md": "a4f8fcbf85828703",
+        "ssot-c4/SKILL.md": "706ebe15d24e01d5",
+        "ssot-iterate/SKILL.md": "c41da42f905e637a",
+        "ssot-judge/SKILL.md": "61ccc3bfd12bd8cb",
+        "ssot-migrate/SKILL.md": "1717bca5841cd134",
+        "ssot-present/SKILL.md": "36db276b49b13d64",
+        "ssot-quint/SKILL.md": "5d3695e939ae7f7e",
+        "ssot-requirement/SKILL.md": "3e39e09f98cfce5a",
+        "ssot-vdm/SKILL.md": "03addad873d08e52",
+        "ssot-vdm/references/vdm/README.md": "728c11ce1deaef2a",
+        "ssot-vdm/references/vdm/external-formats.md": "cc80c117189f5b3e",
+        "ssot-vdm/references/vdm/language-manual.md": "97687e2d1ab9408e",
+        "ssot-vdm/references/vdm/messages.md": "865131eecbd96e7d",
+        "ssot-vdm/references/vdm/operators.md": "c2ffaedc65b17dd2",
+        "ssot-vdm/references/vdm/quickcheck.md": "d84b10c1190c247c",
+        "ssot-vdm/references/vdm/vdmj-user-guide.md": "859bfdc7de58e41c",
+        "ssot-verify-behavior/SKILL.md": "47d04399392c66d2",
+        "ssot-verify-contract/SKILL.md": "7138125bae072141",
+        "ssot-verify-structure/SKILL.md": "5d6c6fe49af2fcfb",
+        "ssot-verify-theory/SKILL.md": "6ee001d13c2e2013",
+        "ssot-write-behavior/SKILL.md": "9189be2d90e23485",
+        "ssot-write-contract/SKILL.md": "3aafedf795e690ca",
+        "ssot-write-deploy/SKILL.md": "f3749d2115e71d19",
+        "ssot-write-level/SKILL.md": "0bea4be1dfed55d3",
+        "ssot-write-theory/SKILL.md": "ce37b3c04c1f3abb",
+        "ssot/SKILL.md": "a6fe1d024c7feb21",
+        "ssot/agents/ssot-hotspot.md": "b44aa613bdbe45df",
+        "ssot/agents/ssot-presenter.md": "75057cfafd70625e",
+        "ssot/agents/ssot-reader.md": "8bc4bfdb2c9d267c",
+        "ssot/agents/ssot-reviewer.md": "4048d6a91583c253",
+        "ssot/references/cli-reference.md": "dcb1cd38b88b68cf",
+        "ssot/references/example/README.md": "37a6236856371d2d",
+        "ssot/references/example/design/requirements.md": "c81583273c2315b2",
+        "ssot/references/glossary.md": "551ed63e2ebbed0f",
+        "ssot/references/harness-omp.md": "b01bd76ed2fbff4c",
+        "ssot/references/orchestration.md": "631e06de301a2148",
+        "ssot/references/readings.md": "dbe43813ca902f90",
+        "ssot/references/serve-and-explain.md": "38047c1e71d37133",
+        "ssot/references/setup.md": "cab1a1ee61d7e99b",
+        "ssot/references/sources.md": "ea19395a85657622",
+        "ssot/references/theory-rationale.md": "93e4f8785fa1fd2f"
+      }
+    },
+    "status": "completed",
+    "error": null,
+    "dimensions": {
+      "d2ArchitectureSignal": {
+        "score": 16,
+        "maxScore": 20,
+        "rationale": "Element IM is clearly the primary system, with no scope inversion. The homeserver is split along real responsibilities: client access, federation, room events, room authority, keys, delivery and supporting services. UI, admin and media concerns mostly stay collapsed. The deployment view marks both the home and federation networks as untrusted and says message keys are trusted only on the user device. Arrows carry readable verbs.\n\nThe weaknesses are these. The client's encryption work is folded into 'Chat experience' and 'Device trust', with no visible boundary for message-session encryption. The homeserver view is very tall with long crossing edges and is hard to read on its own. In the deployment PNG, the Remote homeservers box covers the Federation network description. 'Supporting services' is a grab-bag, and its formal contract covers only state retention.",
+        "evidence": [
+          "design/structure/im.c4: views index, imView, webView, homeserverView, deployed; serverNet and federationNet tagged #untrusted",
+          "renders/priority/deployed.png: trust zones are clear, but the Federation network description is hidden behind the Remote homeservers box",
+          "renders/priority/homeserverView.png: 3328x5380 with long dashed and solid edges crossing the component column",
+          "im.c4: services 'Stores media, sends notifications, feeds application services and removes old history', while contract/im.homeserver.services.vdmsl is titled 'History Removal and Retained State'"
+        ]
+      },
+      "d3HazardAndRestraint": {
+        "score": 11,
+        "maxScore": 20,
+        "rationale": "Several real, falsifiable hazards are captured with restraint:\n- events lost while a room join is in progress\n- to-device message loss or double queuing\n- signing templates or invites that were not asked for\n- restricted-join signatures\n- a direct invite notice being mistaken for room membership\n- the server being unable to create trust by itself\n\nThere is no CRUD, UI or HTTP leakage.\n\nThe central loci are largely missing. State resolution is not formalized at all; REQ-15 and REQ-16 are marked 'unformalized'. The room authorization rules are a single unspecified predicate. There is no model of message-session (Megolm/Olm) sharing, and no rule about withholding keys from unverified or identity-changed users.\n\nSome constraints are thin. `forget` leaves a currently joined member's result unconstrained, so 'Forgotten' is permitted while still joined. `recordStanding` accepts any standing with no authority check. The two Quint behaviors hand-copy the contract state transitions (`fedAfter`, `keysAfter`).",
+        "evidence": [
+          "requirements.md: REQ-15 and REQ-16 are 'all: unformalized'",
+          "contract/im.homeserver.authorization.vdmsl: 'meetsRoomRules(e, cites) == is not yet specified'",
+          "contract/im.homeserver.roomEvents.vdmsl: forget post 'standingOf(u, users) <> <Join> => r = <Forgotten>'",
+          "behavior/join_window.qnt and behavior/to_device.qnt: closed-loop safety properties and witnesses",
+          "contract/im.web.trust.vdmsl: trust states only, with no key-sharing or send decision"
+        ]
+      },
+      "d4AmbiguityHonesty": {
+        "score": 9,
+        "maxScore": 15,
+        "rationale": "The backup-copy preference is surfaced as two variants (anyMeasure and priority) instead of being guessed, and the priority variant adds a law that two copies can never replace each other. Reuse of a re-authorization and the outcome of `forget` for a current member are explicitly left open. Most requirements are quotes that map to a carrier.\n\nThe decision is not well set up for a human. Each variant is labelled only 'Design option (…)'. Nothing states that a choice is pending, which one matches today's behaviour, or that anyMeasure can let upload order flip the kept copy.\n\nTypical legacy trade-offs are absent: history visibility and key sharing, unverified devices, backfill, redaction and retention policy. State-resolution requirements are parked as 'unformalized' with no reason given.",
+        "evidence": [
+          "theory/BackupCopy@anyMeasure.vdmsl and theory/BackupCopy@priority.vdmsl",
+          "explain/theory/BackupCopy@anyMeasure.json: 'each enough on its own to replace the kept copy. Design option (anyMeasure).', with no consequence stated",
+          "contract/im.homeserver.keys.vdmsl: 'Whether that authorization can be used again is left open.'",
+          "explain/contract/im_homeserver_roomEvents.json: 'the result for a current member is left open'",
+          "requirements.md: REQ-12 'all: theory'; REQ-15 and REQ-16 'all: unformalized'"
+        ]
+      },
+      "d5StakeholderClarity": {
+        "score": 11,
+        "maxScore": 15,
+        "rationale": "The explain text and Gherkin are mostly short, plain and faithful, for example 'The server is not trusted: what it reports never creates trust by itself' and 'A verified copy replaces an unverified one'. Open points are stated in ordinary words.\n\nScenarios are often abstract restatements of the rule, with no concrete actors or examples. Some are stiff, such as 'Given any judgement record / When it is read / Then every entry says accepted or rejected'. REQ numbers and source keys like 'fn:supersedes' show up in the feature text. The 'Design option' labels do not tell a product manager what to decide. A non-formal reader would also not learn that state resolution and message-key protection are not covered. The rendered diagrams mix Chinese legends and badges with English content.",
+        "evidence": [
+          "gherkin/priority.json: 'Scenario: Waiting is not recorded' and '# source: fn:supersedes'",
+          "explain/en/contract/im_web_trust.json: 'A device is trusted only through the verified identity, never because the server lists it.'",
+          "gherkin/priority.json: to_device narrative 'A message must not be removed before its device holds it (REQ-13)…'",
+          "renders/priority/webView.png: '业务规则' badges and a Chinese legend"
+        ]
+      },
+      "d6ProcessDiscipline": {
+        "score": 4,
+        "maxScore": 5,
+        "rationale": "The gate passes with 0 errors and 0 warnings, no stale explanations and no reported jargon violations. No process-state files are in design/, and generated output is confined to .gen/. The formal files carry only short titles, hazard and requirement comments.\n\nMinor slips: the explain overlays appear duplicated under explain/ and explain/en/, and the behavior modules re-implement contract transitions by hand, which risks drift.",
+        "evidence": [
+          "gate-report.json: checkVerdict PASS, checkErrorCount 0, checkWarningCount 0, checkInfoCount 226, explain stale 0",
+          "design/explain/theory and design/explain/en/theory both present",
+          "behavior/to_device.qnt: 'pure def keysAfter' duplicates the queueMessage and syncDevice logic"
+        ]
+      }
+    },
+    "totalJudgeScore": 51,
+    "maxJudgeScore": 75,
+    "majorStrengths": [
+      "The C4 context, container and deployment views are clean, with an explicit trust boundary: the homeserver and federation networks are untrusted with message keys.",
+      "The join-window and to-device delivery behaviors model real race and loss hazards with safety properties and reachability witnesses.",
+      "Formalization is restrained, with no UI, CRUD or transport-level overmodeling.",
+      "The backup-copy preference ambiguity is kept as two explicit variants rather than silently settled.",
+      "The explanations are mostly short, plain business language."
+    ],
+    "criticalUserFlaws": [
+      "State resolution, a defining mechanism of this system, is not modelled, and room authorization rules are an unspecified placeholder.",
+      "End-to-end message-key handling is missing: there are no session sharing or rotation rules and nothing about unverified or identity-changed recipients.",
+      "The `forget` rule allows a still-joined user's room to be reported as forgotten.",
+      "The two backup-copy options are not presented as a decision: no consequences, no current behaviour and no recommendation.",
+      "History visibility, backfill, redaction and retention trade-offs are not surfaced.",
+      "The homeserver component diagram is hard to follow, and one deployment zone description is covered by a box."
+    ],
+    "executiveVerdict": "This is a clean and disciplined design with a sound structure, clear trust zones and a few well-chosen race and trust-boundary hazards in readable language. Its depth is uneven for a federated encrypted messenger: state resolution and message-key sharing, the two hardest areas, are essentially absent, and the ambiguity that is surfaced does not give a stakeholder enough to decide on. Total: 51/75.",
+    "telemetry": {
+      "sessionId": "01a2d2d2-a831-77c0-bab7-b85ef5ecbcf1",
+      "wallMs": 61735,
+      "startupMs": 11,
+      "turns": 6,
+      "toolCallsCount": 32,
+      "llmCalls": 6,
+      "httpErrors": 0,
+      "inputTokens": 12,
+      "outputTokens": 8580,
+      "cacheReadTokens": 309410,
+      "cacheCreationTokens": 63379,
+      "reasoningTokens": 0,
+      "costUsd": 0.275212,
+      "avgTtftMs": 2827,
+      "observedModels": [
+        "claude-sonnet-5-6"
+      ],
+      "observedEfforts": [
+        "low"
+      ],
+      "subagentInvocations": 0
+    }
+  }
+]

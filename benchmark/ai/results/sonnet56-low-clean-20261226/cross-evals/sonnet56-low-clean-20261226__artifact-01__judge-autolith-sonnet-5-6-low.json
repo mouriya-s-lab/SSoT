@@ -1,0 +1,166 @@
+{
+  "schemaVersion": 1,
+  "evalId": "sonnet56-low-clean-20261226__artifact-01__judge-autolith-sonnet-5-6-low",
+  "artifactAnonId": "artifact-01",
+  "targetId": "duckdb",
+  "producerRunId": "sonnet56-low-clean-20261226__duckdb__claude-code-sonnet-5-6-low",
+  "producerCandidateId": "claude-code-sonnet-5-6-low",
+  "judgeCandidateId": "autolith-sonnet-5-6-low",
+  "evaluatedAt": "2027-01-01T19:50:19.088Z",
+  "runDate": "2026-12-26",
+  "skillVersion": {
+    "skillVersionId": "skill-8a681aa-9584dbb5-6759673e",
+    "capturedAt": "2026-12-26T06:04:52.933Z",
+    "repoCommit": "403189ead74b4060080b86bc4e936cc8d7165887",
+    "skillsLastCommit": "8a681aa47c5924a32771404b2da93bfed252e851",
+    "repoSkillsTreeSha": "7c17a537f2bb73ca8aa48dce0329922cd1d4e441",
+    "installedSkillsDir": "/home/mouriya/work/ssot-bench/home/.agents/skills",
+    "installedMarkdownHash": "9584dbb5117f12d35c99a5eae106e0b2c626857c17223e41a9eab4ea93adcd0d",
+    "installedMarkdownCount": 41,
+    "programSha256": "6759673e841b12501d29eb9f530316992ff5aa255e0c9e507555059081ffd9fb",
+    "repoMatchesInstalled": true,
+    "driftedFiles": [],
+    "fileHashes": {
+      "ssot-align/SKILL.md": "a4f8fcbf85828703",
+      "ssot-c4/SKILL.md": "706ebe15d24e01d5",
+      "ssot-iterate/SKILL.md": "c41da42f905e637a",
+      "ssot-judge/SKILL.md": "61ccc3bfd12bd8cb",
+      "ssot-migrate/SKILL.md": "1717bca5841cd134",
+      "ssot-present/SKILL.md": "36db276b49b13d64",
+      "ssot-quint/SKILL.md": "5d3695e939ae7f7e",
+      "ssot-requirement/SKILL.md": "3e39e09f98cfce5a",
+      "ssot-vdm/SKILL.md": "03addad873d08e52",
+      "ssot-vdm/references/vdm/README.md": "728c11ce1deaef2a",
+      "ssot-vdm/references/vdm/external-formats.md": "cc80c117189f5b3e",
+      "ssot-vdm/references/vdm/language-manual.md": "97687e2d1ab9408e",
+      "ssot-vdm/references/vdm/messages.md": "865131eecbd96e7d",
+      "ssot-vdm/references/vdm/operators.md": "c2ffaedc65b17dd2",
+      "ssot-vdm/references/vdm/quickcheck.md": "d84b10c1190c247c",
+      "ssot-vdm/references/vdm/vdmj-user-guide.md": "859bfdc7de58e41c",
+      "ssot-verify-behavior/SKILL.md": "47d04399392c66d2",
+      "ssot-verify-contract/SKILL.md": "7138125bae072141",
+      "ssot-verify-structure/SKILL.md": "5d6c6fe49af2fcfb",
+      "ssot-verify-theory/SKILL.md": "6ee001d13c2e2013",
+      "ssot-write-behavior/SKILL.md": "9189be2d90e23485",
+      "ssot-write-contract/SKILL.md": "3aafedf795e690ca",
+      "ssot-write-deploy/SKILL.md": "f3749d2115e71d19",
+      "ssot-write-level/SKILL.md": "0bea4be1dfed55d3",
+      "ssot-write-theory/SKILL.md": "ce37b3c04c1f3abb",
+      "ssot/SKILL.md": "a6fe1d024c7feb21",
+      "ssot/agents/ssot-hotspot.md": "b44aa613bdbe45df",
+      "ssot/agents/ssot-presenter.md": "75057cfafd70625e",
+      "ssot/agents/ssot-reader.md": "8bc4bfdb2c9d267c",
+      "ssot/agents/ssot-reviewer.md": "4048d6a91583c253",
+      "ssot/references/cli-reference.md": "dcb1cd38b88b68cf",
+      "ssot/references/example/README.md": "37a6236856371d2d",
+      "ssot/references/example/design/requirements.md": "c81583273c2315b2",
+      "ssot/references/glossary.md": "551ed63e2ebbed0f",
+      "ssot/references/harness-omp.md": "b01bd76ed2fbff4c",
+      "ssot/references/orchestration.md": "631e06de301a2148",
+      "ssot/references/readings.md": "dbe43813ca902f90",
+      "ssot/references/serve-and-explain.md": "38047c1e71d37133",
+      "ssot/references/setup.md": "cab1a1ee61d7e99b",
+      "ssot/references/sources.md": "ea19395a85657622",
+      "ssot/references/theory-rationale.md": "93e4f8785fa1fd2f"
+    }
+  },
+  "status": "completed",
+  "error": null,
+  "dimensions": {
+    "d2ArchitectureSignal": {
+      "score": 16,
+      "maxScore": 20,
+      "rationale": "DuckDB is clearly the primary system. The engine is expanded along real responsibilities: session, query, catalog, commit, persistence and recovery, attachment, and an optional lake pair. Parser, optimizer, vectorized execution, extensions, file formats and CLI are collapsed. Context and container views read well on their own, with verb-labelled arrows. The weaker points are these. The deployment view shows three hosts but no trust or network boundary. The lake catalog and object storage sit inside the DuckDB system box, although the deployment view places them on separate hosts. Object Storage and the external 'Remote File Services' overlap in meaning. The component view has many long crossing edges. Element names are English while descriptions and labels are Chinese. The GRACE renders are identical to the FENCE renders, so the arrow '确认并标记可回收文件' (confirm and mark reclaimable files) describes fencing even under GRACE, where the contract has no condemn operation.",
+      "evidence": [
+        "renders/FENCE/engineView.png: 'Optional lakehouse' group with Lake Transaction and Lake File Upkeep",
+        "renders/FENCE/deployed.png: Application Host, Catalog Database Host and Object Storage, with no trust boundary",
+        "renders/GRACE/engineView.png: 'Lake File Upkeep -> Lake Metadata Catalog 确认并标记可回收文件'",
+        "design/contract/duckdb.lakeCatalog@GRACE.vdmsl: exports publish, expire, referenced, current"
+      ]
+    },
+    "d3HazardAndRestraint": {
+      "score": 14,
+      "maxScore": 20,
+      "rationale": "Two hazards are modelled well. The first is checkpoint, log trim and crash, including torn tails, interrupted publish and replaying each commit once. The second is lake publication with a lost reply, writer crash and concurrent file clean-up. Both have safety invariants and reachability witnesses, and nothing peripheral is modelled. The local MVCC side is thin. It covers one table, inserts and one not-null rule. There is no update or delete, so no write-write conflict, no snapshot read visibility and no version garbage collection. Catalog dependencies and attach are not formalized. The commit contract has no behavior model, and the gate reports zero replayed outcomes for commitInsert and commitNotNull. trimLog leaves the key safety condition as the caller's duty. That is acceptable only because the Quint model supplies it.",
+      "evidence": [
+        "design/contract/duckdb.engine.txn.vdmsl: 'Precision stops at one table and one not-null rule'",
+        "design/contract/duckdb.dbFile.vdmsl: 'whether they are already in the image is the caller's duty'",
+        "design/behavior/checkpointRecovery.qnt: safety = acked.subseteq(file.image.union(commitsOf(file.log)))",
+        "design/behavior/lakeFileLifecycle@FENCE.qnt: referencedFilesExist and publishedNeverResent",
+        "gate-report.json: 'duckdb_engine_txn`commitInsert: Outcome_Committedx0, Outcome_Conflictx0, Outcome_Rejectedx0'"
+      ]
+    },
+    "d4AmbiguityHonesty": {
+      "score": 9,
+      "maxScore": 15,
+      "rationale": "FENCE versus GRACE is a real and valuable design choice, and the GRACE timing assumption is stated openly. Several outcomes are deliberately left underdetermined, such as an unconfirmed write or a conflict after a concurrent change, and clause-level traceability marks snapshots and time travel as 'unformalized'. However, no document puts the decision to a human. requirements.md never mentions FENCE or GRACE, compares no costs and asks no question. Other legacy ambiguities are not surfaced, including vacuum and GC, checkpoint timing and write-write conflict. Traceability is thin in places: REQ-3 claims 'ACID transaction management with MVCC' as fully covered by contracts, but the model covers only inserts and one constraint.",
+      "evidence": [
+        "design/requirements.md: REQ-3 'all: contract'",
+        "design/requirements.md: REQ-5 '\"snapshots, and time travel\": unformalized'",
+        "design/requirements.md: no mention of FENCE or GRACE",
+        "design/behavior/lakeFileLifecycle@GRACE.qnt: 'Domain assumption under @GRACE: a file is old only once no commit holding it can still reach the catalog.'"
+      ]
+    },
+    "d5StakeholderClarity": {
+      "score": 11,
+      "maxScore": 15,
+      "rationale": "The Gherkin is mostly plain and concrete, with good refusal and crash scenarios, and the gate reports no stale entries and no jargon hits. It has some stiffness: 'Business red-line rule', 'fenced', 'in transit' and 'log ... incomplete record'. Several overlay descriptions only repeat their titles. Some scenarios are permissive to the point of being unhelpful, for example 'the result is committed or conflict'. The diagrams are in Chinese while the overlays and Gherkin are in English, and the 'en' overlays duplicate the default ones, so a reader has to switch languages. A product reader also gets no side-by-side explanation of what choosing FENCE or GRACE means.",
+      "evidence": [
+        "gherkin/GRACE.json: 'Damage in the middle of the log stops the restart'",
+        "design/explain/en/behavior/checkpointRecovery.json: action:crash has title and description both 'Process crash'",
+        "gherkin/FENCE.json: 'Business red-line rule', 'A fenced file can never be published'",
+        "design/explain/contract/duckdb_engine_txn.json: 'the result is committed or conflict'",
+        "renders/FENCE/duckdbView.png: Chinese labels"
+      ]
+    },
+    "d6ProcessDiscipline": {
+      "score": 4,
+      "maxScore": 5,
+      "rationale": "Layers are cleanly separated. The gate passes with no errors or warnings and no stale generated files, and no process-state files are in design/. Minor points: there are many inconclusive proof obligations at info level, the explain/en tree is a byte-identical copy of the default overlays in the files compared, and the variants duplicate most of the behavior file.",
+      "evidence": [
+        "gate-report.json: checkErrorCount 0, checkWarningCount 0, checkInfoCount 58, staleGenErrorCount 0",
+        "design/explain/en/ compared with design/explain/: identical content",
+        "design/behavior/lakeFileLifecycle@FENCE.qnt and @GRACE.qnt"
+      ]
+    }
+  },
+  "totalJudgeScore": 54,
+  "maxJudgeScore": 75,
+  "majorStrengths": [
+    "The crash, checkpoint and log-trim model is focused and falsifiable, with witnesses for the interleavings that matter.",
+    "Lake file clean-up under lost replies and writer crashes is a high-value hazard, modelled in two real design variants.",
+    "Structure is restrained. Peripheral subsystems are collapsed and the optional lakehouse is visibly grouped.",
+    "The Gherkin includes concrete refusal and failure scenarios that a non-specialist can mostly follow."
+  ],
+  "criticalUserFlaws": [
+    "The FENCE versus GRACE decision is never presented to a human with its trade-offs or a question to answer.",
+    "Local MVCC is barely covered: no update or delete conflicts, snapshot visibility or version cleanup, yet REQ-3 is marked fully covered.",
+    "The stakeholder material mixes Chinese diagrams with English specs and overlays.",
+    "The GRACE diagrams reuse FENCE-style 'mark reclaimable files' wording.",
+    "The deployment view shows no trust boundaries."
+  ],
+  "executiveVerdict": "A solid, restrained design that captures two real data-loss hazards well: local crash recovery and lake file reclamation. It is weaker on the MVCC core and on helping a person make the open FENCE or GRACE choice. Total: 54/75.",
+  "telemetry": {
+    "sessionId": "93fCTbY",
+    "wallMs": 92528,
+    "startupMs": 1450,
+    "turns": 8,
+    "toolCallsCount": 27,
+    "llmCalls": 8,
+    "httpErrors": 0,
+    "inputTokens": 32,
+    "outputTokens": 9653,
+    "cacheReadTokens": 469941,
+    "cacheCreationTokens": 126673,
+    "reasoningTokens": 0,
+    "costUsd": 0.460271,
+    "avgTtftMs": 3876,
+    "observedModels": [
+      "anthropic/claude-sonnet-5-6"
+    ],
+    "observedEfforts": [
+      "low"
+    ],
+    "subagentInvocations": 0
+  }
+}

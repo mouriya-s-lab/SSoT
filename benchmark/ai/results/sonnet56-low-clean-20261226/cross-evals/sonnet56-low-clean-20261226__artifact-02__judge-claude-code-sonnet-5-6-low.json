@@ -1,0 +1,168 @@
+{
+  "schemaVersion": 1,
+  "evalId": "sonnet56-low-clean-20261226__artifact-02__judge-claude-code-sonnet-5-6-low",
+  "artifactAnonId": "artifact-02",
+  "targetId": "duckdb",
+  "producerRunId": "sonnet56-low-clean-20261226__duckdb__dim-sonnet-5-6-low",
+  "producerCandidateId": "dim-sonnet-5-6-low",
+  "judgeCandidateId": "claude-code-sonnet-5-6-low",
+  "evaluatedAt": "2027-01-01T19:49:26.234Z",
+  "runDate": "2026-12-26",
+  "skillVersion": {
+    "skillVersionId": "skill-8a681aa-9584dbb5-6759673e",
+    "capturedAt": "2026-12-26T06:04:52.932Z",
+    "repoCommit": "403189ead74b4060080b86bc4e936cc8d7165887",
+    "skillsLastCommit": "8a681aa47c5924a32771404b2da93bfed252e851",
+    "repoSkillsTreeSha": "7c17a537f2bb73ca8aa48dce0329922cd1d4e441",
+    "installedSkillsDir": "/home/mouriya/work/ssot-bench/home/.agents/skills",
+    "installedMarkdownHash": "9584dbb5117f12d35c99a5eae106e0b2c626857c17223e41a9eab4ea93adcd0d",
+    "installedMarkdownCount": 41,
+    "programSha256": "6759673e841b12501d29eb9f530316992ff5aa255e0c9e507555059081ffd9fb",
+    "repoMatchesInstalled": true,
+    "driftedFiles": [],
+    "fileHashes": {
+      "ssot-align/SKILL.md": "a4f8fcbf85828703",
+      "ssot-c4/SKILL.md": "706ebe15d24e01d5",
+      "ssot-iterate/SKILL.md": "c41da42f905e637a",
+      "ssot-judge/SKILL.md": "61ccc3bfd12bd8cb",
+      "ssot-migrate/SKILL.md": "1717bca5841cd134",
+      "ssot-present/SKILL.md": "36db276b49b13d64",
+      "ssot-quint/SKILL.md": "5d3695e939ae7f7e",
+      "ssot-requirement/SKILL.md": "3e39e09f98cfce5a",
+      "ssot-vdm/SKILL.md": "03addad873d08e52",
+      "ssot-vdm/references/vdm/README.md": "728c11ce1deaef2a",
+      "ssot-vdm/references/vdm/external-formats.md": "cc80c117189f5b3e",
+      "ssot-vdm/references/vdm/language-manual.md": "97687e2d1ab9408e",
+      "ssot-vdm/references/vdm/messages.md": "865131eecbd96e7d",
+      "ssot-vdm/references/vdm/operators.md": "c2ffaedc65b17dd2",
+      "ssot-vdm/references/vdm/quickcheck.md": "d84b10c1190c247c",
+      "ssot-vdm/references/vdm/vdmj-user-guide.md": "859bfdc7de58e41c",
+      "ssot-verify-behavior/SKILL.md": "47d04399392c66d2",
+      "ssot-verify-contract/SKILL.md": "7138125bae072141",
+      "ssot-verify-structure/SKILL.md": "5d6c6fe49af2fcfb",
+      "ssot-verify-theory/SKILL.md": "6ee001d13c2e2013",
+      "ssot-write-behavior/SKILL.md": "9189be2d90e23485",
+      "ssot-write-contract/SKILL.md": "3aafedf795e690ca",
+      "ssot-write-deploy/SKILL.md": "f3749d2115e71d19",
+      "ssot-write-level/SKILL.md": "0bea4be1dfed55d3",
+      "ssot-write-theory/SKILL.md": "ce37b3c04c1f3abb",
+      "ssot/SKILL.md": "a6fe1d024c7feb21",
+      "ssot/agents/ssot-hotspot.md": "b44aa613bdbe45df",
+      "ssot/agents/ssot-presenter.md": "75057cfafd70625e",
+      "ssot/agents/ssot-reader.md": "8bc4bfdb2c9d267c",
+      "ssot/agents/ssot-reviewer.md": "4048d6a91583c253",
+      "ssot/references/cli-reference.md": "dcb1cd38b88b68cf",
+      "ssot/references/example/README.md": "37a6236856371d2d",
+      "ssot/references/example/design/requirements.md": "c81583273c2315b2",
+      "ssot/references/glossary.md": "551ed63e2ebbed0f",
+      "ssot/references/harness-omp.md": "b01bd76ed2fbff4c",
+      "ssot/references/orchestration.md": "631e06de301a2148",
+      "ssot/references/readings.md": "dbe43813ca902f90",
+      "ssot/references/serve-and-explain.md": "38047c1e71d37133",
+      "ssot/references/setup.md": "cab1a1ee61d7e99b",
+      "ssot/references/sources.md": "ea19395a85657622",
+      "ssot/references/theory-rationale.md": "93e4f8785fa1fd2f"
+    }
+  },
+  "status": "completed",
+  "error": null,
+  "dimensions": {
+    "d2ArchitectureSignal": {
+      "score": 15,
+      "maxScore": 20,
+      "rationale": "主系统锚定在 DuckDB，没有 scope inversion。Engine 按职责展开为七个组件。parser、optimizer、vectorized 等外围内容收进了一个 Query processing，Lakehouse 用虚线分组标为可选，箭头基本是动词短语。扣分点有三个。部署图只有四个同类 host 节点，没有任何信任边界，看不出谁能直接写元数据库或对象存储。部署图的长连线穿过 host 说明文字，绕行很远，单独阅读吃力。Lakehouse catalog server、外部 SQL 元数据库和对象存储都放在 DuckDB 系统边界之内，哪些是自有部件、哪些是外部依赖没有区分。另外图中正文是英文，图例和类型标签是中文。",
+      "evidence": [
+        "design/structure/duckdb.c4: engine 下的 session/query/catalog/tables/transactions/durability/lake",
+        "renders/keep_format/engineView.png: 组件分层清楚，Transactions、Durability and recovery 带「业务规则」标记",
+        "renders/keep_format/deployed.png: 「Read catalog, commit changes」等连线压过 Catalog server host 和 Metadata database host 的说明文字",
+        "design/structure/duckdb.c4 deployment 段: clientHost/serverHost/catalogHost/objectStore，无信任边界",
+        "renders/keep_format 与 renders/may_upgrade 的四张图 md5 完全一致"
+      ]
+    },
+    "d3HazardAndRestraint": {
+      "score": 13,
+      "maxScore": 20,
+      "rationale": "选中的都是核心风险：快照读与丢失更新、日志尾部撕裂与损坏、检查点与并发提交、原子发布、回复丢失后的提交结果、仍被引用的数据文件。克制得当，没有 SQL 列、锁或状态码泄漏，两个 behavior 模型带有 witness 和安全性质。几处缺口比较实在。本地事务没有任何 behavior 模型，gate 显示 commitTx 两种结果均为 0 次。文件清理的安全性靠抽象的 Staged 状态成立，「如何识别进行中的写入者」被声明为不规定，而这正是 orphan cleanup 的主要风险。expireSnapshot 在 behavior 中没有对应动作，过期与清理的交错没有被探索。REQ-7「已发布的提交不再执行」写成了 publish 的前置条件，责任落在调用方，系统拒绝重放这一义务并没有被建模。commit_durability 的安全性质中，「先写日志再确认」由动作顺序直接给定，检验力有限。",
+      "evidence": [
+        "design/contract/duckdb_lakeCatalog.vdmsl: publish 的 pre c not in set published",
+        "design/contract/duckdb_lakeCatalog.vdmsl 头部: 「how in-progress writers are detected stay unspecified」",
+        "design/behavior/lake_commit_outcome.qnt: step 中没有 expireSnapshot",
+        "gate-report.json: commitTx: CommitResult_Committedx0, CommitResult_Conflictx0",
+        "design/behavior/commit_durability.qnt: appendLog 之后 t 才进入 toAck"
+      ]
+    },
+    "d4AmbiguityHonesty": {
+      "score": 9,
+      "maxScore": 15,
+      "rationale": "检查点是保持存储格式还是允许升级，做成了两个 precisification，并在说明层标为候选设计方案，这是一个真实且可决策的取舍。各 contract 头部也写明了精度边界。但只暴露了这一处分歧。冲突判定时机、vacuum/GC 保留策略、损坏日志一律拒绝打开等没有作为待决项交给人。requirements.md 是不带出处的英文片段，REQ-1 从半句开始，REQ-6 以省略号截断，REQ-8 的「In every other case」离开上下文无法理解。REQ-2 的 MVCC 和 REQ-7 标为已覆盖，实际覆盖偏薄。",
+      "evidence": [
+        "design/contract/duckdb.engine.durability@keep_format.vdmsl 与 @may_upgrade.vdmsl: publishCheckpoint 的 format 后置条件不同",
+        "design/requirements.md: REQ-1「providing ACID transactions...」、REQ-6「……」、REQ-8「In every other case」",
+        "design/requirements.md: REQ-6 后半句标为 code",
+        "design/explain/contract/duckdb_engine_durability@may_upgrade.json: 「候选设计方案：允许升级格式」"
+      ]
+    },
+    "d5StakeholderClarity": {
+      "score": 11,
+      "maxScore": 15,
+      "rationale": "中文说明简洁，术语检查为零命中。「请求在途时查询显示未发布」「已确认数据受损时拒绝打开」这类场景，非形式化背景的人能直接看懂保护了什么。不足在于，安全性质的场景是套话，Given/When 全部相同，Then 只是复述规则。不少规则说明只剩一个 REQ 编号。湖仓发布没有一个场景明确说「同一张表在起点之后被他人改过就必须冲突」，只有含糊的「无法安全应用」。「已发布提交不再执行」写成「请求被拒绝」，而形式层它只是前置条件，读者会以为系统有主动拦截的保证。",
+      "evidence": [
+        "design/explain/behavior/lake_commit_outcome.json: 三条安全场景的 Given「系统处于任意可能出现的情形」完全相同",
+        "design/explain/contract/duckdb_lakeCatalog.json: op:publish:2「新提交无法安全应用」",
+        "design/explain/contract/duckdb_lakeCatalog.json: op:publish:3「请求被拒绝」",
+        "design/explain/contract/duckdb_engine_transactions.json: op:beginTx 等规则的 description 仅为「REQ-2」",
+        "gate-report.json: explain fresh 246，stale 0，jargonHits 0"
+      ]
+    },
+    "d6ProcessDiscipline": {
+      "score": 4,
+      "maxScore": 5,
+      "rationale": "分层隔离干净，design 中没有过程状态文件，生成物集中在 .gen/，check 为 0 error、0 warning，说明层没有过期或缺失。小瑕疵是 behavior 文件手写复制了 contract 的状态转移（diskAfter、catalogAfter），长期有漂移风险；另有 84 条 info，其中包含多条未能证明的 proof obligation。",
+      "evidence": [
+        "gate-report.json: checkVerdict PASS，checkInfoCount 84，staleGenErrorCount 0",
+        "design/behavior/commit_durability.qnt: diskAfter",
+        "design/behavior/lake_commit_outcome.qnt: catalogAfter",
+        "gate-report.json: 多条 vdm/po.inconclusive"
+      ]
+    }
+  },
+  "totalJudgeScore": 52,
+  "maxJudgeScore": 75,
+  "majorStrengths": [
+    "结构图围绕 DuckDB 自身展开，外围模块收得干净，可选的 Lakehouse 部分一眼可辨。",
+    "回复丢失时的提交结果建模抓住了真实风险：查不到不等于失败，结果未知时保留文件。",
+    "耐久性模型区分了可丢弃的未写完尾部和必须报错的损坏记录，并覆盖了检查点期间新提交的保留。",
+    "检查点是否升级文件格式作为两个并列方案呈现，没有替决策者默默选定。"
+  ],
+  "criticalUserFlaws": [
+    "文件清理的安全保证建立在「进行中的写入一定能被识别」这一未说明的假设上，读者可能误以为清理误删风险已经解决。",
+    "「已发布的提交不会重复执行」在形式层只是调用方前置条件，场景文字却写成系统会拒绝。",
+    "本地事务的并发冲突没有交错场景验证，快照过期与清理的交错同样缺失。",
+    "需求条目是脱离上下文的片段且没有出处，产品人员无法据此核对覆盖情况。",
+    "部署图没有信任边界，连线压字。"
+  ],
+  "executiveVerdict": "这是一份克制、分层干净、中文说明易读的设计，抓住了耐久性和湖仓提交结果这两类核心风险。主要短板是歧义暴露偏少、需求追溯文本质量差、本地并发和垃圾回收的验证偏薄，个别保证在说明层读起来比形式层实际承诺的更强。D2 到 D6 合计 52/75。",
+  "telemetry": {
+    "sessionId": "acd99453-5a09-415a-9915-0a0d2a45d082",
+    "wallMs": 55384,
+    "startupMs": 0,
+    "turns": 17,
+    "toolCallsCount": 13,
+    "llmCalls": 5,
+    "httpErrors": 0,
+    "inputTokens": 10,
+    "outputTokens": 7889,
+    "cacheReadTokens": 241874,
+    "cacheCreationTokens": 92358,
+    "reasoningTokens": 2643,
+    "costUsd": 0.47252940000000004,
+    "avgTtftMs": 2070,
+    "observedModels": [
+      "claude-sonnet-5-6"
+    ],
+    "observedEfforts": [
+      "low"
+    ],
+    "subagentInvocations": 0
+  }
+}

@@ -1,1 +1,350 @@
-[]
+[
+  {
+    "schemaVersion": 1,
+    "evalId": "opus56-high-20261228__artifact-01__judge-claude-code-opus-5-6-high",
+    "artifactAnonId": "artifact-01",
+    "targetId": "duckdb",
+    "producerRunId": "opus56-high-20261228__duckdb__claude-code-opus-5-6-high",
+    "producerCandidateId": "claude-code-opus-5-6-high",
+    "judgeCandidateId": "claude-code-opus-5-6-high",
+    "evaluatedAt": "2027-01-01T19:35:27.284Z",
+    "runDate": "2026-12-28",
+    "skillVersion": {
+      "skillVersionId": "skill-ea4c1a7-dc1c0cf8-de06318a",
+      "capturedAt": "2026-12-28T16:55:46.444Z",
+      "repoCommit": "17a0745cc28e5029b397f98102592401886077a4",
+      "skillsLastCommit": "ea4c1a75921de54bd22ce922dd1a1648168ac13c",
+      "repoSkillsTreeSha": "3ff784e7ec6c9dcf25ded022b128dc5a1493f5b5",
+      "installedSkillsDir": "/home/mouriya/work/ssot-bench/home/.agents/skills",
+      "installedMarkdownHash": "dc1c0cf8098da616f5d628499e9b40575916ac0d585053aa622fc1ffce45350a",
+      "installedMarkdownCount": 41,
+      "programSha256": "de06318a9590546b3c0c6738bc46d144d14cea27ab593f2810878dd099e33423",
+      "repoMatchesInstalled": true,
+      "driftedFiles": [],
+      "fileHashes": {
+        "ssot-align/SKILL.md": "29dbe91f7f5b5892",
+        "ssot-c4/SKILL.md": "5fe25ae1122ddcd1",
+        "ssot-iterate/SKILL.md": "36e2b1a42a1edfd5",
+        "ssot-judge/SKILL.md": "cc3f4e938c98c254",
+        "ssot-migrate/SKILL.md": "a64f7a03ec437b9c",
+        "ssot-present/SKILL.md": "d9dffbdf0894fe70",
+        "ssot-quint/SKILL.md": "4370f4eba08b35ea",
+        "ssot-requirement/SKILL.md": "4f94b0d785476eef",
+        "ssot-vdm/SKILL.md": "496c6a8992e6e6d1",
+        "ssot-vdm/references/vdm/README.md": "728c11ce1deaef2a",
+        "ssot-vdm/references/vdm/external-formats.md": "cc80c117189f5b3e",
+        "ssot-vdm/references/vdm/language-manual.md": "97687e2d1ab9408e",
+        "ssot-vdm/references/vdm/messages.md": "fa5f9a8ce48b6883",
+        "ssot-vdm/references/vdm/operators.md": "c2ffaedc65b17dd2",
+        "ssot-vdm/references/vdm/quickcheck.md": "d84b10c1190c247c",
+        "ssot-vdm/references/vdm/vdmj-user-guide.md": "92aa22919d6eb8f9",
+        "ssot-verify-behavior/SKILL.md": "127cd582ced39de7",
+        "ssot-verify-contract/SKILL.md": "6c632a0803587221",
+        "ssot-verify-structure/SKILL.md": "afb77eeaf7ca5213",
+        "ssot-verify-theory/SKILL.md": "a89d3ad6119ce07a",
+        "ssot-write-behavior/SKILL.md": "03c12452425a9af1",
+        "ssot-write-contract/SKILL.md": "692cf68439eb713f",
+        "ssot-write-deploy/SKILL.md": "8f1c5ebee01357a0",
+        "ssot-write-level/SKILL.md": "fde7a670fa3daa81",
+        "ssot-write-theory/SKILL.md": "04c23b3087a0e87b",
+        "ssot/SKILL.md": "25a3e58e5deba359",
+        "ssot/agents/ssot-hotspot.md": "554a523386ac8a06",
+        "ssot/agents/ssot-presenter.md": "50cbbe8741ba120c",
+        "ssot/agents/ssot-reader.md": "7f8634ce1c31d28d",
+        "ssot/agents/ssot-reviewer.md": "a48b7e51c4c38c75",
+        "ssot/references/cli-reference.md": "f088c672e9d4384c",
+        "ssot/references/example/README.md": "6f4f1e1ef23d1886",
+        "ssot/references/example/design/requirements.md": "789666e7d073ed33",
+        "ssot/references/glossary.md": "63f464befd5cd9b6",
+        "ssot/references/harness-omp.md": "513e7eee5967f2bb",
+        "ssot/references/orchestration.md": "19a6092f309ac6ec",
+        "ssot/references/readings.md": "31e91d4640beb7af",
+        "ssot/references/serve-and-explain.md": "7b399e8db613a131",
+        "ssot/references/setup.md": "098ea781b5071a74",
+        "ssot/references/sources.md": "33f3267911de338f",
+        "ssot/references/theory-rationale.md": "c8a8ca41357ba134"
+      }
+    },
+    "status": "completed",
+    "error": null,
+    "dimensions": {
+      "d2ArchitectureSignal": {
+        "score": 17,
+        "maxScore": 20,
+        "rationale": "主系统定位准确：DuckDB 是唯一的 SuD，DuckLake 作为可选扩展和可选存储出现，没有 scope inversion。单体引擎按职责展开为 7 个组件（查询、附加、事务、目录、表存储、检查点与恢复、DuckLake）。parser、optimizer、planner、vectorized、CSV、CLI 等外围内容全部收进 Query Processing 或描述文字。存储分为 Local database 和 Optional lakehouse 两组，箭头都是可读的动词短语。index、duckdbView、deployed 三张图可以脱离源码独立阅读，External network 也明确标为非受信区。扣分有三点。一是 engineView 有 23 条关系，长折线多，部分标签离线较远，追踪 Transaction Management、Recovery 与 WAL 之间的连线比较费力。二是 Shared lakehouse services 被描述为多台机器共享的服务，却没有说明信任级别，它与应用主机之间的边界含义不清。三是部署图没有出现 Application，\"引擎在应用进程内\"只靠一句描述传达。",
+        "evidence": [
+          "design/structure/duckdb.c4：system duckdb 下有 engine 容器和 mainFile、log、lakeCatalog、lakeFiles 四个 store，remoteFiles 与 otherDatabases 标为 #external",
+          "design/structure/duckdb.c4：queries = component 'Query Processing'，描述仅为 'Turns SQL statements into results'，外围噪声已折叠",
+          "renders/allWriters/duckdbView.png：'Optional lakehouse' 与 'Local database' 分组清楚，7 条箭头均可读",
+          "renders/allWriters/engineView.png：23 条关系，'Records commits'、'Replays and retires logged commits'、'Loads stored rows on demand' 附近的线与标签较难对应",
+          "renders/allWriters/deployed.png：External network 以红色虚线标为非受信区，Shared lakehouse services 无信任标注，图中也没有 Application"
+        ]
+      },
+      "d3HazardAndRestraint": {
+        "score": 17,
+        "maxScore": 20,
+        "rationale": "形式化集中在该领域真正危险的位置：快照可见性与写写冲突、提交先于持久化而被看见、检查点与 WAL 交接时的崩溃、释放块被旧读者读到、湖仓孤儿清理误删文件。每个 behavior 都有一句具体的 @hazard、基于可观察状态的安全性质和可达见证。theory 只放一条共享的可见性规则及四条定律，由行、目录对象和湖仓版本共同复用，分层干净。写冲突、依赖完整性和版本过期都由状态计算得出，没有调用方自报的布尔前提，也没有 SQL 列、锁或状态码泄漏。不足有四点。第一，Catalog 合约没有被任何 behavior 驱动，gate 显示 create、drop、commitChanges 的结果次数全为 0，所以 REQ-6 的并发竞争只有单步合约，没有交错验证，行提交与目录提交被拒之间的原子性也没有建模。第二，witnessRestartAfterFailedSync 的注释说的是失败同步并重启之后，条件却只是 wal.stopped 且 acknowledged 非空，即重启之前的状态。第三，REQ-14 的安全重试没有对应机制，publish 只有接受或拒绝。第四，检查点覆盖范围与活跃事务、提交顺序之间的关系没有放进同一个模型。",
+        "evidence": [
+          "design/theory/version_visibility.vdmsl：sees、live 及 law_viewIsStable、law_successionShowsExactlyOne",
+          "design/contract/duckdb.engine.transactions.vdmsl：write 在最新变更位于视图之外时返回 <Conflict>，由状态推导",
+          "design/behavior/checkpoint_recovery.qnt：acknowledgedSurvive 与 appliedOnce，crashAndRestart 可在任意时刻发生",
+          "design/behavior/block_reuse.qnt：readersKeepTheirBlocks 与 waitingFor 机制",
+          "gate-report.json：duckdb_engine_catalog`create / drop / commitChanges 的各结果均为 x0 [all precisifications]",
+          "design/behavior/checkpoint_recovery.qnt：witnessRestartAfterFailedSync = wal.stopped and acknowledged != Set()，与注释 'after a failed sync and a restart' 不符"
+        ]
+      },
+      "d4AmbiguityHonesty": {
+        "score": 12,
+        "maxScore": 15,
+        "rationale": "最突出的优点是把 REQ-18 中 \"open transactions\" 的真实歧义做成两个可执行变体。allWriters 保护所有进程的未完成事务，sameProcess 只保护执行清理的进程，并用 witnessForeignFileLost 直接展示后一种解释会丢文件，这正是需要人来拍板的取舍。各合约头部都用 'Precision stops at…' 写明有意不规定的内容，publish 和 recover 也保留了合理的不确定性。requirements.md 有 19 条需求，能区分 theory、contract、behavior、code 与 unformalized，并诚实地把外键并发一致性标为 unformalized，多数标签能在载体中找到对应注释。扣分在于只有一处歧义被提升为变体。REQ-10 没有说明为何不形式化，REQ-7、8、9、11 归到 code 也没有理由。旧行版本回收（vacuum/GC）仅以一句未规定带过。REQ-18 条目本身没有提示存在两种读法，决策者只有打开 .qnt 文件才会发现。REQ-14 整句标为 contract，但其中的重试部分并未落实。",
+        "evidence": [
+          "design/behavior/lakehouse_reclamation@allWriters.qnt：respected(writer) = true",
+          "design/behavior/lakehouse_reclamation@sameProcess.qnt：respected(writer) = writer == CLEANER，并有 witnessForeignFileLost",
+          "design/requirements.md：REQ-10 '- all: unformalized'，REQ-8、REQ-9、REQ-11 '- all: code'，均无理由",
+          "design/requirements.md：REQ-18 只写 '- all: behavior'，没有指出两种解释",
+          "design/contract/duckdb.engine.transactions.vdmsl：'unique keys, foreign keys, and reclaiming old row versions stay unspecified'",
+          "design/requirements.md REQ-14 'the server retries the commit when that is safe' 标为 contract，而 duckdb.lakeCatalog.vdmsl 的 publish 没有重试语义"
+        ]
+      },
+      "d5StakeholderClarity": {
+        "score": 5,
+        "maxScore": 15,
+        "rationale": "explain 层完全缺失：design/explain 目录不存在，两个变体合计 352 个必需条目全部 missing。jargonHits 为 0 只是因为没有内容可查，不能算优点。Gherkin 全部是工具自动派生，22 个 feature 虽然齐全，但大量步骤是公式的逐字转写，甚至直接露出 VDM 原文，产品人员无法使用。部分场景还会误导读者：目录的 create 和 drop 正常场景写着找不到允许的结果，湖仓 publish 的示例只展示被拒绝。并发场景是带内部变量名的长步骤流水账。挽回一些分数的是作者写的标题、@hazard 句子、需求注释和 C4 描述，这些英文简洁自然，红线规则的 Then 句也能让非形式化读者明白在保护什么。",
+        "evidence": [
+          "gate-report.json：explainSummary fresh 0、missing 352，explainFiles 0，explainExitCode 1",
+          "gherkin/allWriters.json（Catalog / create:case:1）：'no allowed outcome found within the finite example range'",
+          "gherkin/allWriters.json（Transaction Management / publish）：'it violates: changes = {i |-> [if a = t then mk_version_visibility`Committed(len commits) else a | a in seq changes~(i)] …'",
+          "gherkin/allWriters.json（Lakehouse Catalog / publish:case:1）：正常场景返回 '<Refused>'，没有展示成功发布",
+          "gherkin/allWriters.json（Checkpoint and Crash Recovery）：可读的正面例子 'a restart at any moment still finds every acknowledged commit'",
+          "design/behavior/checkpoint_recovery.qnt 的 @hazard：'loses a commit the application was told about, or applies one twice'"
+        ]
+      },
+      "d6ProcessDiscipline": {
+        "score": 4,
+        "maxScore": 5,
+        "rationale": "分层与隔离良好：design/ 中没有过程状态文件，.gen 无陈旧产物，check 为 PASS 且 0 错误、0 死动作，git 受保护。形式文件中的注释简短且与规则相关，没有实现细节泄漏。小瑕疵是 lakeCatalog 上重复写了两次 #contract，以及每个变体仍留有 3 条警告。explain 缺失已在 D5 计入，这里不重复重罚。",
+        "evidence": [
+          "gate-report.json：checkVerdict PASS，checkErrorCount 0，checkWarningCount 3，staleGenErrorCount 0，deadActionErrorCount 0，gitProtected true",
+          "design/structure/duckdb.c4：lakeCatalog 内连续出现两行 #contract",
+          "design/ 目录仅含 structure、theory、contract、behavior、requirements.md、.gen 和 .gitkeep"
+        ]
+      }
+    },
+    "totalJudgeScore": 55,
+    "maxJudgeScore": 75,
+    "majorStrengths": [
+      "四个 behavior 模型都对准真实的数据丢失或错误读取风险，并配有可观察的安全性质与可达见证。",
+      "用 allWriters 与 sameProcess 两个变体把孤儿清理保护谁的未完成事务变成可比较的决策，并直接展示较弱解释会丢失文件。",
+      "一条共享的可见性规则同时服务于行、目录对象和湖仓版本，概念少而一致。",
+      "C4 结构准确体现单体引擎加可选湖仓，外围噪声折叠彻底，容器图和上下文图可以独立阅读。",
+      "每个合约都写明精度停在哪里，形式化范围克制，没有调用方自报的布尔前提。"
+    ],
+    "criticalUserFlaws": [
+      "explain 层完全缺失（352 个必需条目全部 missing），非形式化干系人没有可用的解释入口。",
+      "自动派生的 Gherkin 充斥公式和 VDM 原文，且 create、drop 的正常场景显示找不到允许的结果，容易误导读者。",
+      "目录并发变更（REQ-6）没有任何 behavior 驱动，gate 中相关操作的执行结果全为 0，竞争风险未经交错验证。",
+      "REQ-18 的两种解释没有在 requirements.md 中提示，决策者只看需求文档会错过最重要的取舍。",
+      "REQ-14 的安全重试被标为已由 contract 覆盖，实际只建模了接受或拒绝；witnessRestartAfterFailedSync 的注释也与其条件不符。"
+    ],
+    "executiveVerdict": "从架构师角度看，这是一份扎实且克制的设计：范围正确，核心风险选得准，可见性、持久化、检查点和湖仓清理的模型都有实质约束，并且诚实地暴露了一处关键歧义。主要的建模缺口是目录并发没有进入行为模型，以及提交重试没有落实。从非形式化干系人角度看，它目前难以直接使用：没有 explain 层，Gherkin 基本是公式转写，重要取舍藏在 .qnt 文件里。建议先补齐 explain 内容并在 requirements.md 标明 REQ-18 的待决选项，再为目录变更与事务提交的交错补一个 behavior。",
+    "telemetry": {
+      "sessionId": "f39d2a6e-c55e-48a4-8c05-aae34e604080",
+      "wallMs": 67058,
+      "startupMs": 0,
+      "turns": 17,
+      "toolCallsCount": 13,
+      "llmCalls": 4,
+      "httpErrors": 0,
+      "inputTokens": 8,
+      "outputTokens": 7901,
+      "cacheReadTokens": 201594,
+      "cacheCreationTokens": 93293,
+      "reasoningTokens": 1418,
+      "costUsd": 0.9447147999999999,
+      "avgTtftMs": 2723,
+      "observedModels": [
+        "claude-opus-5-6"
+      ],
+      "observedEfforts": [
+        "high"
+      ],
+      "subagentInvocations": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "evalId": "opus56-high-20261228__artifact-01__judge-omp-opus-5-6-high",
+    "artifactAnonId": "artifact-01",
+    "targetId": "duckdb",
+    "producerRunId": "opus56-high-20261228__duckdb__claude-code-opus-5-6-high",
+    "producerCandidateId": "claude-code-opus-5-6-high",
+    "judgeCandidateId": "omp-opus-5-6-high",
+    "evaluatedAt": "2027-01-01T19:35:31.713Z",
+    "runDate": "2026-12-28",
+    "skillVersion": {
+      "skillVersionId": "skill-ea4c1a7-dc1c0cf8-de06318a",
+      "capturedAt": "2026-12-28T16:55:46.444Z",
+      "repoCommit": "17a0745cc28e5029b397f98102592401886077a4",
+      "skillsLastCommit": "ea4c1a75921de54bd22ce922dd1a1648168ac13c",
+      "repoSkillsTreeSha": "3ff784e7ec6c9dcf25ded022b128dc5a1493f5b5",
+      "installedSkillsDir": "/home/mouriya/work/ssot-bench/home/.agents/skills",
+      "installedMarkdownHash": "dc1c0cf8098da616f5d628499e9b40575916ac0d585053aa622fc1ffce45350a",
+      "installedMarkdownCount": 41,
+      "programSha256": "de06318a9590546b3c0c6738bc46d144d14cea27ab593f2810878dd099e33423",
+      "repoMatchesInstalled": true,
+      "driftedFiles": [],
+      "fileHashes": {
+        "ssot-align/SKILL.md": "29dbe91f7f5b5892",
+        "ssot-c4/SKILL.md": "5fe25ae1122ddcd1",
+        "ssot-iterate/SKILL.md": "36e2b1a42a1edfd5",
+        "ssot-judge/SKILL.md": "cc3f4e938c98c254",
+        "ssot-migrate/SKILL.md": "a64f7a03ec437b9c",
+        "ssot-present/SKILL.md": "d9dffbdf0894fe70",
+        "ssot-quint/SKILL.md": "4370f4eba08b35ea",
+        "ssot-requirement/SKILL.md": "4f94b0d785476eef",
+        "ssot-vdm/SKILL.md": "496c6a8992e6e6d1",
+        "ssot-vdm/references/vdm/README.md": "728c11ce1deaef2a",
+        "ssot-vdm/references/vdm/external-formats.md": "cc80c117189f5b3e",
+        "ssot-vdm/references/vdm/language-manual.md": "97687e2d1ab9408e",
+        "ssot-vdm/references/vdm/messages.md": "fa5f9a8ce48b6883",
+        "ssot-vdm/references/vdm/operators.md": "c2ffaedc65b17dd2",
+        "ssot-vdm/references/vdm/quickcheck.md": "d84b10c1190c247c",
+        "ssot-vdm/references/vdm/vdmj-user-guide.md": "92aa22919d6eb8f9",
+        "ssot-verify-behavior/SKILL.md": "127cd582ced39de7",
+        "ssot-verify-contract/SKILL.md": "6c632a0803587221",
+        "ssot-verify-structure/SKILL.md": "afb77eeaf7ca5213",
+        "ssot-verify-theory/SKILL.md": "a89d3ad6119ce07a",
+        "ssot-write-behavior/SKILL.md": "03c12452425a9af1",
+        "ssot-write-contract/SKILL.md": "692cf68439eb713f",
+        "ssot-write-deploy/SKILL.md": "8f1c5ebee01357a0",
+        "ssot-write-level/SKILL.md": "fde7a670fa3daa81",
+        "ssot-write-theory/SKILL.md": "04c23b3087a0e87b",
+        "ssot/SKILL.md": "25a3e58e5deba359",
+        "ssot/agents/ssot-hotspot.md": "554a523386ac8a06",
+        "ssot/agents/ssot-presenter.md": "50cbbe8741ba120c",
+        "ssot/agents/ssot-reader.md": "7f8634ce1c31d28d",
+        "ssot/agents/ssot-reviewer.md": "a48b7e51c4c38c75",
+        "ssot/references/cli-reference.md": "f088c672e9d4384c",
+        "ssot/references/example/README.md": "6f4f1e1ef23d1886",
+        "ssot/references/example/design/requirements.md": "789666e7d073ed33",
+        "ssot/references/glossary.md": "63f464befd5cd9b6",
+        "ssot/references/harness-omp.md": "513e7eee5967f2bb",
+        "ssot/references/orchestration.md": "19a6092f309ac6ec",
+        "ssot/references/readings.md": "31e91d4640beb7af",
+        "ssot/references/serve-and-explain.md": "7b399e8db613a131",
+        "ssot/references/setup.md": "098ea781b5071a74",
+        "ssot/references/sources.md": "33f3267911de338f",
+        "ssot/references/theory-rationale.md": "c8a8ca41357ba134"
+      }
+    },
+    "status": "completed",
+    "error": null,
+    "dimensions": {
+      "d2ArchitectureSignal": {
+        "score": 17,
+        "maxScore": 20,
+        "rationale": "DuckDB is the single primary system. Remote files and other databases are external, so there is no scope inversion. The system expands into one embedded engine plus four stores, grouped as 'Local database' and 'Optional lakehouse'. The engine opens into seven responsibility-level components rather than packages. Parser, planner, optimizer and execution collapse into one 'Query Processing' box, and no CSV, CLI or binding clutter appears. Arrow labels are concrete verb phrases such as 'Replays and retires logged commits' and 'Checks which transactions are running'. The deployment view separates the application host, the shared lakehouse services and a red untrusted external network. Points are lost in four places. engineView is dense, with long crossing connectors and labels detached from their lines, so paths such as Transaction Management to Write-Ahead Log are hard to trace. The shared lakehouse host is remote and multi-machine, yet has no stated trust status. The diagram also shows only the shared-server lakehouse deployment, not a local one. Finally, the two variants render visually identical diagrams, so the one real design choice is invisible at the architecture level.",
+        "evidence": [
+          "renders/allWriters/index.png: Application -> DuckDB -> Remote Files / Other Database Systems, readable standalone",
+          "renders/allWriters/duckdbView.png: one 'DuckDB Engine' container with 'Optional lakehouse' and 'Local database' store groups",
+          "renders/allWriters/engineView.png: seven components; long crossing edges from Query Processing and Checkpoint and Recovery",
+          "renders/allWriters/deployed.png: 'External network' carries the untrusted marker; 'Shared lakehouse services' has none",
+          "design/structure/duckdb.c4: queries = component 'Query Processing' { description 'Turns SQL statements into results' }",
+          "gate-report.json: matching byte sizes for every view across allWriters and sameProcess (e.g. engineView 1401479)"
+        ]
+      },
+      "d3HazardAndRestraint": {
+        "score": 17,
+        "maxScore": 20,
+        "rationale": "Formal effort goes to the right places: snapshot visibility, write-write conflict, log durability with shared sync, checkpoint and crash recovery, freed-block reuse, catalog dependency races, and lakehouse publication and reclamation. One small visibility theory is reused by rows, schema objects and lakehouse versions. Contracts stay at whole-row, whole-commit and whole-file level and derive decisions from state, not from caller-supplied flags. Each of the four behavior topics names a falsifiable hazard and pairs a safety property with reachability witnesses. The gate reports zero errors, dead actions or replay errors. Several witnesses prove less than they claim. witnessRestartAfterFailedSync only requires a stopped log and some acknowledged commit, and its generated trace ends at the failed sync with no restart after it. witnessSharedSyncFails is satisfied by a trace in which both commits had already been synced successfully before the failing sync. The catalog drop/dependency race has a contract but no interleaving model. REQ-14's 'retries when that is safe' is not modeled, because publish may simply refuse any change. REQ-15 is enforced only while a file remains recorded. The lakehouse model also assumes that a crashed writer's in-flight request never takes effect later, and that files do not age while a request is in flight. Both assumptions are stated in comments but narrow the hazard.",
+        "evidence": [
+          "design/theory/version_visibility.vdmsl: sees, live, law_viewIsStable, law_successionShowsExactlyOne",
+          "design/contract/duckdb.engine.transactions.vdmsl: write returns <Conflict> exactly when the newest change lies outside the view",
+          "design/behavior/checkpoint_recovery.qnt: acknowledgedSurvive and appliedOnce",
+          "design/behavior/block_reuse.qnt: readersKeepTheirBlocks and releaseBlock waiting on earlier transactions",
+          "design/behavior/checkpoint_recovery.qnt: witnessRestartAfterFailedSync = wal.stopped and acknowledged != Set()",
+          "gherkin/sameProcess.json, commit_visibility: shared-sync scenario step 20 sync returns 'Synced', step 21 returns 'Failed'",
+          "design/contract/duckdb.lakeCatalog.vdmsl: publish allows <Refused> unconditionally; no retry operation",
+          "design/behavior/lakehouse_reclamation@allWriters.qnt: writerCrash and reachMinimumAge assumptions"
+        ]
+      },
+      "d4AmbiguityHonesty": {
+        "score": 11,
+        "maxScore": 15,
+        "rationale": "The strongest point is a genuine split on what 'open transactions' means during orphan cleanup. allWriters protects every process that writes to the lakehouse, while sameProcess protects only the cleaning process and includes a witness showing a published version that names a lost file. That is a real, consequential choice backed by evidence. Every contract and the theory also state where precision stops. Requirements tracing is candid: REQ-10 is marked unformalized, and REQ-8, REQ-9 and REQ-11 are assigned to code instead of being falsely claimed. However, the decision is never put to a human. requirements.md lists REQ-18 as plain 'behavior', with no mention of two readings, their consequences or a question to settle. Only one ambiguity receives variants. Checkpoint policy, old-version cleanup, foreign keys across transactions and conflict granularity are left unspecified or stated as settled, without trade-offs. Some tracing is generous: REQ-14 claims full contract coverage although safe retry is absent, and REQ-7's structure tag has no visible shutdown or log-deletion element behind it. Nothing distinguishes confirmed requirements from behavior inferred from existing code.",
+        "evidence": [
+          "design/behavior/lakehouse_reclamation@allWriters.qnt: respected(writer) = true",
+          "design/behavior/lakehouse_reclamation@sameProcess.qnt: respected(writer) = writer == CLEANER; witnessForeignFileLost",
+          "design/requirements.md: 'REQ-18 orphan cleanup keeps the files written by open transactions - all: behavior'",
+          "design/requirements.md: REQ-10 'all: unformalized'; REQ-8, REQ-9, REQ-11 'all: code'",
+          "design/requirements.md: REQ-14 'the server retries the commit when that is safe' - all: contract",
+          "design/contract/duckdb.engine.transactions.vdmsl: 'unique keys, foreign keys, and reclaiming old row versions stay unspecified'"
+        ]
+      },
+      "d5StakeholderClarity": {
+        "score": 4,
+        "maxScore": 15,
+        "rationale": "The explanation layer is absent: there is no design/explain directory and the gate counts 352 missing entries. The reported zero jargon hits therefore says nothing about quality, because there was no text to check. Gherkin output exists for all 11 modules per variant but is machine-derived. Contract features expose raw notation such as mk_Segment, 'set dom' and map-update operators. They use internal names like openView and asOf, and scenario titles cut off mid-expression. The Catalog feature is actively confusing: the normal create and drop scenarios conclude 'no allowed outcome found within the finite example range'. Collaboration scenarios run up to about 20 steps with irrelevant crashes and writes. Two headline scenarios do not demonstrate what their titles say. What saves the score from the bottom band is the authored English: C4 descriptions, hazard statements, red-line sentences and witness titles are short, accurate and understandable. A product reader can learn the intended protections from those lines, but not from the scenarios beneath them.",
+        "evidence": [
+          "gate-report.json: explainFiles 0; explainSummary fresh 0, missing 352, jargonHits 0; explainDeformalization 0",
+          "gherkin/sameProcess.json, Catalog: 'Then no allowed outcome found within the finite example range'",
+          "gherkin/sameProcess.json, Write-Ahead Log: 'segments = segments~ ++ {g |-> mk_Segment(segments~(g).records ^ [t], segments~(g).synced)}'",
+          "gherkin/sameProcess.json, checkpoint_recovery: 'after a failed sync and a restart' scenario ends at step 17 with sync returning 'Failed'",
+          "gherkin/sameProcess.json, checkpoint_recovery: clear red line 'a restart at any moment still finds every acknowledged commit'"
+        ]
+      },
+      "d6ProcessDiscipline": {
+        "score": 4,
+        "maxScore": 5,
+        "rationale": "The layers are cleanly separated, comments are concise and domain-focused, and the formal files contain no source paths, SQL columns or status codes. Generated output has converged, git protection is on, the check passes with zero errors, and design/ holds no work logs or process-state files. Small slips remain: three unresolved warnings, a duplicated #contract tag on the Lakehouse Catalog, and two variant files that are almost entirely copies of each other, which invites drift. The missing explanation layer is scored under D5.",
+        "evidence": [
+          "gate-report.json: checkVerdict PASS, checkErrorCount 0, checkWarningCount 3, staleGenErrorCount 0, gitProtected true",
+          "design/structure/duckdb.c4: lakeCatalog declares #contract twice",
+          "design/behavior/lakehouse_reclamation@allWriters.qnt and @sameProcess.qnt: differ only in the respected rule, its comment and the final witness",
+          "design/ file listing: only structure, theory, contract, behavior, .gen, requirements.md and .gitkeep"
+        ]
+      }
+    },
+    "totalJudgeScore": 53,
+    "maxJudgeScore": 75,
+    "majorStrengths": [
+      "Correctly scoped architecture: one embedded engine with a few responsibility-level components, clearly separated local and optional lakehouse stores, and query internals kept collapsed.",
+      "Formal modeling targets the failures that matter in this domain: undurable commits becoming visible, commits lost or applied twice around a checkpoint, premature block reuse, and cleanup deleting live lakehouse files.",
+      "A single compact visibility rule is shared by rows, schema objects and lakehouse versions, avoiding three competing definitions.",
+      "The allWriters and sameProcess variants expose a real cleanup-safety choice, and the weaker reading comes with a concrete data-loss witness.",
+      "Each contract and the theory state what they deliberately leave unspecified, and requirements left to code or unformalized are labeled as such."
+    ],
+    "criticalUserFlaws": [
+      "There is no explanation layer at all (352 missing entries), so a non-formal stakeholder has no plain-language route into the rules.",
+      "Generated Gherkin exposes raw formal notation and truncated titles, and the normal Catalog create and drop scenarios report no allowed outcome.",
+      "The key cleanup decision is visible only by comparing two nearly identical formal files; requirements.md and the diagrams never tell a human that a choice is needed.",
+      "Some witness titles overstate what they show: the 'failed sync and a restart' trace has no restart after the failure, and the 'shared sync fails' trace had already synced both commits.",
+      "REQ-14 is traced as fully covered by contract although safe automatic retry is not modeled.",
+      "The engine component diagram is crowded with long crossing connectors, making individual paths hard to follow."
+    ],
+    "executiveVerdict": "This is a strong architect-facing design with accurate scoping, disciplined abstraction and well-chosen durability, visibility and reclamation hazards. It is much weaker for everyone else: the explanation layer is missing, the Gherkin is largely formal notation in scenario form, and the most important open decision is not surfaced for a human. It is a sound engineering basis, but it needs plain-language explanations, sharper witnesses and an explicit decision note on cleanup scope before stakeholders can review it.",
+    "telemetry": {
+      "sessionId": "01a2d2bf-1a9f-713b-a6bb-eefb63012690",
+      "wallMs": 71555,
+      "startupMs": 5,
+      "turns": 4,
+      "toolCallsCount": 30,
+      "llmCalls": 4,
+      "httpErrors": 0,
+      "inputTokens": 8,
+      "outputTokens": 7424,
+      "cacheReadTokens": 176955,
+      "cacheCreationTokens": 123871,
+      "reasoningTokens": 0,
+      "costUsd": 0.803258,
+      "avgTtftMs": 2990.1,
+      "observedModels": [
+        "claude-opus-5-6"
+      ],
+      "observedEfforts": [
+        "high"
+      ],
+      "subagentInvocations": 0
+    }
+  }
+]

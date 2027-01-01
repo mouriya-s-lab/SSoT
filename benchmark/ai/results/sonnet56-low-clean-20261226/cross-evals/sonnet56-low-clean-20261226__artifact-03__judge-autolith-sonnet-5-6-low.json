@@ -1,0 +1,168 @@
+{
+  "schemaVersion": 1,
+  "evalId": "sonnet56-low-clean-20261226__artifact-03__judge-autolith-sonnet-5-6-low",
+  "artifactAnonId": "artifact-03",
+  "targetId": "duckdb",
+  "producerRunId": "sonnet56-low-clean-20261226__duckdb__omp-sonnet-5-6-low",
+  "producerCandidateId": "omp-sonnet-5-6-low",
+  "judgeCandidateId": "autolith-sonnet-5-6-low",
+  "evaluatedAt": "2027-01-01T19:54:21.290Z",
+  "runDate": "2026-12-26",
+  "skillVersion": {
+    "skillVersionId": "skill-8a681aa-9584dbb5-6759673e",
+    "capturedAt": "2026-12-26T06:04:52.932Z",
+    "repoCommit": "403189ead74b4060080b86bc4e936cc8d7165887",
+    "skillsLastCommit": "8a681aa47c5924a32771404b2da93bfed252e851",
+    "repoSkillsTreeSha": "7c17a537f2bb73ca8aa48dce0329922cd1d4e441",
+    "installedSkillsDir": "/home/mouriya/work/ssot-bench/home/.agents/skills",
+    "installedMarkdownHash": "9584dbb5117f12d35c99a5eae106e0b2c626857c17223e41a9eab4ea93adcd0d",
+    "installedMarkdownCount": 41,
+    "programSha256": "6759673e841b12501d29eb9f530316992ff5aa255e0c9e507555059081ffd9fb",
+    "repoMatchesInstalled": true,
+    "driftedFiles": [],
+    "fileHashes": {
+      "ssot-align/SKILL.md": "a4f8fcbf85828703",
+      "ssot-c4/SKILL.md": "706ebe15d24e01d5",
+      "ssot-iterate/SKILL.md": "c41da42f905e637a",
+      "ssot-judge/SKILL.md": "61ccc3bfd12bd8cb",
+      "ssot-migrate/SKILL.md": "1717bca5841cd134",
+      "ssot-present/SKILL.md": "36db276b49b13d64",
+      "ssot-quint/SKILL.md": "5d3695e939ae7f7e",
+      "ssot-requirement/SKILL.md": "3e39e09f98cfce5a",
+      "ssot-vdm/SKILL.md": "03addad873d08e52",
+      "ssot-vdm/references/vdm/README.md": "728c11ce1deaef2a",
+      "ssot-vdm/references/vdm/external-formats.md": "cc80c117189f5b3e",
+      "ssot-vdm/references/vdm/language-manual.md": "97687e2d1ab9408e",
+      "ssot-vdm/references/vdm/messages.md": "865131eecbd96e7d",
+      "ssot-vdm/references/vdm/operators.md": "c2ffaedc65b17dd2",
+      "ssot-vdm/references/vdm/quickcheck.md": "d84b10c1190c247c",
+      "ssot-vdm/references/vdm/vdmj-user-guide.md": "859bfdc7de58e41c",
+      "ssot-verify-behavior/SKILL.md": "47d04399392c66d2",
+      "ssot-verify-contract/SKILL.md": "7138125bae072141",
+      "ssot-verify-structure/SKILL.md": "5d6c6fe49af2fcfb",
+      "ssot-verify-theory/SKILL.md": "6ee001d13c2e2013",
+      "ssot-write-behavior/SKILL.md": "9189be2d90e23485",
+      "ssot-write-contract/SKILL.md": "3aafedf795e690ca",
+      "ssot-write-deploy/SKILL.md": "f3749d2115e71d19",
+      "ssot-write-level/SKILL.md": "0bea4be1dfed55d3",
+      "ssot-write-theory/SKILL.md": "ce37b3c04c1f3abb",
+      "ssot/SKILL.md": "a6fe1d024c7feb21",
+      "ssot/agents/ssot-hotspot.md": "b44aa613bdbe45df",
+      "ssot/agents/ssot-presenter.md": "75057cfafd70625e",
+      "ssot/agents/ssot-reader.md": "8bc4bfdb2c9d267c",
+      "ssot/agents/ssot-reviewer.md": "4048d6a91583c253",
+      "ssot/references/cli-reference.md": "dcb1cd38b88b68cf",
+      "ssot/references/example/README.md": "37a6236856371d2d",
+      "ssot/references/example/design/requirements.md": "c81583273c2315b2",
+      "ssot/references/glossary.md": "551ed63e2ebbed0f",
+      "ssot/references/harness-omp.md": "b01bd76ed2fbff4c",
+      "ssot/references/orchestration.md": "631e06de301a2148",
+      "ssot/references/readings.md": "dbe43813ca902f90",
+      "ssot/references/serve-and-explain.md": "38047c1e71d37133",
+      "ssot/references/setup.md": "cab1a1ee61d7e99b",
+      "ssot/references/sources.md": "ea19395a85657622",
+      "ssot/references/theory-rationale.md": "93e4f8785fa1fd2f"
+    }
+  },
+  "status": "completed",
+  "error": null,
+  "dimensions": {
+    "d2ArchitectureSignal": {
+      "score": 16,
+      "maxScore": 20,
+      "rationale": "DuckDB is correctly anchored as the system under design, with actors and external systems around it. One engine container and three stores (database file and WAL, lake metadata, lake data) show where authoritative state lives. Parser, planner, optimizer and vectorized execution are collapsed into 'Query frontend'. DuckLake is a labelled group inside the engine, and the core and lake component views are split usefully. Arrow labels are mostly clear verb phrases.\n\nWeaknesses: engineView is a tall, dense view with long detoured and crossing edges, and it is hard to follow standalone. The deployment view only separates 'Application machine' from optional '#remote' lake infrastructure. It shows no host process or application, no remote lake client and no external systems, so the trust boundaries are thin. The engine is also a server for remote lake clients, and the deployment view does not show that exposure.",
+      "evidence": [
+        "renders/serializable/index.png and duckdbView.png: clean context and container views",
+        "renders/serializable/engineView.png: about 25 edges, long routes around components, edge labels far from their endpoints",
+        "renders/serializable/lakeEngineView.png: 'DuckLake extension' group with four components",
+        "design/structure/deploy.c4: only appHost and lakeHost; components excluded; no actors or inbound REST path",
+        "design/structure/core.c4: 'Query frontend' = 'Turns SQL into executable plans and runs them'"
+      ]
+    },
+    "d3HazardAndRestraint": {
+      "score": 13,
+      "maxScore": 20,
+      "rationale": "The chosen loci are the right ones and the scope is restrained: snapshot visibility and collision rules, admit-then-publish, catalog dependency closure, WAL, sync and checkpoint durability, and lake publish, expiry and file reclaim. Both behavior models state a falsifiable hazard, safety invariants and reachability witnesses. No peripheral area is modelled.\n\nThere are material gaps:\n- durableCommit never calls touch (txnsAfter maps it to no change), so every transaction has empty read and write sets. Under both collision definitions no real conflict can occur. The 112 'Conflict' outcomes come from the free 'accept' choice that refusing more often permits. Write-write conflict is therefore never exercised in any behavior.\n- The versioned catalog is in no behavior. publishSchema outcomes are zero in both models, so atomicity of schema and data across commit and recovery is unchecked.\n- The checkpoint is a single atomic set move (switchHeader). Commits racing a checkpoint, and WAL rotation, are abstracted away.\n- Local MVCC version cleanup (vacuum or GC) and attach/detach failure scope are not formalized, although the component description promises to 'bound the reach of their failures'.",
+      "evidence": [
+        "design/behavior/durableCommit.qnt: '| touch(_) => s'; step has no touch action; requestCommit(t, accept) with accept from Set(true,true,false)",
+        "gate-report.json: 'publishSchema: Outcome_Danglingx0, Outcome_Publishedx0'; replayed list has no touch",
+        "design/behavior/lakePublish.qnt: retainedReadable and inflightFilesKept invariants, five witnesses",
+        "design/contract/duckdb.database.vdmsl: Place = <Unsynced> | <Logged> | <Imaged>",
+        "design/contract/duckdb.engine.txn.vdmsl: prepare also checks already admitted but unpublished transactions"
+      ]
+    },
+    "d4AmbiguityHonesty": {
+      "score": 8,
+      "maxScore": 15,
+      "rationale": "The serializable versus snapshot-isolation split is a real decision, cleanly isolated and visible in Gherkin through the stale-read scenario. Some freedom is left open on purpose: refusing more often is allowed, and unsynced records may or may not survive a crash.\n\nThis is the only surfaced choice. Nothing tells a reader which option the current code follows, what each option costs, or who should decide. No candidate legacy invariants are listed. Open questions that go unflagged include orphaned files kept forever after an IO error, expiry against an active reader, and checkpoint behaviour under concurrent writers.\n\nTraceability is weaker than it looks. REQ-6 says the server retries the commit when safe and is tagged theory, contract and behavior. No contract or behavior models a retry after conflict; 'serve' only re-runs the same request and may refuse it. REQ-1 is tagged behavior, yet conflict isolation is not exercised there.",
+      "evidence": [
+        "design/theory/versioning@serializable.vdmsl vs @snapshot_isolation.vdmsl: collides definitions",
+        "design/requirements.md REQ-6: 'the server retries the commit when that is safe; otherwise it fails' with 'all: theory, contract, behavior'",
+        "design/contract/duckdb.lakeMetadata.vdmsl: publish returns <Published> or <Conflict>, with no retry or rebase",
+        "design/behavior/lakePublish.qnt: ioError keeps files and no action ever reconciles them",
+        "design/contract/duckdb.engine.txn.vdmsl: 'refusing more often is left open'"
+      ]
+    },
+    "d5StakeholderClarity": {
+      "score": 11,
+      "maxScore": 15,
+      "rationale": "Explain overlays and Gherkin are mostly short, natural and faithful, with no jargon hits and no stale entries. Scenarios such as 'A reported commit survives a crash', 'The client keeps files after an IO error' and 'No needed file is ever deleted' show a PM what is protected.\n\nSome wording stays stiff or abstract:\n- 'admitted', 'base' and 'snapshot' are used without explanation.\n- 'no collision under the chosen design option' and 'it may be admitted' do not tell the reader what actually happens.\n- The two design options are shown as separate feature sets, with no plain side-by-side account of the user-visible consequence.\n- There is no end-to-end story of two users writing the same data in the local database.\n- The narrative fields seen in the Gherkin output are empty.",
+      "evidence": [
+        "gherkin/serializable.json: 'A stale read makes a writer collide' vs snapshot_isolation 'A stale read alone does not collide'",
+        "design/explain/contract/duckdb_engine_txn.json: 'Given a running transaction with no collision under the chosen design option / Then it may be admitted as ready to publish'",
+        "gherkin/serializable.json durableCommit: 'Given a logged commit that was never shown'",
+        "gate-report.json: fresh 266, stale 0, missing 0, jargonHits 0"
+      ]
+    },
+    "d6ProcessDiscipline": {
+      "score": 4,
+      "maxScore": 5,
+      "rationale": "Layer isolation is good. The formal files hold only titles, hazard notes and requirement references, with no source-code leakage, and no process-state files appear in design/. The gate passes with no stale generated output or dead actions. Minor slips: one warning remains under snapshot_isolation, and the explain overlays are duplicated byte-for-byte in sampled files between explain/ and explain/en/.",
+      "evidence": [
+        "gate-report.json: checkVerdict PASS, errors 0, warnings 1, staleGenErrorCount 0",
+        "design/explain/contract/duckdb_engine_txn.json is identical to design/explain/en/contract/duckdb_engine_txn.json; all nine file sizes match across the two trees",
+        "design/.gen/ and design/.gitkeep present"
+      ]
+    }
+  },
+  "totalJudgeScore": 52,
+  "maxJudgeScore": 75,
+  "majorStrengths": [
+    "Restrained, well-scoped C4 model: one system, one engine container, three authoritative stores, and DuckLake grouped as an optional extension.",
+    "Clear separation between durable and visible commits (append, sync, publish, checkpoint, crash), with invariants and witnesses that match real user risk.",
+    "The lake file-safety model covers lost replies, re-run requests, expiry and reclaim order.",
+    "The serializable versus snapshot-isolation choice is isolated and visible to non-formal readers.",
+    "Gherkin and explain text are concise and largely free of jargon."
+  ],
+  "criticalUserFlaws": [
+    "The durable-commit behavior never records any reads or writes, so transaction conflicts are never actually exercised. Readers may assume they were checked.",
+    "The retry promise in REQ-6 is tagged as covered by theory, contract and behavior, but no retry is modelled.",
+    "The versioned catalog has a contract but takes part in no behavior, so schema and data atomicity through crash recovery is unchecked.",
+    "Apart from the isolation level, no open or legacy questions are raised for a human to decide, and the isolation choice comes without consequences or a recommendation.",
+    "The engine component view is hard to read, and the deployment view barely shows trust boundaries."
+  ],
+  "executiveVerdict": "A solid, readable design that picks the right hazards and avoids overmodelling (52 of 75 on D2 to D6). Its assurance is weaker than its traceability suggests: conflict detection and the catalog are not exercised over time, the promised commit retry is missing, and few decisions are put to stakeholders beyond the isolation level.",
+  "telemetry": {
+    "sessionId": "73nUqJy",
+    "wallMs": 123998,
+    "startupMs": 747,
+    "turns": 11,
+    "toolCallsCount": 32,
+    "llmCalls": 11,
+    "httpErrors": 0,
+    "inputTokens": 44,
+    "outputTokens": 13224,
+    "cacheReadTokens": 783172,
+    "cacheCreationTokens": 119191,
+    "reasoningTokens": 0,
+    "costUsd": 0.508623,
+    "avgTtftMs": 5730.8,
+    "observedModels": [
+      "anthropic/claude-sonnet-5-6"
+    ],
+    "observedEfforts": [
+      "low"
+    ],
+    "subagentInvocations": 0
+  }
+}

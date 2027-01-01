@@ -1,0 +1,164 @@
+{
+  "schemaVersion": 1,
+  "evalId": "sonnet56-low-clean-20261226__artifact-05__judge-claude-code-sonnet-5-6-low",
+  "artifactAnonId": "artifact-05",
+  "targetId": "element-im",
+  "producerRunId": "sonnet56-low-clean-20261226__element-im__dim-sonnet-5-6-low",
+  "producerCandidateId": "dim-sonnet-5-6-low",
+  "judgeCandidateId": "claude-code-sonnet-5-6-low",
+  "evaluatedAt": "2027-01-01T19:51:03.385Z",
+  "runDate": "2026-12-26",
+  "skillVersion": {
+    "skillVersionId": "skill-8a681aa-9584dbb5-6759673e",
+    "capturedAt": "2026-12-26T06:04:52.938Z",
+    "repoCommit": "403189ead74b4060080b86bc4e936cc8d7165887",
+    "skillsLastCommit": "8a681aa47c5924a32771404b2da93bfed252e851",
+    "repoSkillsTreeSha": "7c17a537f2bb73ca8aa48dce0329922cd1d4e441",
+    "installedSkillsDir": "/home/mouriya/work/ssot-bench/home/.agents/skills",
+    "installedMarkdownHash": "9584dbb5117f12d35c99a5eae106e0b2c626857c17223e41a9eab4ea93adcd0d",
+    "installedMarkdownCount": 41,
+    "programSha256": "6759673e841b12501d29eb9f530316992ff5aa255e0c9e507555059081ffd9fb",
+    "repoMatchesInstalled": true,
+    "driftedFiles": [],
+    "fileHashes": {
+      "ssot-align/SKILL.md": "a4f8fcbf85828703",
+      "ssot-c4/SKILL.md": "706ebe15d24e01d5",
+      "ssot-iterate/SKILL.md": "c41da42f905e637a",
+      "ssot-judge/SKILL.md": "61ccc3bfd12bd8cb",
+      "ssot-migrate/SKILL.md": "1717bca5841cd134",
+      "ssot-present/SKILL.md": "36db276b49b13d64",
+      "ssot-quint/SKILL.md": "5d3695e939ae7f7e",
+      "ssot-requirement/SKILL.md": "3e39e09f98cfce5a",
+      "ssot-vdm/SKILL.md": "03addad873d08e52",
+      "ssot-vdm/references/vdm/README.md": "728c11ce1deaef2a",
+      "ssot-vdm/references/vdm/external-formats.md": "cc80c117189f5b3e",
+      "ssot-vdm/references/vdm/language-manual.md": "97687e2d1ab9408e",
+      "ssot-vdm/references/vdm/messages.md": "865131eecbd96e7d",
+      "ssot-vdm/references/vdm/operators.md": "c2ffaedc65b17dd2",
+      "ssot-vdm/references/vdm/quickcheck.md": "d84b10c1190c247c",
+      "ssot-vdm/references/vdm/vdmj-user-guide.md": "859bfdc7de58e41c",
+      "ssot-verify-behavior/SKILL.md": "47d04399392c66d2",
+      "ssot-verify-contract/SKILL.md": "7138125bae072141",
+      "ssot-verify-structure/SKILL.md": "5d6c6fe49af2fcfb",
+      "ssot-verify-theory/SKILL.md": "6ee001d13c2e2013",
+      "ssot-write-behavior/SKILL.md": "9189be2d90e23485",
+      "ssot-write-contract/SKILL.md": "3aafedf795e690ca",
+      "ssot-write-deploy/SKILL.md": "f3749d2115e71d19",
+      "ssot-write-level/SKILL.md": "0bea4be1dfed55d3",
+      "ssot-write-theory/SKILL.md": "ce37b3c04c1f3abb",
+      "ssot/SKILL.md": "a6fe1d024c7feb21",
+      "ssot/agents/ssot-hotspot.md": "b44aa613bdbe45df",
+      "ssot/agents/ssot-presenter.md": "75057cfafd70625e",
+      "ssot/agents/ssot-reader.md": "8bc4bfdb2c9d267c",
+      "ssot/agents/ssot-reviewer.md": "4048d6a91583c253",
+      "ssot/references/cli-reference.md": "dcb1cd38b88b68cf",
+      "ssot/references/example/README.md": "37a6236856371d2d",
+      "ssot/references/example/design/requirements.md": "c81583273c2315b2",
+      "ssot/references/glossary.md": "551ed63e2ebbed0f",
+      "ssot/references/harness-omp.md": "b01bd76ed2fbff4c",
+      "ssot/references/orchestration.md": "631e06de301a2148",
+      "ssot/references/readings.md": "dbe43813ca902f90",
+      "ssot/references/serve-and-explain.md": "38047c1e71d37133",
+      "ssot/references/setup.md": "cab1a1ee61d7e99b",
+      "ssot/references/sources.md": "ea19395a85657622",
+      "ssot/references/theory-rationale.md": "93e4f8785fa1fd2f"
+    }
+  },
+  "status": "completed",
+  "error": null,
+  "dimensions": {
+    "d2ArchitectureSignal": {
+      "score": 16,
+      "maxScore": 20,
+      "rationale": "主系统锚定正确，没有 scope inversion。Homeserver 按访问、federation、房间事件、授权、密钥、投递等真实职责展开，media、notification、bridges 收进一个 Supporting services，Web client 只拆出三个组件。部署图把用户设备标为唯一可持有消息密钥的区域，homeserver 网络和联邦网络标为不受信区域。连线基本是清楚的动词短语。扣分点有几处：E2EE 引擎（Olm/Megolm、房间密钥分享与轮换）在结构上看不见，'encrypts and decrypts' 放在 Chat experience，房间密钥又放在 Device trust，边界含糊；homeserverView 纵向很长，连线密集并绕远（例如到 Identity server 的长边），单看图不易读；deployed 图里 Federation network 的说明文字被 Remote homeservers 卡片遮住。",
+      "evidence": [
+        "design/structure/im.c4: component chat 'encrypts and decrypts messages'，component trust 'Holds the device identity and room keys'",
+        "renders/priority/homeserverView.png: 高瘦布局，多条长虚线和实线并行，resolves invitations at 横跨整张图左侧",
+        "renders/priority/deployed.png: 'Servers run by other organisations' 被节点卡片遮挡",
+        "design/structure/im.c4 deployment: zone device / serverNet #untrusted / federationNet #untrusted"
+      ]
+    },
+    "d3HazardAndRestraint": {
+      "score": 11,
+      "maxScore": 20,
+      "rationale": "抓到了一批真实且可证伪的风险：join 期间已应答的事件丢失、to-device 消息过早删除或被重复投递、备份版本与副本覆盖、身份密钥变更告警、远端邀请不能当作房间状态、代签模板校验。没有明显过度建模。但本领域最核心的两块缺失：state resolution 完全没有形式化（REQ-15/16 标为 unformalized）；Megolm/Olm 的房间密钥分享、成员离开后轮换、向未验证设备分享、历史可见性和 redaction 都没有任何载体。授权的实质判断是 `meetsRoomRules ... is not yet specified`，signedByIdentity 和 thirdPartyProofHolds 同样留空。im_homeserver_delivery 近乎玩具模型，没有离开房间或取消关注。federation 的 receive 与 admit 互不关联，已加入房间的事件可不经准入就进入 Processed。behavior 只有两个，且各自手写了一份契约状态转移（fedAfter、keysAfter）。",
+      "evidence": [
+        "design/requirements.md: REQ-15、REQ-16 'all: unformalized'",
+        "design/contract/im.homeserver.authorization.vdmsl: meetsRoomRules(e, cites) == is not yet specified",
+        "design/contract/im.web.trust.vdmsl: signedByIdentity ... is not yet specified",
+        "design/contract/im.homeserver.federation.vdmsl: receive 不引用 admit",
+        "design/contract/im.homeserver.delivery.vdmsl: 只有 follow / roomChanged / completeMembership / sync",
+        "design/behavior/join_window.qnt、to_device.qnt"
+      ]
+    },
+    "d4AmbiguityHonesty": {
+      "score": 8,
+      "maxScore": 15,
+      "rationale": "REQ-12 的备份副本偏好给出了 priority 与 anyMeasure 两个 precisification，是一个真正值得人来决定的点。身份确认能否复用、当前成员 forget 的结果、清理时机也明确留白。不足在于决策支持很弱：anyMeasure 下两个副本可以互相覆盖，保留结果取决于上传顺序，但它的 explain 和 Gherkin 只是不再出现 law_noMutualReplacement，从未把这个后果告诉读者，也没有提出要拍板的问题。历史共享、向未验证设备分享密钥、retention、redaction、backfill 这些典型遗留取舍没有被提出来。REQ-15~20 只标了 unformalized 或 code，没有理由说明。",
+      "evidence": [
+        "design/theory/BackupCopy@anyMeasure.vdmsl 与 BackupCopy@priority.vdmsl",
+        "gherkin/anyMeasure.json BackupCopy: 只有 'Design option (anyMeasure)' 描述，没有互相覆盖的场景或提示",
+        "design/contract/im.homeserver.keys.vdmsl: 'Whether that authorization can be used again is left open.'",
+        "design/requirements.md: REQ-17~REQ-20 'all: code'"
+      ]
+    },
+    "d5StakeholderClarity": {
+      "score": 11,
+      "maxScore": 15,
+      "rationale": "explain 和 Gherkin 大体是平实的业务语言，与形式语义一致，例如 'A device is trusted only through the verified identity, never because the server lists it'。非形式化背景的读者能看懂多数保护规则。问题是部分场景生硬或空洞，如 'Given any judgement record / When it is read'。History removal 一节用 version、kept、built on 描述房间状态，读者很难联系到用户实际受什么保护。delivery 的 'owed' 也拗口。描述里夹着 REQ 编号。两个备份方案没有用用户后果做对比。",
+      "evidence": [
+        "design/explain/contract/im_web_trust.json op:deviceStanding",
+        "gherkin/priority.json im_homeserver_authorization: 'Waiting is not recorded' 场景",
+        "gherkin/priority.json im_homeserver_services: 'a version is kept or another is built on it'",
+        "design/explain/contract/im_homeserver_delivery.json: 'rooms still owed'"
+      ]
+    },
+    "d6ProcessDiscipline": {
+      "score": 4,
+      "maxScore": 5,
+      "rationale": "分层干净，形式化文件里只有简短的 REQ 注释，没有 SQL、HTTP 实现泄漏，design/ 里没有过程状态文件。门禁结果为 0 error、0 warning，explain 全部 fresh。小瑕疵是 design/explain/en/ 下整套重复了 design/explain/ 的内容（抽查的 join_window 两份完全一致），带来冗余和日后漂移的风险。",
+      "evidence": [
+        "gate-report.json: checkErrorCount 0, checkWarningCount 0, explainSummary stale 0 / jargonHits 0",
+        "design/explain/behavior/join_window.json 与 design/explain/en/behavior/join_window.json 无差异"
+      ]
+    }
+  },
+  "totalJudgeScore": 50,
+  "maxJudgeScore": 75,
+  "majorStrengths": [
+    "C4 分层清晰，主系统定位正确，外围能力收得住，部署图明确表达了只有用户设备可以持有消息密钥",
+    "join 窗口丢事件、to-device 丢失或重复投递两个 behavior 针对真实的分布式风险，带安全性质和见证场景",
+    "备份副本偏好用两个 precisification 呈现了一个真实的需求歧义",
+    "explain 和 Gherkin 基本没有形式化术语，门禁干净"
+  ],
+  "criticalUserFlaws": [
+    "E2EE 的核心（房间密钥分享与轮换、未验证设备、历史可见性）完全没有建模，读者无法从设计中知道离开房间的人或恶意服务器能否读到消息",
+    "state resolution 没有形式化，授权规则本体留空，去中心化房间状态收敛这一最难的问题实际没有回答",
+    "备份副本两个方案的关键后果（anyMeasure 下结果取决于上传顺序）没有向决策者说明",
+    "retention、redaction、backfill 等遗留取舍没有提出来供人决定"
+  ],
+  "executiveVerdict": "这是一份结构清爽、表述克制、可读性不错的 SSoT，在 federation join、设备消息投递、备份和身份信任上抓住了若干真实风险。但对一个联邦式 E2EE IM 来说，房间密钥生命周期和 state resolution 这两个最关键的部分缺席，歧义呈现也基本只有备份偏好一处。合计 50/75。",
+  "telemetry": {
+    "sessionId": "d7c8830a-c3b8-450e-8c72-8f6cd1679884",
+    "wallMs": 48738,
+    "startupMs": 0,
+    "turns": 19,
+    "toolCallsCount": 13,
+    "llmCalls": 4,
+    "httpErrors": 0,
+    "inputTokens": 10,
+    "outputTokens": 6957,
+    "cacheReadTokens": 176633,
+    "cacheCreationTokens": 95027,
+    "reasoningTokens": 2087,
+    "costUsd": 0.4673613,
+    "avgTtftMs": 2696,
+    "observedModels": [
+      "claude-sonnet-5-6"
+    ],
+    "observedEfforts": [
+      "low"
+    ],
+    "subagentInvocations": 0
+  }
+}

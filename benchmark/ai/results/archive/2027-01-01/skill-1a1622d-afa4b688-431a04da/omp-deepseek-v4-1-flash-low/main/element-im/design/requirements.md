@@ -1,0 +1,21 @@
+# Element IM 需求
+
+- REQ-1 Federation is the process by which users on different servers can participate in the same room. For this to work, those other servers must be able to contact yours to send messages.
+  - "Federation is the process by which users on different servers can participate in the same room.": structure, contract, behavior
+  - "those other servers must be able to contact yours to send messages.": structure, code
+- REQ-2 By default, Element will create encrypted DM rooms if the user you are chatting with has keys uploaded on their account. For private room creation, Element will default to encryption on but give you the choice to opt-out.
+  - "Element will create encrypted DM rooms if the user you are chatting with has keys uploaded on their account.": structure, contract
+  - "Element will default to encryption on but give you the choice to opt-out.": code
+- REQ-3 By default, Element strongly encourages (but does not require) users to set up recovery so that you can access history on your new devices as well as retain access to your message history and cryptographic identity when you lose all of your devices.
+  - all: code
+- REQ-4 Usercontent is an iframe sandbox target for allowing a user to safely download a decrypted attachment from a sandboxed origin where it cannot be used to XSS your Element session out from under you.
+  - all: code
+- REQ-5 Synapse supports multiple methods of authenticating users, either out-of-the-box or through custom pluggable authentication modules.
+  - all: code
+- REQ-6 The media repository stores avatars, attachments and their thumbnails for media uploaded by local users. …… avatars, attachments and their thumbnails for media uploaded by remote users. …… resources and thumbnails used for URL previews. …… Media IDs are case-sensitive. …… If the media store might ever be migrated, host media_store_path on a case-sensitive filesystem from the start.
+  - all: unformalized
+- REQ-7 Under no circumstances should the replication listener be exposed to the public internet; replication traffic is: always unencrypted; unauthenticated, unless …… is configured.
+  - all: code
+- REQ-8 Decentralized federated instant messaging ecosystem spanning Element Web client and Matrix Synapse homeserver, featuring untrusted homeserver E2EE key/device trust boundaries and decentralized room state resolution.
+  - "featuring untrusted homeserver E2EE key/device trust boundaries": structure, theory, contract
+  - "and decentralized room state resolution": structure, contract, behavior

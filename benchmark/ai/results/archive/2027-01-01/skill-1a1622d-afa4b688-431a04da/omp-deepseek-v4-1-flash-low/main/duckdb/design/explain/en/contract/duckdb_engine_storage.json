@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "duckdb_engine_storage",
+  "items": {
+    "field:batches": {
+      "version": "sha256:c65388fd7e1155a1",
+      "title": "Batches by commit stamp",
+      "description": "Mapping from each commit stamp to the row batch written for it."
+    },
+    "fn:durableStamps": {
+      "version": "sha256:6dc6ce4826be9ffd",
+      "title": "Durable commit stamps",
+      "description": "The set of commit stamps whose batch is durable rather than staged."
+    },
+    "module": {
+      "version": "sha256:1c2d55de69152dd2",
+      "title": "Storage engine business rules",
+      "summary": "Holds row batches per commit stamp in the single-file database: writes are staged as not yet durable, committing a stamp makes its batch durable in the write-ahead log, discarding removes a staged batch, checkpoint keeps the durable set unchanged, and crash recovery drops uncommitted batches while keeping durable ones (REQ-1).",
+      "concern": [
+        "An uncommitted or discarded batch could become durable, or crash recovery could lose a durable batch or bring back a staged one (REQ-1)."
+      ]
+    },
+    "op:checkpoint": {
+      "version": "sha256:cc90ff6c5745d98f",
+      "title": "Fold log into database file",
+      "description": "Persists durable batches into the database file; the stored batches and their phases stay unchanged (REQ-1)."
+    },
+    "op:commitStamp": {
+      "version": "sha256:0d3563343724ab62",
+      "title": "Make batch durable",
+      "description": "Moves a staged batch to the durable phase in the write-ahead log (REQ-1). Allowed only when a staged batch exists for the commit stamp."
+    },
+    "op:discardStamp": {
+      "version": "sha256:7c1c0484a2dbccd3",
+      "title": "Discard staged batch",
+      "description": "Removes an uncommitted staged batch (REQ-1). Allowed only when a staged batch exists for the commit stamp."
+    },
+    "op:recover": {
+      "version": "sha256:336f31b4e3c15dd5",
+      "title": "Recover after restart",
+      "description": "Restores storage after a restart: staged uncommitted batches are discarded and durable batches are kept (REQ-1)."
+    },
+    "op:stageWrite": {
+      "version": "sha256:2e445d78d94ecffe",
+      "title": "Stage row batch",
+      "description": "Records a new uncommitted batch in the staged phase (REQ-1). Allowed only when no batch exists yet for that commit stamp."
+    },
+    "state:Store": {
+      "version": "sha256:3239ac338fef3fa8",
+      "title": "Storage batches",
+      "description": "The collection of row batches kept per commit stamp."
+    },
+    "type:Batch": {
+      "version": "sha256:e0b1afac23249b58",
+      "title": "Row batch",
+      "description": "A mapping of row identities to row values together with its durability phase."
+    },
+    "type:BatchPhase": {
+      "version": "sha256:8d5fb5a8b0249bef",
+      "title": "Batch durability phase",
+      "description": "Fixed option saying whether a batch is still staged in memory or durable on disk.",
+      "quotes": {
+        "StagedPhase": "Staged",
+        "DurablePhase": "Durable"
+      }
+    },
+    "type:RowId": {
+      "version": "sha256:fb412e89a08dd20f",
+      "title": "Row identity",
+      "description": "Unspecified-format identifier for a single stored row."
+    },
+    "type:RowValue": {
+      "version": "sha256:9105e1fbb736c337",
+      "title": "Row value",
+      "description": "Unspecified-format stored payload of a row, kept opaque to the storage rules."
+    }
+  }
+}

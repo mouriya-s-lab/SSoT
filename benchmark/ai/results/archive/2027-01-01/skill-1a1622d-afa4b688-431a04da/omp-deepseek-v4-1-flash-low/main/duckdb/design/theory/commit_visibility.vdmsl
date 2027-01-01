@@ -1,0 +1,46 @@
+-- @title: Commit Stamp Visibility
+-- Shared snapshot-visibility value algebra for transaction and storage version stamps.
+module commit_visibility
+exports
+  types
+    struct Stamp; struct Snapshot
+  functions
+    makeSnapshot : Stamp * set of Stamp -> Snapshot;
+    visible : Stamp * Snapshot -> bool;
+    law_activeHidden : Stamp * Snapshot +> bool;
+    law_boundaryHidden : Stamp * Snapshot +> bool;
+    law_monotone : Stamp * Snapshot * Snapshot +> bool
+definitions
+types
+  Stamp = nat;
+  Snapshot :: boundary : Stamp
+              active   : set of Stamp;
+
+functions
+  -- Snapshot constructor: versions strictly before boundary and not written by an active transaction are visible.
+  makeSnapshot : Stamp * set of Stamp -> Snapshot
+  makeSnapshot(boundary, active) ==
+    mk_Snapshot(boundary, active);
+
+  -- A version stamped txnStamp is visible to snap iff it precedes the boundary and its writer was not active at snap.
+  visible : Stamp * Snapshot -> bool
+  visible(txnStamp, snap) ==
+    txnStamp < snap.boundary and txnStamp not in set snap.active;
+
+  law_activeHidden : Stamp * Snapshot +> bool
+  law_activeHidden(txnStamp, snap) ==
+    txnStamp in set snap.active => not visible(txnStamp, snap)
+  post RESULT;
+
+  law_boundaryHidden : Stamp * Snapshot +> bool
+  law_boundaryHidden(txnStamp, snap) ==
+    txnStamp >= snap.boundary => not visible(txnStamp, snap)
+  post RESULT;
+
+  law_monotone : Stamp * Snapshot * Snapshot +> bool
+  law_monotone(txnStamp, earlier, later) ==
+    earlier.boundary <= later.boundary and later.active subset earlier.active =>
+      (visible(txnStamp, earlier) => visible(txnStamp, later))
+  post RESULT;
+
+end commit_visibility

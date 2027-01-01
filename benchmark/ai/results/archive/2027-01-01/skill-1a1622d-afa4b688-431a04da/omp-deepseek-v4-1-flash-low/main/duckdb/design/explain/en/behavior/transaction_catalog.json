@@ -1,0 +1,148 @@
+{
+  "schema": 1,
+  "carrier": "quint",
+  "module": "transaction_catalog",
+  "items": {
+    "action:abortTransaction": {
+      "version": "sha256:bf687024d55b878b",
+      "title": "Abort transaction and queue catalog rollback",
+      "description": "Marks an active transaction aborted; when it has staged catalog changes, it joins the rollback queue.",
+      "section": "Transaction settlement"
+    },
+    "action:beginTxn": {
+      "version": "sha256:589c8a882b84b878",
+      "title": "Begin transaction",
+      "description": "Starts a transaction with an unused identity; catalog handoff queues and counters stay unchanged.",
+      "section": "Transaction steps and catalog staging"
+    },
+    "action:commitCatalogTxn": {
+      "version": "sha256:2674f0123bfb7583",
+      "title": "Apply staged catalog changes",
+      "description": "For a transaction queued for apply with staged changes, commits its staged creates and drops into the catalog when they still pass dependency checks (incrementing applied commits on success), or discards them as a conflict; the transaction leaves the apply queue.",
+      "section": "Catalog settlement"
+    },
+    "action:createEntry": {
+      "version": "sha256:b76e32ef41618a61",
+      "title": "Stage catalog entry create",
+      "description": "For an active transaction, stages creation of an entry that is not already committed, does not depend on itself, depends only on existing entries or entries the same transaction already staged to create, and has no staged change yet in this transaction.",
+      "section": "Transaction steps and catalog staging"
+    },
+    "action:decideTransaction": {
+      "version": "sha256:30f3781b742b26b6",
+      "title": "Settle transaction and route catalog changes",
+      "description": "Settles an active transaction once no catalog handoff is pending and its staged catalog changes would pass dependency checks: if it commits and has catalog changes, it joins the apply queue; if it is rejected and has catalog changes, it joins the rollback queue.",
+      "section": "Transaction settlement"
+    },
+    "action:dropEntry": {
+      "version": "sha256:65f2325a5746e11e",
+      "title": "Stage catalog entry drop",
+      "description": "For an active transaction, stages removal of an existing entry that has no staged change yet in this transaction, and increments the staged drop count.",
+      "section": "Transaction steps and catalog staging"
+    },
+    "action:registerKey": {
+      "version": "sha256:9c6522d2f969de13",
+      "title": "Record key write",
+      "description": "Registers a key in an active transaction's write set; catalog handoff queues and counters stay unchanged.",
+      "section": "Transaction steps and catalog staging"
+    },
+    "action:rollbackCatalogTxn": {
+      "version": "sha256:99b0ba90c02495ad",
+      "title": "Roll back staged catalog changes",
+      "description": "For a transaction queued for rollback with staged changes, discards its staged catalog changes, increments the rollback count, and leaves the rollback queue.",
+      "section": "Catalog settlement"
+    },
+    "module": {
+      "version": "sha256:fa84dc895c029461",
+      "title": "Transaction catalog settlement flow",
+      "summary": "A database session and the transaction manager coordinate staged catalog changes with transaction settlement so that only committed transactions apply catalog changes, aborted or rejected transactions roll them back, and no settled transaction leaves staged catalog changes pending (REQ-1).",
+      "concern": [
+        "After a transaction settles (commits or aborts), its staged catalog changes remain pending, or a conflicting or aborted transaction applies catalog changes (REQ-1)."
+      ]
+    },
+    "participant:session": {
+      "version": "sha256:39951726ee3d5a80",
+      "title": "Database session",
+      "description": "Runs caller steps: begin a transaction, record key writes, stage catalog entry creates and drops, and commit or abort the transaction."
+    },
+    "participant:transaction": {
+      "version": "sha256:24bd00ca7178c591",
+      "title": "Transaction manager",
+      "description": "Applies committed catalog changes and rolls back aborted or rejected ones once a transaction has settled."
+    },
+    "property:safety": {
+      "version": "sha256:a96b73b35278fb0a",
+      "title": "Catalog settlement safety rules",
+      "description": "Combines the two always-true rules below: staged catalog changes are always tracked, and catalog handoffs match settlement outcomes (REQ-1)."
+    },
+    "property:settlementHandoffConsistent": {
+      "version": "sha256:a8863cfd18663602",
+      "title": "Catalog handoff matches settlement outcome",
+      "description": "Always-true rule: transactions queued for apply are committed and still have staged catalog changes, transactions queued for rollback are aborted and still have staged catalog changes, and no transaction is in both queues (REQ-1)."
+    },
+    "property:stagedCatalogTracked": {
+      "version": "sha256:7cdb4fcd73af25a0",
+      "title": "Staged catalog changes always tracked",
+      "description": "Always-true rule: every staged catalog change belongs either to an active transaction or to a settled transaction awaiting apply or rollback (REQ-1)."
+    },
+    "target:witnessCatalogCommitted": {
+      "version": "sha256:5e25ae801b9d0605",
+      "title": "Catalog changes applied after commit",
+      "description": "Key business scenario: a committed transaction's staged catalog changes are applied to the catalog."
+    },
+    "target:witnessCatalogRolledBack": {
+      "version": "sha256:bfb71cb252c9464d",
+      "title": "Catalog changes rolled back after abort",
+      "description": "Key business scenario: an aborted or rejected transaction's staged catalog changes are rolled back."
+    },
+    "target:witnessDropStaged": {
+      "version": "sha256:4c0884be647a5bb3",
+      "title": "Catalog entry drop staged",
+      "description": "Key business scenario: a transaction stages removal of an existing catalog entry."
+    },
+    "target:witnessPendingSettlement": {
+      "version": "sha256:4592a067535c9913",
+      "title": "Settled transaction awaiting catalog handoff",
+      "description": "Key business scenario: a transaction settles with staged catalog changes and waits in the apply or rollback queue."
+    },
+    "target:witnessStagedCreate": {
+      "version": "sha256:a19588d39ba4f67e",
+      "title": "Catalog entry create staged",
+      "description": "Key business scenario: a transaction stages creation of a new catalog entry."
+    },
+    "var:cat": {
+      "version": "sha256:4871c1f15538abcd",
+      "title": "Catalog metadata store",
+      "description": "The catalog's committed entries and each transaction's staged changes as observed in this flow."
+    },
+    "var:committedCatalogs": {
+      "version": "sha256:8e70f1734da445d2",
+      "title": "Applied catalog commits count",
+      "description": "Number of staged catalog change sets successfully applied to the committed catalog."
+    },
+    "var:dropsStaged": {
+      "version": "sha256:47a0953b7d70e89a",
+      "title": "Staged entry drop count",
+      "description": "Number of catalog entry drops staged by transactions so far."
+    },
+    "var:rolledBackCatalogs": {
+      "version": "sha256:67d414cdcde8b374",
+      "title": "Catalog rollbacks count",
+      "description": "Number of staged catalog change sets rolled back."
+    },
+    "var:toCommitCatalog": {
+      "version": "sha256:21ba075833c1f0ac",
+      "title": "Catalog changes awaiting apply",
+      "description": "Committed transactions that have staged catalog changes and await their application to the catalog."
+    },
+    "var:toRollbackCatalog": {
+      "version": "sha256:c64b8f89ac6306a6",
+      "title": "Catalog changes awaiting rollback",
+      "description": "Aborted or rejected transactions that have staged catalog changes and await their removal."
+    },
+    "var:txn": {
+      "version": "sha256:f3f67a31964822a3",
+      "title": "Transaction manager data",
+      "description": "The transaction manager's records and next commit stamp as observed in this flow."
+    }
+  }
+}

@@ -1,0 +1,172 @@
+{
+  "schemaVersion": 1,
+  "evalId": "opus56-high-20261228__artifact-03__judge-omp-opus-5-6-high",
+  "artifactAnonId": "artifact-03",
+  "targetId": "element-im",
+  "producerRunId": "opus56-high-20261228__element-im__omp-opus-5-6-high",
+  "producerCandidateId": "omp-opus-5-6-high",
+  "judgeCandidateId": "omp-opus-5-6-high",
+  "evaluatedAt": "2027-01-01T19:36:35.425Z",
+  "runDate": "2026-12-28",
+  "skillVersion": {
+    "skillVersionId": "skill-ea4c1a7-dc1c0cf8-de06318a",
+    "capturedAt": "2026-12-28T16:55:46.444Z",
+    "repoCommit": "17a0745cc28e5029b397f98102592401886077a4",
+    "skillsLastCommit": "ea4c1a75921de54bd22ce922dd1a1648168ac13c",
+    "repoSkillsTreeSha": "3ff784e7ec6c9dcf25ded022b128dc5a1493f5b5",
+    "installedSkillsDir": "/home/mouriya/work/ssot-bench/home/.agents/skills",
+    "installedMarkdownHash": "dc1c0cf8098da616f5d628499e9b40575916ac0d585053aa622fc1ffce45350a",
+    "installedMarkdownCount": 41,
+    "programSha256": "de06318a9590546b3c0c6738bc46d144d14cea27ab593f2810878dd099e33423",
+    "repoMatchesInstalled": true,
+    "driftedFiles": [],
+    "fileHashes": {
+      "ssot-align/SKILL.md": "29dbe91f7f5b5892",
+      "ssot-c4/SKILL.md": "5fe25ae1122ddcd1",
+      "ssot-iterate/SKILL.md": "36e2b1a42a1edfd5",
+      "ssot-judge/SKILL.md": "cc3f4e938c98c254",
+      "ssot-migrate/SKILL.md": "a64f7a03ec437b9c",
+      "ssot-present/SKILL.md": "d9dffbdf0894fe70",
+      "ssot-quint/SKILL.md": "4370f4eba08b35ea",
+      "ssot-requirement/SKILL.md": "4f94b0d785476eef",
+      "ssot-vdm/SKILL.md": "496c6a8992e6e6d1",
+      "ssot-vdm/references/vdm/README.md": "728c11ce1deaef2a",
+      "ssot-vdm/references/vdm/external-formats.md": "cc80c117189f5b3e",
+      "ssot-vdm/references/vdm/language-manual.md": "97687e2d1ab9408e",
+      "ssot-vdm/references/vdm/messages.md": "fa5f9a8ce48b6883",
+      "ssot-vdm/references/vdm/operators.md": "c2ffaedc65b17dd2",
+      "ssot-vdm/references/vdm/quickcheck.md": "d84b10c1190c247c",
+      "ssot-vdm/references/vdm/vdmj-user-guide.md": "92aa22919d6eb8f9",
+      "ssot-verify-behavior/SKILL.md": "127cd582ced39de7",
+      "ssot-verify-contract/SKILL.md": "6c632a0803587221",
+      "ssot-verify-structure/SKILL.md": "afb77eeaf7ca5213",
+      "ssot-verify-theory/SKILL.md": "a89d3ad6119ce07a",
+      "ssot-write-behavior/SKILL.md": "03c12452425a9af1",
+      "ssot-write-contract/SKILL.md": "692cf68439eb713f",
+      "ssot-write-deploy/SKILL.md": "8f1c5ebee01357a0",
+      "ssot-write-level/SKILL.md": "fde7a670fa3daa81",
+      "ssot-write-theory/SKILL.md": "04c23b3087a0e87b",
+      "ssot/SKILL.md": "25a3e58e5deba359",
+      "ssot/agents/ssot-hotspot.md": "554a523386ac8a06",
+      "ssot/agents/ssot-presenter.md": "50cbbe8741ba120c",
+      "ssot/agents/ssot-reader.md": "7f8634ce1c31d28d",
+      "ssot/agents/ssot-reviewer.md": "a48b7e51c4c38c75",
+      "ssot/references/cli-reference.md": "f088c672e9d4384c",
+      "ssot/references/example/README.md": "6f4f1e1ef23d1886",
+      "ssot/references/example/design/requirements.md": "789666e7d073ed33",
+      "ssot/references/glossary.md": "63f464befd5cd9b6",
+      "ssot/references/harness-omp.md": "513e7eee5967f2bb",
+      "ssot/references/orchestration.md": "19a6092f309ac6ec",
+      "ssot/references/readings.md": "31e91d4640beb7af",
+      "ssot/references/serve-and-explain.md": "7b399e8db613a131",
+      "ssot/references/setup.md": "098ea781b5071a74",
+      "ssot/references/sources.md": "33f3267911de338f",
+      "ssot/references/theory-rationale.md": "c8a8ca41357ba134"
+    }
+  },
+  "status": "completed",
+  "error": null,
+  "dimensions": {
+    "d2ArchitectureSignal": {
+      "score": 18,
+      "maxScore": 20,
+      "rationale": "The primary system is anchored correctly as 'Element IM', covering both the client and the homeserver, with remote homeservers and providers kept external. There is no scope inversion. Synapse and the client are each expanded into about six to eight responsibility-based components (Room Event Graph, Key & Device Directory, Device Mailbox, Encrypted Backup Vault, Encryption Engine, Recovery & Key Storage) rather than packages. Calls, media, notifications, settings and administration collapse into 'Supporting Features' and 'Supporting Services'. The homeserver is split into three purpose-specific views. The deployment view marks the user's own homeserver operator site as untrusted for content and authorship, which is the key trust insight in this domain. Arrow labels are plain verb phrases. Points are lost for dense renders: keyRelayView has many long crossing edges and three near-identical 'Publishes change notices' labels, and clientView and deployed have long detours. The Media Access Worker, Desktop Shell and five provider systems add mild peripheral clutter. In the deployment render, an edge and a node hide the 'Remote Sites' description.",
+      "evidence": [
+        "design/structure/element-im.c4: operatorSite is #untrusted with 'Site relied on for accounts and availability, but not for message content or authorship'",
+        "design/structure/element-im.c4: components 'Supporting Features' and 'Supporting Services' absorb calls, search, settings, media, notifications, presence, bots and administration",
+        "renders/ownerSigned/roomServingView.png: clean, readable split of Entry points / Rooms with verb arrows such as 'Hands over remote events' and 'Completes room state'",
+        "renders/ownerSigned/keyRelayView.png: heavily crossing edges around Federation Exchange, Device Mailbox and the database",
+        "renders/ownerSigned/deployed.png: red untrusted zones for operator, provider and remote sites; the 'Remote Sites' description is overlapped"
+      ]
+    },
+    "d3HazardAndRestraint": {
+      "score": 17,
+      "maxScore": 20,
+      "rationale": "The formal layer targets the real hazards of this domain. These include room state merging with expulsion precedence and rejected-event exclusion, fast-join verdict reversal, and identity swaps during verification. It also covers message key rotation when a holder loses permission, reliable device-message delivery, stale remote device rosters, and backup replacement or replay by a hostile operator. Only six components carry contracts; UI, media, sync assembly and sign-in stay unformalized. Theory, contract and behavior are well separated. Behaviors drive contract operations and check observable safety against independent facts, such as the 'informedView' comparison and who can actually read each posted message. Witnesses cover adverse interleavings. Permission decisions are derived from cited events, signers and identities rather than caller-supplied booleans. The main gap is that power levels are excluded, so any joined member may expel anyone or change any setting. That removes a central part of Matrix authorization and state resolution. Requests for forwarded room keys and history visibility are also outside the model. backup_continuity is very large, with about 20 actions and 11 witnesses, and is hard to review.",
+      "evidence": [
+        "design/theory/room_state_merge.vdmsl: law_expelledCannotOverride, law_rejectedNeverChosen, law_undisputedChangeSurvives",
+        "design/theory/room_state_merge.vdmsl: 'which joined member may do what is out of scope'",
+        "design/behavior/partial_join.qnt: completedRoomMatchesInformedServer, witnessVerdictReversed, witnessRefusalReversed",
+        "design/behavior/identity_decision.qnt: confirmedOnlyStaysPrivate, witnessSwappedWhileDeciding, witnessKeyTakenAway",
+        "design/contract/elementIm.client.encryption.vdmsl: sealMessage replaces a key held by any device outside the allowed set",
+        "design/behavior/backup_continuity.qnt: operatorReplaysOffer, healthyMeansRecoverable",
+        "gate-report.json: checkVerdict PASS, 0 errors, 0 warnings, deadActionErrorCount 0"
+      ]
+    },
+    "d4AmbiguityHonesty": {
+      "score": 11,
+      "maxScore": 15,
+      "rationale": "Traceability is strong. All 44 quoted requirements are allocated, many are split clause by clause, and matters left to implementation or not modelled are openly labelled 'code' or 'unformalized'. One genuine product choice is surfaced as two working variants: whether devices never signed by their owner may receive messages when the audience is open. Module headers state their precision limits and assumptions. The behavior layer also admits an undetected window in which a remote device change is never announced. However, only one legacy ambiguity reaches a human decision. History and key sharing with new members, redaction, retention, backfill trust and the soft-failure divergence between servers are either absent or set aside in comments. The variant choice is explained only inside theory comments. No readable statement gives its consequences, such as unreachable legacy devices versus exposure to planted devices. REQ-39 is marked unformalized with no reason.",
+      "evidence": [
+        "design/theory/device_trust@ownerSigned.vdmsl vs design/theory/device_trust@tolerant.vdmsl: differing mayReceive, with the REQ-29 comment 'this answer makes the exclusion standing' vs 'ties the exclusion to the restricted audience'",
+        "design/requirements.md: REQ-7, REQ-15, REQ-17, REQ-29 split by quoted clause between contract/theory and code",
+        "design/requirements.md: 'REQ-39 When resetting identity is interrupted, it can be retried. - all: unformalized'",
+        "design/behavior/remote_device_tracking.qnt: 'A change made before the remote homeserver heard of the shared room is never announced and stays undetected until the next one'",
+        "design/contract/elementIm.homeserver.roomGraph.vdmsl: 'signatures, history visibility, and graph pruning stay outside'"
+      ]
+    },
+    "d5StakeholderClarity": {
+      "score": 5,
+      "maxScore": 15,
+      "rationale": "The explain layer is entirely absent: there are no explain files and the toolchain reports 677 missing entries. Gherkin exists for all 14 modules per variant, but it is auto-derived. Its scenarios use raw identifiers as titles, restate signatures, and replay simulator traces of up to dozens of steps with record dumps and repeated 'show' calls. A product manager could not use these to approve behavior. What prevents a lower score is the source prose. Titles, hazard sentences, requirement comments and C4 descriptions are in plain, accurate language, and the hazard sentences flow into the Gherkin narratives. The C4 views are the only artifact a non-formal reader can use comfortably.",
+      "evidence": [
+        "gate-report.json: explainFiles 0, explainSummary missing 677, explainExitCode 1",
+        "gherkin/ownerSigned.json: 'Given any input that fits law_uploadOrderIrrelevant(KeyCopy a, KeyCopy b, KeyCopy c) → yes/no'",
+        "gherkin/ownerSigned.json: 'the same input always yields the same result without modifying external data' for rule 'better'",
+        "gherkin/ownerSigned.json: 'in step 24, thisDevice (Run #0) calls “show” on “Encrypted Backup Vault”, which returns “offered: empty, recoveryBox: Sealed({identities: {myIdentity}, ...”', repeated over several steps",
+        "design/behavior/device_message_delivery.qnt: readable hazard 'A letter acknowledged to its sender is neither kept in the mailbox nor saved by the device...'"
+      ]
+    },
+    "d6ProcessDiscipline": {
+      "score": 5,
+      "maxScore": 5,
+      "rationale": "The design folder is clean. It contains only requirements, structure, theory, contract, behavior and generated outputs, with no plans, logs or status files. Formal modules use domain vocabulary and contain no table names, locks, status codes or source paths. Comments stay limited to meaning, assumptions and requirement links. Generated files are current, and both variants pass with no errors or warnings. The missing explain layer is scored under D5.",
+      "evidence": [
+        "gate-report.json: genPassed true, staleGenErrorCount 0, replayErrorCount 0, checkErrorCount 0, checkWarningCount 0, gitProtected true",
+        "design/ listing: only requirements.md, structure/, theory/, contract/, behavior/, .gen/",
+        "design/contract/elementIm.homeserver.deviceMailbox.vdmsl: domain terms such as letter, position and waiting, with no storage or protocol details"
+      ]
+    }
+  },
+  "totalJudgeScore": 56,
+  "maxJudgeScore": 75,
+  "majorStrengths": [
+    "The deployment view treats the user's own homeserver as untrusted for message content and authorship, and the identity and backup models then test that hostile-operator assumption.",
+    "The fast-join model compares the finished room with a server that had full information from the start, covering wrongly accepted and wrongly refused events, crashes and inherited refusals.",
+    "Client key distribution is modelled by who can actually read each message, including key replacement when a previously trusted device loses access.",
+    "Formalization is selective: six contracted components and five focused behaviors, with peripheral features collapsed.",
+    "Requirements are quoted and allocated clause by clause, and a real product choice about unsigned devices is offered as two checked variants."
+  ],
+  "criticalUserFlaws": [
+    "There is no explain layer at all (677 missing entries), so non-formal stakeholders have no readable account of the rules and guarantees.",
+    "The generated Gherkin is mostly raw identifiers, signatures and long simulator traces with record dumps, which makes it unsuitable for product review or sign-off.",
+    "The single open decision, ownerSigned versus tolerant, is explained only in theory comments, without stating the user-facing consequences of each choice.",
+    "Typical legacy trade-offs such as history and key sharing, redaction, retention and backfill trust are not raised for human decision.",
+    "Power levels are left out of room authorization, so the merge rules do not show who may expel members or change settings.",
+    "The Encryption Relay diagram is crowded with crossing edges and repeated labels, which makes individual flows hard to follow."
+  ],
+  "executiveVerdict": "This is a strong architectural and formal design. It identifies the domain's real trust and consistency hazards, models them with restraint, and presents a clear system structure with honest trust boundaries. Architects can rely on it, with the caveat that power levels and several legacy trade-offs are out of scope or not raised. Its main failure is communication: with no explain overlays and trace-dump Gherkin, product and engineering stakeholders can use little beyond the diagrams and hazard sentences. Before sign-off it needs a plain-language explanation layer and a written comparison of the unsigned-device options.",
+  "telemetry": {
+    "sessionId": "01a2d2c0-2365-7676-9ea4-14665b14f5a0",
+    "wallMs": 63706,
+    "startupMs": 1,
+    "turns": 4,
+    "toolCallsCount": 36,
+    "llmCalls": 4,
+    "httpErrors": 0,
+    "inputTokens": 8,
+    "outputTokens": 6893,
+    "cacheReadTokens": 215761,
+    "cacheCreationTokens": 106105,
+    "reasoningTokens": 0,
+    "costUsd": 0.711569,
+    "avgTtftMs": 2226.6,
+    "observedModels": [
+      "claude-opus-5-6"
+    ],
+    "observedEfforts": [
+      "high"
+    ],
+    "subagentInvocations": 0
+  }
+}

@@ -962,6 +962,17 @@ describe("skill versioning, archiving, and comparison", () => {
       const compMd = formatComparisonMarkdown(comp);
       expect(compMd).toContain("skill-evolution");
       expect(compMd).toContain("+15.00");
+
+      rmSync(designSrc, { recursive: true, force: true });
+      const rearchivedB = archiveBatchResults({
+        batchId: batchB,
+        resultsDir,
+        runsDir,
+        fallbackSkillVersion: skillB,
+      });
+      expect(rearchivedB[0]?.mainTargets["duckdb"]?.designRelPath).toBe(
+        `archive/2026-12-25/${skillB.skillVersionId}/dim-opus-5-6-high/main/duckdb/design`,
+      );
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }
@@ -1270,6 +1281,20 @@ describe("new harness parsers, proxy effort injection, and sonnet 5.6 matrix", (
         continue;
       }
       expect(c.harness.gatewayUrl).toBe("http://127.0.0.1:4000");
+    }
+  });
+
+  test("matrix.deepseek-v41flash.json defines single-harness DeepSeek V4.1 Flash (Low) on omp with peer judges", () => {
+    const matrix = JSON.parse(
+      readFileSync(join(BENCHMARK_ROOT, "config", "matrix.deepseek-v41flash.json"), "utf8"),
+    ) as MatrixConfig;
+    const ds = matrix.candidates.find((c) => c.id === "omp-deepseek-v4-1-flash-low");
+    expect(ds).toBeDefined();
+    expect(ds?.effort).toBe("low");
+    expect(ds?.harness.kind).toBe("omp");
+    if (ds?.harness.kind === "omp") {
+      expect(ds.harness.modelId).toBe("commandcode/deepseek/deepseek-v4.1-flash");
+      expect(ds.harness.gatewayUrl).toBe("http://127.0.0.1:4000");
     }
   });
 });

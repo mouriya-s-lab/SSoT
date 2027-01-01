@@ -1,0 +1,79 @@
+-- @title: Federation Inbound Inbox
+-- Inbound federation bookkeeping: events for a room whose remote join is accepted but not yet persisted
+-- are queued until the join completes, then released for local room processing.
+module elementIm_homeserver_federation
+imports
+  from elementIm_homeserver_roomState
+    types RoomId; UserId; EventId
+exports
+  operations
+    beginRemoteJoin : elementIm_homeserver_roomState`RoomId * elementIm_homeserver_roomState`UserId ==> ();
+    receiveEvent : elementIm_homeserver_roomState`RoomId * elementIm_homeserver_roomState`EventId ==> ();
+    completeJoin : elementIm_homeserver_roomState`RoomId * elementIm_homeserver_roomState`UserId ==> ();
+    ackEvent : elementIm_homeserver_roomState`RoomId * elementIm_homeserver_roomState`EventId ==> ()
+definitions
+types
+  UserSets = map elementIm_homeserver_roomState`RoomId to set of elementIm_homeserver_roomState`UserId;
+  EventSets = map elementIm_homeserver_roomState`RoomId to set of elementIm_homeserver_roomState`EventId
+
+state FederationInbox of
+  pendingJoins : UserSets
+  queued : EventSets
+  ready : EventSets
+  handled : EventSets
+inv mk_FederationInbox(pendingJoins, queued, ready, handled) ==
+  (forall r in set dom queued & r in set dom pendingJoins and queued(r) <> {}) and
+  forall r in set dom queued union dom ready union dom handled &
+    eventsFor(queued, r) inter eventsFor(ready, r) = {} and
+    eventsFor(queued, r) inter eventsFor(handled, r) = {} and
+    eventsFor(ready, r) inter eventsFor(handled, r) = {}
+init s == s = mk_FederationInbox({|->}, {|->}, {|->}, {|->})
+end
+
+functions
+  usersFor(p : UserSets, r : elementIm_homeserver_roomState`RoomId) rs : set of elementIm_homeserver_roomState`UserId ==
+    if r in set dom p then p(r) else {};
+
+  eventsFor(s : EventSets, r : elementIm_homeserver_roomState`RoomId) rs : set of elementIm_homeserver_roomState`EventId ==
+    if r in set dom s then s(r) else {};
+
+operations
+  beginRemoteJoin(r : elementIm_homeserver_roomState`RoomId, u : elementIm_homeserver_roomState`UserId)
+  ext wr pendingJoins
+  pre u not in set usersFor(pendingJoins, r)
+  post pendingJoins = pendingJoins~ ++ {r |-> usersFor(pendingJoins~, r) union {u}};
+
+  -- REQ-1: remote events are never dropped while a federated join is still awaiting local persistence.
+  receiveEvent(r : elementIm_homeserver_roomState`RoomId, e : elementIm_homeserver_roomState`EventId)
+  ext rd pendingJoins, handled
+      wr queued, ready
+  pre e not in set eventsFor(queued, r) and e not in set eventsFor(ready, r) and
+      e not in set eventsFor(handled, r)
+  post
+    if usersFor(pendingJoins, r) <> {} then
+      (queued = queued~ ++ {r |-> eventsFor(queued~, r) union {e}} and ready = ready~)
+    else
+      (queued = queued~ and ready = ready~ ++ {r |-> eventsFor(ready~, r) union {e}});
+
+  completeJoin(r : elementIm_homeserver_roomState`RoomId, u : elementIm_homeserver_roomState`UserId)
+  ext wr pendingJoins, queued, ready
+  pre u in set usersFor(pendingJoins, r)
+  post
+    let remaining = usersFor(pendingJoins~, r) \ {u} in
+    if remaining = {} then
+      (pendingJoins = {r} <-: pendingJoins~ and
+       ready = ready~ ++ {r |-> eventsFor(ready~, r) union eventsFor(queued~, r)} and
+       queued = {r} <-: queued~)
+    else
+      (pendingJoins = pendingJoins~ ++ {r |-> remaining} and
+       ready = ready~ and queued = queued~);
+
+  ackEvent(r : elementIm_homeserver_roomState`RoomId, e : elementIm_homeserver_roomState`EventId)
+  ext rd pendingJoins, queued
+      wr ready, handled
+  pre e in set eventsFor(ready, r)
+  post
+    ready = ready~ ++ {r |-> eventsFor(ready~, r) \ {e}} and
+    handled = handled~ ++ {r |-> eventsFor(handled~, r) union {e}};
+
+end elementIm_homeserver_federation

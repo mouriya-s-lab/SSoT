@@ -1,0 +1,111 @@
+-- @title: Catalog
+-- Multi-version catalog metadata source of truth with transactional DDL staging and dependency checks.
+-- Precision stops at entry existence, dependency edges, and commit atomicity; column definitions, defaults and index layouts remain opaque.
+module duckdb_engine_catalog
+imports
+  from duckdb_engine_transaction
+    types TxnId
+exports
+  types
+    EntryId; struct StagedKind; struct StagedAction; struct CatalogAccepted; struct CatalogConflict
+  functions
+    canCommit : duckdb_engine_transaction`TxnId * map EntryId to set of EntryId * map duckdb_engine_transaction`TxnId to map EntryId to StagedAction -> bool
+  operations
+    stageCreate : duckdb_engine_transaction`TxnId * EntryId * set of EntryId ==> ();
+    stageDrop : duckdb_engine_transaction`TxnId * EntryId ==> ();
+    commitCatalog : duckdb_engine_transaction`TxnId ==> CatalogAccepted | CatalogConflict;
+    rollbackCatalog : duckdb_engine_transaction`TxnId ==> ()
+definitions
+types
+  EntryId = token;
+  StagedKind = <CreateKind> | <DropKind>;
+  StagedAction :: kind : StagedKind
+                  deps : set of EntryId;
+  CatalogAccepted = <CatalogAccepted>;
+  CatalogConflict = <CatalogConflict>;
+
+state Catalog of
+  entries : map EntryId to set of EntryId
+  staged  : map duckdb_engine_transaction`TxnId to map EntryId to StagedAction
+inv mk_Catalog(cm, -) ==
+  forall e in set dom cm & cm(e) subset dom cm
+init s == s = mk_Catalog({|->}, {|->})
+end
+
+functions
+  -- Staged actions of a transaction; empty when the transaction has no staging record.
+  changesOf : duckdb_engine_transaction`TxnId * map duckdb_engine_transaction`TxnId to map EntryId to StagedAction -> map EntryId to StagedAction
+  changesOf(t, sm) ==
+    if t in set dom sm then sm(t) else {|->};
+
+  -- Map of staged entry creations and their dependency sets.
+  createsOf : map EntryId to StagedAction -> map EntryId to set of EntryId
+  createsOf(ch) ==
+    { e |-> ch(e).deps | e in set dom ch & ch(e).kind = <CreateKind> };
+
+  -- Set of staged entry drops.
+  dropsOf : map EntryId to StagedAction -> set of EntryId
+  dropsOf(ch) ==
+    { e | e in set dom ch & ch(e).kind = <DropKind> };
+
+  -- Catalog state after applying the staged drops and creates.
+  nextEntries : map EntryId to set of EntryId * map EntryId to StagedAction -> map EntryId to set of EntryId
+  nextEntries(cm, ch) ==
+    (dropsOf(ch) <-: cm) ++ createsOf(ch);
+
+  -- A catalog is valid when every dependency targets a present entry and no entry depends on itself.
+  validEntries : map EntryId to set of EntryId -> bool
+  validEntries(cm) ==
+    forall e in set dom cm & cm(e) subset dom cm and e not in set cm(e);
+
+  -- Staged creates must add entries that do not already exist after staged drops.
+  createsFresh : map EntryId to set of EntryId * map EntryId to StagedAction -> bool
+  createsFresh(cm, ch) ==
+    dom createsOf(ch) inter dom (dropsOf(ch) <-: cm) = {};
+
+  -- Catalog commit succeeds when staged changes are present and leave a valid dependency graph.
+  canCommit : duckdb_engine_transaction`TxnId * map EntryId to set of EntryId * map duckdb_engine_transaction`TxnId to map EntryId to StagedAction -> bool
+  canCommit(t, cm, sm) ==
+    t in set dom sm and changesOf(t, sm) <> {|->} and
+    createsFresh(cm, changesOf(t, sm)) and
+    validEntries(nextEntries(cm, changesOf(t, sm)));
+
+operations
+  -- REQ-1: staging a new catalog entry records it and its dependencies only for the transaction.
+  stageCreate(t : duckdb_engine_transaction`TxnId, e : EntryId, deps : set of EntryId)
+  ext rd entries
+      wr staged
+  pre e not in set dom entries and
+      e not in set deps and
+      deps subset (dom entries union dom createsOf(changesOf(t, staged))) and
+      e not in set dom changesOf(t, staged)
+  post staged = staged~ ++ {t |-> changesOf(t, staged~) ++ {e |-> mk_StagedAction(<CreateKind>, deps)}};
+
+  -- REQ-1: staging a drop records removal of an existing committed entry for the transaction.
+  stageDrop(t : duckdb_engine_transaction`TxnId, e : EntryId)
+  ext rd entries
+      wr staged
+  pre e in set dom entries and e not in set dom changesOf(t, staged)
+  post staged = staged~ ++ {t |-> changesOf(t, staged~) ++ {e |-> mk_StagedAction(<DropKind>, {})}};
+
+  -- REQ-1: commitCatalog atomically applies all staged creates and drops or rejects a dangling dependency graph.
+  commitCatalog(t : duckdb_engine_transaction`TxnId) r : CatalogAccepted | CatalogConflict
+  ext wr entries, staged
+  pre t in set dom staged
+  post (not canCommit(t, entries~, staged~) and
+        r = <CatalogConflict> and
+        entries = entries~ and
+        staged = {t} <-: staged~)
+    or
+       (canCommit(t, entries~, staged~) and
+        r = <CatalogAccepted> and
+        entries = nextEntries(entries~, changesOf(t, staged~)) and
+        staged = {t} <-: staged~);
+
+  -- REQ-1: rollbackCatalog discards staged catalog changes without touching committed entries.
+  rollbackCatalog(t : duckdb_engine_transaction`TxnId)
+  ext wr staged
+  pre t in set dom staged
+  post staged = {t} <-: staged~;
+
+end duckdb_engine_catalog

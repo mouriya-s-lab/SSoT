@@ -1,0 +1,169 @@
+specification {
+  element actor
+  element system
+  element container
+  element store
+  element component
+
+  tag external
+  tag contract
+  tag business
+  tag untrusted
+
+  deploymentNode host
+}
+
+model {
+  user = actor 'Matrix User' {
+    description '使用 Element 客户端登录并收发加密消息、验证设备与参与房间的个人用户'
+  }
+
+  elementIm = system 'Element IM' {
+    #business
+    description '联邦 Matrix 即时通信系统：客户端与 homeserver 协作完成房间通信、端到端加密设备信任与跨服务器房间状态收敛'
+
+    client = container 'Element Web Client' {
+      technology 'Browser application'
+      description '面向用户的 Matrix 客户端，负责房间会话、消息加解密、设备信任与本地状态管理'
+
+      crypto = component 'E2EE & Device Trust' {
+        #contract
+        description '在客户端侧校验设备密钥与信任锚，决定哪些设备可被信任并用于加密'
+      }
+
+      messageCrypto = component 'Message Cipher' {
+        #contract
+        description '按已确认的设备信任结果封装房间消息的加密目标设备与密钥'
+      }
+
+      roomSession = component 'Room Session' {
+        description '同步房间事件、维护时间线并提交本地房间操作'
+      }
+    }
+
+    homeserver = container 'Synapse Homeserver' {
+      technology 'Python service process'
+      description 'Matrix homeserver，受理客户端与联邦请求，维护房间事件状态与设备密钥目录'
+
+      federation = component 'Federation Gateway' {
+        #contract
+        description '受理远端 homeserver 的成员关系与事件请求，按本地房间状态决定接受或拒绝'
+      }
+
+      roomState = component 'Room State Engine' {
+        #contract
+        description '保存房间事件与状态快照，按确定规则收敛冲突分支并维护成员关系'
+      }
+
+      keyDirectory = component 'Device Key Directory' {
+        #contract
+        description '保存用户上传的设备密钥并维护设备列表更新，向客户端提供可被校验的公开记录'
+      }
+
+      sync = component 'Sync Service' {
+        description '向客户端返回房间事件、成员关系与设备列表更新'
+      }
+    }
+
+    clientStore = store 'Client Local State' {
+      technology 'IndexedDB / local storage'
+      description '客户端本地会话、设备密钥、信任锚与设备记录的唯一持久来源'
+    }
+
+    homeserverStore = store 'Homeserver Store' {
+      technology 'PostgreSQL'
+      description 'homeserver 事件图、房间状态、成员关系与设备密钥目录的唯一权威存储'
+    }
+  }
+
+  remoteHomeserver = system 'Remote Matrix Homeserver' {
+    #external
+    description '由其他运营方控制的联邦 homeserver，经联邦协议交换房间事件与成员关系'
+  }
+
+  user -> elementIm '登录、收发消息、验证设备与管理房间'
+  elementIm -> remoteHomeserver '发起联邦房间与设备密钥请求'
+  remoteHomeserver -> elementIm '投递联邦事件与成员关系请求'
+
+  user -> elementIm.client '登录、收发消息、验证设备与管理房间'
+  user -> elementIm.client.crypto '验证设备并确认信任锚'
+  user -> elementIm.client.roomSession '查看房间消息并发送新消息'
+
+  elementIm.client -> elementIm.homeserver '同步房间事件并上传或查询设备密钥'
+  elementIm.client.crypto -> elementIm.homeserver.keyDirectory '上传设备密钥并查询其他设备密钥'
+  elementIm.client.roomSession -> elementIm.homeserver.sync '同步房间事件并提交新事件'
+  elementIm.client.roomSession -> elementIm.client.messageCrypto '请求加密或解密房间事件'
+  elementIm.client.messageCrypto -> elementIm.client.crypto '读取用户信任锚与设备记录'
+  elementIm.client.messageCrypto -> elementIm.clientStore '读写本地已封装消息记录'
+  elementIm.client.crypto -> elementIm.clientStore '读写本地设备密钥、信任锚与设备记录'
+  elementIm.client.roomSession -> elementIm.clientStore '读写本地房间会话状态'
+  elementIm.client -> elementIm.clientStore '读写本地会话与加密状态'
+
+  elementIm.homeserver -> remoteHomeserver '发起联邦房间与设备密钥请求'
+  remoteHomeserver -> elementIm.homeserver '投递联邦事件与成员关系请求'
+  elementIm.homeserver.federation -> remoteHomeserver '发起联邦请求并接收远端事件'
+  remoteHomeserver -> elementIm.homeserver.federation '投递联邦事件与成员关系请求'
+  elementIm.homeserver.federation -> elementIm.homeserver.roomState '提交待授权的联邦事件与成员关系变更'
+  elementIm.homeserver.roomState -> elementIm.homeserverStore '持久保存事件图与已收敛房间状态'
+  elementIm.homeserver.keyDirectory -> elementIm.homeserverStore '持久保存设备密钥与设备列表更新'
+  elementIm.homeserver.keyDirectory -> elementIm.homeserver.federation '经联邦请求远端用户设备密钥'
+  elementIm.homeserver.sync -> elementIm.homeserverStore '读取房间与设备列表更新'
+  elementIm.homeserver.sync -> elementIm.homeserver.roomState '读取已收敛房间状态与时间线事件'
+  elementIm.homeserver -> elementIm.homeserverStore '持久保存房间状态、事件与设备密钥目录'
+}
+
+deployment {
+  host userDevice 'User Device' {
+    description '运行 Element Web Client 与本地状态存储的用户设备，持有 E2EE 私钥与信任锚'
+    instanceOf elementIm.client
+    instanceOf elementIm.clientStore
+  }
+
+  host homeserverNode 'Homeserver Node' {
+    #untrusted
+    description '运行 Synapse Homeserver 与权威存储的 homeserver 节点；对 E2EE 内容与设备身份只作不可信托管，不持有用户解密私钥'
+    instanceOf elementIm.homeserver
+    instanceOf elementIm.homeserverStore
+  }
+
+  host federationNet 'Federation Network' {
+    #untrusted
+    description '由其他运营方控制的联邦网络，承载远端 homeserver 的不可信入站事件'
+    instanceOf remoteHomeserver
+  }
+}
+
+views {
+  view index {
+    title 'Element IM 系统上下文'
+    description 'Element IM 为谁服务，又直接与哪些外部系统交互'
+    include *
+  }
+
+  view elementImView of elementIm {
+    title 'Element IM 容器图'
+    description 'Element IM 由哪些客户端、homeserver 与持久存储组成，它们之间以及与外部怎样交互'
+    include *
+  }
+
+  view clientView of elementIm.client {
+    title 'Element Web Client 组件图'
+    description '客户端内部由哪些功能块组成，端到端加密设备信任如何接入 homeserver 与本地存储'
+    include *
+  }
+
+  view homeserverView of elementIm.homeserver {
+    title 'Synapse Homeserver 组件图'
+    description 'homeserver 内部由哪些功能块组成，联邦事件、房间状态与设备密钥目录怎样协作'
+    include *
+  }
+
+  deployment view deployed {
+    title 'Element IM 部署图'
+    description '客户端、homeserver 与联邦网络分别运行在哪些信任区，E2EE 信任边界在哪里'
+    include userDevice.**
+    include homeserverNode.**
+    include federationNet.**
+    exclude * -> * where source.kind is component or target.kind is component
+  }
+}

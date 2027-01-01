@@ -1,0 +1,56 @@
+-- @title: Homeserver Device Key Directory
+-- Homeserver-side published device key records and device-list update tracking.
+-- The homeserver stores and announces records but does not decide client-side device trust.
+module elementIm_homeserver_keyDirectory
+imports
+  from device_trust
+    types DeviceRecord
+exports
+  operations
+    publishDevice : token * token * device_trust`DeviceRecord ==> ();
+    announceDeviceList : token * token ==> ();
+    queryDeviceKeys : token ==> map token to device_trust`DeviceRecord
+definitions
+types
+  DeviceTable = map token to map token to device_trust`DeviceRecord;
+  AnnounceTable = map token to set of token
+
+state KeyDirectory of
+  devices : DeviceTable
+  announced : AnnounceTable
+inv mk_KeyDirectory(devices, announced) ==
+  forall u in set dom announced &
+    if u in set dom devices then announced(u) subset dom devices(u) else false
+init s == s = mk_KeyDirectory({|->}, {|->})
+end
+
+functions
+  devicesFor(devices : DeviceTable, u : token) r : map token to device_trust`DeviceRecord ==
+    if u in set dom devices then devices(u) else {|->};
+
+  announcedFor(announced : AnnounceTable, u : token) r : set of token ==
+    if u in set dom announced then announced(u) else {};
+
+  hasDevice(devices : DeviceTable, u : token, d : token) r : bool ==
+    if u in set dom devices then d in set dom devices(u) else false;
+
+operations
+  -- REQ-2: a user's uploaded device keys are recorded once per device identity.
+  publishDevice(u : token, d : token, rec : device_trust`DeviceRecord)
+  ext wr devices
+  pre not hasDevice(devices, u, d)
+  post devices = devices~ ++ {u |-> devicesFor(devices~, u) munion {d |-> rec}};
+
+  -- REQ-8: untrusted homeserver updates may announce a device only after its keys persist.
+  announceDeviceList(u : token, d : token)
+  ext rd devices
+      wr announced
+  pre hasDevice(devices, u, d)
+  post announced = announced~ ++ {u |-> announcedFor(announced~, u) union {d}};
+
+  -- REQ-2: clients observe the published device records for the keys-uploaded check.
+  queryDeviceKeys(u : token) res : map token to device_trust`DeviceRecord
+  ext rd devices
+  post res = devicesFor(devices, u);
+
+end elementIm_homeserver_keyDirectory

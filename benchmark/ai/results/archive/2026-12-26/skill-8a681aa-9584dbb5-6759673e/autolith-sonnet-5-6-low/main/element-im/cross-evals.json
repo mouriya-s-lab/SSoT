@@ -1,1 +1,674 @@
-[]
+[
+  {
+    "schemaVersion": 1,
+    "evalId": "sonnet56-low-clean-20261226__artifact-08__judge-autolith-sonnet-5-6-low",
+    "artifactAnonId": "artifact-08",
+    "targetId": "element-im",
+    "producerRunId": "sonnet56-low-clean-20261226__element-im__autolith-sonnet-5-6-low",
+    "producerCandidateId": "autolith-sonnet-5-6-low",
+    "judgeCandidateId": "autolith-sonnet-5-6-low",
+    "evaluatedAt": "2027-01-01T20:02:36.263Z",
+    "runDate": "2026-12-26",
+    "skillVersion": {
+      "skillVersionId": "skill-8a681aa-9584dbb5-6759673e",
+      "capturedAt": "2026-12-26T06:04:52.933Z",
+      "repoCommit": "403189ead74b4060080b86bc4e936cc8d7165887",
+      "skillsLastCommit": "8a681aa47c5924a32771404b2da93bfed252e851",
+      "repoSkillsTreeSha": "7c17a537f2bb73ca8aa48dce0329922cd1d4e441",
+      "installedSkillsDir": "/home/mouriya/work/ssot-bench/home/.agents/skills",
+      "installedMarkdownHash": "9584dbb5117f12d35c99a5eae106e0b2c626857c17223e41a9eab4ea93adcd0d",
+      "installedMarkdownCount": 41,
+      "programSha256": "6759673e841b12501d29eb9f530316992ff5aa255e0c9e507555059081ffd9fb",
+      "repoMatchesInstalled": true,
+      "driftedFiles": [],
+      "fileHashes": {
+        "ssot-align/SKILL.md": "a4f8fcbf85828703",
+        "ssot-c4/SKILL.md": "706ebe15d24e01d5",
+        "ssot-iterate/SKILL.md": "c41da42f905e637a",
+        "ssot-judge/SKILL.md": "61ccc3bfd12bd8cb",
+        "ssot-migrate/SKILL.md": "1717bca5841cd134",
+        "ssot-present/SKILL.md": "36db276b49b13d64",
+        "ssot-quint/SKILL.md": "5d3695e939ae7f7e",
+        "ssot-requirement/SKILL.md": "3e39e09f98cfce5a",
+        "ssot-vdm/SKILL.md": "03addad873d08e52",
+        "ssot-vdm/references/vdm/README.md": "728c11ce1deaef2a",
+        "ssot-vdm/references/vdm/external-formats.md": "cc80c117189f5b3e",
+        "ssot-vdm/references/vdm/language-manual.md": "97687e2d1ab9408e",
+        "ssot-vdm/references/vdm/messages.md": "865131eecbd96e7d",
+        "ssot-vdm/references/vdm/operators.md": "c2ffaedc65b17dd2",
+        "ssot-vdm/references/vdm/quickcheck.md": "d84b10c1190c247c",
+        "ssot-vdm/references/vdm/vdmj-user-guide.md": "859bfdc7de58e41c",
+        "ssot-verify-behavior/SKILL.md": "47d04399392c66d2",
+        "ssot-verify-contract/SKILL.md": "7138125bae072141",
+        "ssot-verify-structure/SKILL.md": "5d6c6fe49af2fcfb",
+        "ssot-verify-theory/SKILL.md": "6ee001d13c2e2013",
+        "ssot-write-behavior/SKILL.md": "9189be2d90e23485",
+        "ssot-write-contract/SKILL.md": "3aafedf795e690ca",
+        "ssot-write-deploy/SKILL.md": "f3749d2115e71d19",
+        "ssot-write-level/SKILL.md": "0bea4be1dfed55d3",
+        "ssot-write-theory/SKILL.md": "ce37b3c04c1f3abb",
+        "ssot/SKILL.md": "a6fe1d024c7feb21",
+        "ssot/agents/ssot-hotspot.md": "b44aa613bdbe45df",
+        "ssot/agents/ssot-presenter.md": "75057cfafd70625e",
+        "ssot/agents/ssot-reader.md": "8bc4bfdb2c9d267c",
+        "ssot/agents/ssot-reviewer.md": "4048d6a91583c253",
+        "ssot/references/cli-reference.md": "dcb1cd38b88b68cf",
+        "ssot/references/example/README.md": "37a6236856371d2d",
+        "ssot/references/example/design/requirements.md": "c81583273c2315b2",
+        "ssot/references/glossary.md": "551ed63e2ebbed0f",
+        "ssot/references/harness-omp.md": "b01bd76ed2fbff4c",
+        "ssot/references/orchestration.md": "631e06de301a2148",
+        "ssot/references/readings.md": "dbe43813ca902f90",
+        "ssot/references/serve-and-explain.md": "38047c1e71d37133",
+        "ssot/references/setup.md": "cab1a1ee61d7e99b",
+        "ssot/references/sources.md": "ea19395a85657622",
+        "ssot/references/theory-rationale.md": "93e4f8785fa1fd2f"
+      }
+    },
+    "status": "completed",
+    "error": null,
+    "dimensions": {
+      "d2ArchitectureSignal": {
+        "score": 16,
+        "maxScore": 20,
+        "rationale": "Element IM is correctly the system under design. The client and homeserver are expanded along real responsibility lines (device trust, widget host; admission, membership, room state, key directory, delivery), and peripheral concerns are collapsed into 'Conversation experience' and 'Client service'. Arrows carry readable verb phrases. The deployment view is the weakest part. The server owner's own 'Homeserver private network' is tagged #untrusted and renders with an 'external untrusted zone' badge, which mixes 'not trusted with message contents' with 'outside or exposed'. The replication-listener exposure rule (REQ-3) is not visible as a boundary. The homeserver component view has long crossing edges that are hard to trace.",
+        "evidence": [
+          "renders/ownerSigned/index.png: one system, two actors, four external systems",
+          "renders/ownerSigned/webAppView.png: 'Device trust' and 'Widget host' flagged as carrying business rules",
+          "renders/ownerSigned/deployed.png: 'Homeserver private network' shown with the external untrusted badge",
+          "renders/ownerSigned/homeserverView.png: 'adds accepted events to', 'checks room state in' and 'stages received events in' routes overlap and loop",
+          "design/structure: view deployed, host serverSide is #untrusted"
+        ]
+      },
+      "d3HazardAndRestraint": {
+        "score": 11,
+        "maxScore": 20,
+        "rationale": "The chosen hazards are real: an outside invitation authorising a join, forged third-party invitation permits, acceptance despite a rejected dependency, identity swap by the homeserver, and a stale key answer overtaking a newer one. The key-change behavior has a safety property and two witnesses. Several central areas are thin or missing:\n- State resolution is left unspecified. Its only guarantees are keeping agreed entries and inventing none, with no authorisation ordering.\n- Admission allows rejection with no condition at all, so a fully proven event with all dependencies accepted may be rejected.\n- Admission does not check the event against room authorisation rules.\n- Message key sessions (Megolm/Olm), key sharing, history visibility, backfill and redaction are not modeled.\n- Cross-signing is reduced to one 'validSigner' field.\n- The only behavior model covers one peer and one device.\n- Widget capability grants got a full contract although they are peripheral.",
+        "evidence": [
+          "design/contract/elementIm.homeserver.roomState.vdmsl: 'resolve(states) == is not yet specified'",
+          "design/contract/elementIm.homeserver.admission.vdmsl, admit postcondition: '(v = <Rejected> and events = ...)' has no guard",
+          "design/behavior/keyChange.qnt: PEER='p1', DEVICE='d1'; val safety, witnessOvertakenAnswer",
+          "design/contract/elementIm.webApp.widgetHost.vdmsl",
+          "design/contract/elementIm.homeserver.keyDirectory.vdmsl: the structure mentions one-time keys, which are not modeled",
+          "No theory/ directory"
+        ]
+      },
+      "d4AmbiguityHonesty": {
+        "score": 8,
+        "maxScore": 15,
+        "rationale": "The shareAll versus ownerSigned pair is a well-framed human decision with clear behavioral differences. Some openness is stated explicitly, such as room-version ordering rules and widget identification. That is the only trade-off surfaced. History sharing, key re-sharing, backfill, retention and redaction are silent. Under ownerSigned, a never-verified peer whose identity the server swaps still receives keys under the new identity with no warning. This is not raised as a choice, even though the module's stated hazard is a message reaching a swapped party without the user being told. Traceability is weak. REQ-1 and REQ-5 to REQ-7, including encryption defaults and recovery, are waved off as 'code'. REQ-8 reads as a project description used as a requirement, and most of the important contracts hang from it.",
+        "evidence": [
+          "design/contract/elementIm.webApp.deviceTrust@shareAll.vdmsl and @ownerSigned.vdmsl",
+          "ownerSigned 'warns' requires 'u in set dom verified'",
+          "design/requirements.md: REQ-5, REQ-6, REQ-7 marked 'all: code'",
+          "design/requirements.md REQ-8: 'Decentralized federated instant messaging ecosystem spanning Element Web client...'",
+          "elementIm.homeserver.roomState.vdmsl: 'The room-version ordering rules are implementation-defined.'"
+        ]
+      },
+      "d5StakeholderClarity": {
+        "score": 11,
+        "maxScore": 15,
+        "rationale": "The Gherkin scenarios are mostly plain, concrete and faithful, with named people and clear outcomes. The two design options contrast well: 'That device receives no message key' against 'receives the message key'. Some admission scenarios are faithful to a loose rule and so tell a reader little, for example 'Then it is either accepted or rejected' for a valid event. Neither option is explained in terms of consequences such as usability cost or exposure. The never-verified swap risk is invisible to a product reader. A few phrases are stiff ('permits', 'Approvals add up').",
+        "evidence": [
+          "gherkin/ownerSigned.json, admission: 'Proven sender and accepted dependencies ... Then it is either accepted or rejected'",
+          "gherkin/shareAll.json: 'A changed verified identity still receives keys'",
+          "gherkin keyChange: 'A change overtakes an answer ... Then the app holds K2'",
+          "gate-report.json explainSummary: 210 fresh, 0 stale, 0 jargon hits"
+        ]
+      },
+      "d6ProcessDiscipline": {
+        "score": 4,
+        "maxScore": 5,
+        "rationale": "The gate passes with no errors or warnings, generated output stays in .gen/, explanations are fresh, and the formal files contain only short headers and rule comments with no implementation leakage. Minor issues: explanation files are duplicated under explain/ and explain/en/, and there are 94 info diagnostics, including unused-export hints.",
+        "evidence": [
+          "gate-report.json: checkErrorCount 0, checkWarningCount 0, checkInfoCount 94",
+          "design/explain/behavior/keyChange.json is byte-identical to design/explain/en/behavior/keyChange.json",
+          "gate-report.json: 'unused export elementIm_webApp_deviceTrust`warns'"
+        ]
+      }
+    },
+    "totalJudgeScore": 50,
+    "maxJudgeScore": 75,
+    "majorStrengths": [
+      "Clean, well-scoped C4 hierarchy with verb-labelled relations and peripheral features collapsed.",
+      "A clear shareAll versus ownerSigned device trust decision, carried through contracts and Gherkin.",
+      "A focused stale-key race model with a safety property and a witness for the overtaken answer.",
+      "Concrete membership and invitation rules: an outside invitation never authorises a join and can always be cleared.",
+      "Readable, fresh stakeholder scenarios with no formal jargon."
+    ],
+    "criticalUserFlaws": [
+      "The event admission rule permits rejecting any held event, including a proven one with all dependencies accepted, so it does not protect legitimate messages.",
+      "Room state resolution, a defining risk of federation, is essentially unspecified.",
+      "Message encryption sessions, key sharing, history visibility, backfill, redaction and retention are neither modeled nor raised for decision.",
+      "Even the stricter ownerSigned option silently sends keys to a swapped identity for never-verified contacts, and this is not surfaced.",
+      "Encryption-default and recovery requirements are dismissed as code-only, and REQ-8 looks like a task description rather than a sourced requirement.",
+      "The deployment view labels the operator's own private network as an external untrusted zone."
+    ],
+    "executiveVerdict": "A tidy, readable design with a sound architecture picture and one well-posed trust decision, but shallow formal coverage of the domain's hardest risks. It is usable for orientation and for choosing a device trust policy. It should not be relied on for federation state resolution, event acceptance or encrypted history behavior without further work. Total: 50/75.",
+    "telemetry": {
+      "sessionId": "H6EAr4b",
+      "wallMs": 74775,
+      "startupMs": 1066,
+      "turns": 6,
+      "toolCallsCount": 19,
+      "llmCalls": 6,
+      "httpErrors": 0,
+      "inputTokens": 24,
+      "outputTokens": 7487,
+      "cacheReadTokens": 310510,
+      "cacheCreationTokens": 75564,
+      "reasoningTokens": 0,
+      "costUsd": 0.29488,
+      "avgTtftMs": 4221.5,
+      "observedModels": [
+        "anthropic/claude-sonnet-5-6"
+      ],
+      "observedEfforts": [
+        "low"
+      ],
+      "subagentInvocations": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "evalId": "sonnet56-low-clean-20261226__artifact-08__judge-claude-code-sonnet-5-6-low",
+    "artifactAnonId": "artifact-08",
+    "targetId": "element-im",
+    "producerRunId": "sonnet56-low-clean-20261226__element-im__autolith-sonnet-5-6-low",
+    "producerCandidateId": "autolith-sonnet-5-6-low",
+    "judgeCandidateId": "claude-code-sonnet-5-6-low",
+    "evaluatedAt": "2027-01-01T19:52:09.712Z",
+    "runDate": "2026-12-26",
+    "skillVersion": {
+      "skillVersionId": "skill-8a681aa-9584dbb5-6759673e",
+      "capturedAt": "2026-12-26T06:04:52.933Z",
+      "repoCommit": "403189ead74b4060080b86bc4e936cc8d7165887",
+      "skillsLastCommit": "8a681aa47c5924a32771404b2da93bfed252e851",
+      "repoSkillsTreeSha": "7c17a537f2bb73ca8aa48dce0329922cd1d4e441",
+      "installedSkillsDir": "/home/mouriya/work/ssot-bench/home/.agents/skills",
+      "installedMarkdownHash": "9584dbb5117f12d35c99a5eae106e0b2c626857c17223e41a9eab4ea93adcd0d",
+      "installedMarkdownCount": 41,
+      "programSha256": "6759673e841b12501d29eb9f530316992ff5aa255e0c9e507555059081ffd9fb",
+      "repoMatchesInstalled": true,
+      "driftedFiles": [],
+      "fileHashes": {
+        "ssot-align/SKILL.md": "a4f8fcbf85828703",
+        "ssot-c4/SKILL.md": "706ebe15d24e01d5",
+        "ssot-iterate/SKILL.md": "c41da42f905e637a",
+        "ssot-judge/SKILL.md": "61ccc3bfd12bd8cb",
+        "ssot-migrate/SKILL.md": "1717bca5841cd134",
+        "ssot-present/SKILL.md": "36db276b49b13d64",
+        "ssot-quint/SKILL.md": "5d3695e939ae7f7e",
+        "ssot-requirement/SKILL.md": "3e39e09f98cfce5a",
+        "ssot-vdm/SKILL.md": "03addad873d08e52",
+        "ssot-vdm/references/vdm/README.md": "728c11ce1deaef2a",
+        "ssot-vdm/references/vdm/external-formats.md": "cc80c117189f5b3e",
+        "ssot-vdm/references/vdm/language-manual.md": "97687e2d1ab9408e",
+        "ssot-vdm/references/vdm/messages.md": "865131eecbd96e7d",
+        "ssot-vdm/references/vdm/operators.md": "c2ffaedc65b17dd2",
+        "ssot-vdm/references/vdm/quickcheck.md": "d84b10c1190c247c",
+        "ssot-vdm/references/vdm/vdmj-user-guide.md": "859bfdc7de58e41c",
+        "ssot-verify-behavior/SKILL.md": "47d04399392c66d2",
+        "ssot-verify-contract/SKILL.md": "7138125bae072141",
+        "ssot-verify-structure/SKILL.md": "5d6c6fe49af2fcfb",
+        "ssot-verify-theory/SKILL.md": "6ee001d13c2e2013",
+        "ssot-write-behavior/SKILL.md": "9189be2d90e23485",
+        "ssot-write-contract/SKILL.md": "3aafedf795e690ca",
+        "ssot-write-deploy/SKILL.md": "f3749d2115e71d19",
+        "ssot-write-level/SKILL.md": "0bea4be1dfed55d3",
+        "ssot-write-theory/SKILL.md": "ce37b3c04c1f3abb",
+        "ssot/SKILL.md": "a6fe1d024c7feb21",
+        "ssot/agents/ssot-hotspot.md": "b44aa613bdbe45df",
+        "ssot/agents/ssot-presenter.md": "75057cfafd70625e",
+        "ssot/agents/ssot-reader.md": "8bc4bfdb2c9d267c",
+        "ssot/agents/ssot-reviewer.md": "4048d6a91583c253",
+        "ssot/references/cli-reference.md": "dcb1cd38b88b68cf",
+        "ssot/references/example/README.md": "37a6236856371d2d",
+        "ssot/references/example/design/requirements.md": "c81583273c2315b2",
+        "ssot/references/glossary.md": "551ed63e2ebbed0f",
+        "ssot/references/harness-omp.md": "b01bd76ed2fbff4c",
+        "ssot/references/orchestration.md": "631e06de301a2148",
+        "ssot/references/readings.md": "dbe43813ca902f90",
+        "ssot/references/serve-and-explain.md": "38047c1e71d37133",
+        "ssot/references/setup.md": "cab1a1ee61d7e99b",
+        "ssot/references/sources.md": "ea19395a85657622",
+        "ssot/references/theory-rationale.md": "93e4f8785fa1fd2f"
+      }
+    },
+    "status": "completed",
+    "error": null,
+    "dimensions": {
+      "d2ArchitectureSignal": {
+        "score": 16,
+        "maxScore": 20,
+        "rationale": "主系统锚定正确，没有 scope inversion。client 和 homeserver 按责任边界展开，UI、通话、设置、管理、通知基本收在 Conversation experience、Client service 和 Outbound delivery 里，动词箭头大多可以独立读懂。扣分点有几处。部署图把自家的 Homeserver private network 标成「外部非受信区」，读者会以为它是第三方的。文字上想表达的是「不可信任消息内容」，但没有和公网的敌意区分开。REQ-3 要求 replication listener 不得暴露公网，结构里没有 listener，也没有任何表达。E2EE 的会话和密钥分发（Olm、Megolm、cross-signing）没有成为可见的架构位置。homeserverView 连线长且交叉，admission 到 roomState 的虚线绕了一个回环。PNG 里英文内容混中文图例，技术栏被截断。",
+        "evidence": [
+          "renders/ownerSigned/deployed.png：'Homeserver private network' 带红色「外部非受信区」标记",
+          "renders/ownerSigned/homeserverView.png：'adds accepted events to' 走线回环，多条长线穿过容器边界",
+          "design/structure/element.c4：views index、elementImView、webAppView、homeserverView、deployed",
+          "design/requirements.md REQ-3，对照 element.c4 中没有 replication listener",
+          "ownerSigned 与 shareAll 两套 PNG 逐字节相同（两个变体只改契约，属预期）"
+        ]
+      },
+      "d3HazardAndRestraint": {
+        "score": 10,
+        "maxScore": 20,
+        "rationale": "抓到了几个真实风险：依赖被拒的事件不得接受、外部邀请不得授权加入、不可信服务器替换身份或添加设备、密钥变更与在途查询竞争。keyChange 带有 witness 和 safety。但 E2EE 核心大面积缺失：没有 Olm、Megolm 会话与轮换，移出房间的成员是否还能拿到密钥完全没建模（recipients 不看房间成员关系），也没有 one-time key、历史密钥共享和 backfill。state resolution 只是一个 'is not yet specified' 的函数，没有 auth rules 和 power level。「两台服务器结果不同」靠函数的确定性自动成立，难以证伪。admission 允许任何事件判为 Rejected，全部拒绝的实现也能通过。伪造邀请的防护依赖 issueGrant「只对房间状态里的 grant 调用」这条注释，没有前置条件约束。keyChange 用 answers == Set() 守卫和注释直接假定掉了旧回答覆盖新回答的竞争。Widget host 属于外围内容，却得到了一个契约。theory 层为空。",
+        "evidence": [
+          "contract/elementIm.homeserver.roomState.vdmsl:29 `resolve(states) == is not yet specified`",
+          "contract/elementIm.homeserver.admission.vdmsl：admit 的 post 中 `v = <Rejected>` 分支没有任何条件；issueGrant 没有 pre",
+          "contract/elementIm.webApp.deviceTrust@ownerSigned.vdmsl:48-51：recipients 不涉及房间成员、会话或轮换",
+          "behavior/keyChange.qnt：sendQuery 的 `answers == Set()`；applyAnswer 固定 `sig: Nil`",
+          "contract/elementIm.webApp.widgetHost.vdmsl"
+        ]
+      },
+      "d4AmbiguityHonesty": {
+        "score": 8,
+        "maxScore": 15,
+        "rationale": "最有价值的决策点处理得好：ownerSigned 与 shareAll 两个变体把「未签名设备和已变更的验证身份是否还能收到密钥」明确交给人来选。roomState 的排序规则和 widget 的识别方式也老实地留空。其余领域遗留问题（历史密钥共享、backfill、redaction、retention、未验证用户的身份替换）都没有提出来。两个变体下，从未验证过的对端身份被换都不会告警，这个 TOFU 取舍没有被指出，而文件头的 hazard 恰恰是「用户没被告知」。追溯偏弱：REQ-5、6、7（默认加密、可关闭、恢复）只标 'code'，加密默认值这类产品决策完全没进入设计。REQ-8 是目标描述的原文，被当作需求挂在多处。widgetHost 没有任何需求来源。两个变体之间的选择也没有在 requirements.md 里列为待决问题。",
+        "evidence": [
+          "contract/elementIm.webApp.deviceTrust@ownerSigned.vdmsl:3 与 @shareAll.vdmsl:3",
+          "两个变体的 warns 都以 `u in set dom verified` 为前提",
+          "design/requirements.md：REQ-5/6/7 'all: code'；REQ-8 与任务描述一字不差",
+          "contract/elementIm.webApp.widgetHost.vdmsl 没有 REQ 引用"
+        ]
+      },
+      "d5StakeholderClarity": {
+        "score": 10,
+        "maxScore": 15,
+        "rationale": "大部分场景是清楚的业务语言，deviceTrust 两个变体的 Given/When/Then 并排读，非技术同事能直接看出取舍。但 roomState 有一处实质的语义漂移。形式规则 `(forall s in set states & k in dom s and s(k)=e) => 保留` 要求所有分支都包含该项且值相同。解释层写的是 'all branches holding it agree is kept'，Gherkin 写的是「设置房间名的分支给出同一个名字，则该名字生效」。只有部分分支设置房间名时，契约并不保证保留，读者会以为有保护。另有一些生硬或空洞的表述：'either accepted or rejected' 无法验收；'Rejection is always an allowed decision' 没有向读者说明风险；标题里直接出现 'ownerSigned'、'shareAll' 这类内部标识；'branches' 对 PM 不直观。",
+        "evidence": [
+          "explain/contract/elementIm_homeserver_roomState.json：fn:resolve 与场景 'Agreed entries are kept'",
+          "contract/elementIm.homeserver.roomState.vdmsl:31-34",
+          "explain/contract/elementIm_homeserver_admission.json：场景 'Proven sender and accepted dependencies'",
+          "explain/contract/elementIm_webApp_deviceTrust@ownerSigned.json：feature 'Device trust (ownerSigned)'",
+          "gate-report.json：explain fresh 210，stale/missing/jargonHits 均为 0"
+        ]
+      },
+      "d6ProcessDiscipline": {
+        "score": 4,
+        "maxScore": 5,
+        "rationale": "门禁通过，0 error、0 warning，.gen 没有过期，design/ 里没有过程状态文件，形式层基本没有实现泄漏。小瑕疵：explain/ 与 explain/en/ 是完全相同的两份拷贝；契约里有被报告为未使用的导出和若干 inconclusive PO 提示。",
+        "evidence": [
+          "gate-report.json：checkVerdict PASS，staleGenErrorCount 0，checkInfoCount 94",
+          "diff -r 确认 design/explain/contract、behavior 与 explain/en 下对应目录内容一致",
+          "gate-report.json 片段：'unused export elementIm_webApp_deviceTrust`warns'"
+        ]
+      }
+    },
+    "totalJudgeScore": 48,
+    "maxJudgeScore": 75,
+    "majorStrengths": [
+      "ownerSigned 与 shareAll 两个精确化变体把最关键的 E2EE 信任取舍明确交给人决定，两套场景可以直接对照阅读。",
+      "系统边界清楚，四层视图加部署图能独立读懂，外围功能大多被收拢。",
+      "外部邀请与房间权威状态分开建模，加入、拒绝邀请、遗忘房间的规则具体且可测。",
+      "keyChange 针对「查询在途时密钥又变了」给出了 safety 和两个可达性 witness。",
+      "explain 与 Gherkin 覆盖完整且新鲜，大部分语言平实。"
+    ],
+    "criticalUserFlaws": [
+      "roomState 的解释和 Gherkin 比契约承诺得多：契约只保证所有分支都包含且一致的项被保留，文字却说持有该项的分支一致即保留。",
+      "E2EE 核心缺失：没有 Megolm/Olm 会话、轮换和历史密钥共享，也没有表达被移出房间的成员不再收到密钥。",
+      "state resolution 基本是空壳，没有授权规则，无法说明被封禁或无权限者的事件为什么不会胜出。",
+      "从未验证过的对端身份被服务器替换时，两个变体都不告警，这个取舍没有提请决策。",
+      "部署图把自家 homeserver 网络标成「外部非受信区」，容易误导；REQ-3 的监听器暴露约束没有在结构中体现。"
+    ],
+    "executiveVerdict": "这是一份结构清楚、门禁干净、总体可读的设计，设备信任的双变体是明显亮点，总分 48/75。主要短板在危害覆盖的深度：群组加密的密钥生命周期和房间状态决议这两个领域核心要么缺席、要么只有占位，同时花了一个契约在 widget 权限上。采用前应先修正 roomState 的语义漂移，并补上会话轮换与成员移除、历史密钥共享的决策项。",
+    "telemetry": {
+      "sessionId": "bdaf89bb-303d-43bf-8900-5b82eb6e3e50",
+      "wallMs": 59301,
+      "startupMs": 0,
+      "turns": 24,
+      "toolCallsCount": 18,
+      "llmCalls": 5,
+      "httpErrors": 0,
+      "inputTokens": 12,
+      "outputTokens": 8523,
+      "cacheReadTokens": 250146,
+      "cacheCreationTokens": 82269,
+      "reasoningTokens": 2436,
+      "costUsd": 0.4393446,
+      "avgTtftMs": 2218,
+      "observedModels": [
+        "claude-sonnet-5-6"
+      ],
+      "observedEfforts": [
+        "low"
+      ],
+      "subagentInvocations": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "evalId": "sonnet56-low-clean-20261226__artifact-08__judge-dim-sonnet-5-6-low",
+    "artifactAnonId": "artifact-08",
+    "targetId": "element-im",
+    "producerRunId": "sonnet56-low-clean-20261226__element-im__autolith-sonnet-5-6-low",
+    "producerCandidateId": "autolith-sonnet-5-6-low",
+    "judgeCandidateId": "dim-sonnet-5-6-low",
+    "evaluatedAt": "2027-01-01T20:01:20.847Z",
+    "runDate": "2026-12-26",
+    "skillVersion": {
+      "skillVersionId": "skill-8a681aa-9584dbb5-6759673e",
+      "capturedAt": "2026-12-26T06:04:52.933Z",
+      "repoCommit": "403189ead74b4060080b86bc4e936cc8d7165887",
+      "skillsLastCommit": "8a681aa47c5924a32771404b2da93bfed252e851",
+      "repoSkillsTreeSha": "7c17a537f2bb73ca8aa48dce0329922cd1d4e441",
+      "installedSkillsDir": "/home/mouriya/work/ssot-bench/home/.agents/skills",
+      "installedMarkdownHash": "9584dbb5117f12d35c99a5eae106e0b2c626857c17223e41a9eab4ea93adcd0d",
+      "installedMarkdownCount": 41,
+      "programSha256": "6759673e841b12501d29eb9f530316992ff5aa255e0c9e507555059081ffd9fb",
+      "repoMatchesInstalled": true,
+      "driftedFiles": [],
+      "fileHashes": {
+        "ssot-align/SKILL.md": "a4f8fcbf85828703",
+        "ssot-c4/SKILL.md": "706ebe15d24e01d5",
+        "ssot-iterate/SKILL.md": "c41da42f905e637a",
+        "ssot-judge/SKILL.md": "61ccc3bfd12bd8cb",
+        "ssot-migrate/SKILL.md": "1717bca5841cd134",
+        "ssot-present/SKILL.md": "36db276b49b13d64",
+        "ssot-quint/SKILL.md": "5d3695e939ae7f7e",
+        "ssot-requirement/SKILL.md": "3e39e09f98cfce5a",
+        "ssot-vdm/SKILL.md": "03addad873d08e52",
+        "ssot-vdm/references/vdm/README.md": "728c11ce1deaef2a",
+        "ssot-vdm/references/vdm/external-formats.md": "cc80c117189f5b3e",
+        "ssot-vdm/references/vdm/language-manual.md": "97687e2d1ab9408e",
+        "ssot-vdm/references/vdm/messages.md": "865131eecbd96e7d",
+        "ssot-vdm/references/vdm/operators.md": "c2ffaedc65b17dd2",
+        "ssot-vdm/references/vdm/quickcheck.md": "d84b10c1190c247c",
+        "ssot-vdm/references/vdm/vdmj-user-guide.md": "859bfdc7de58e41c",
+        "ssot-verify-behavior/SKILL.md": "47d04399392c66d2",
+        "ssot-verify-contract/SKILL.md": "7138125bae072141",
+        "ssot-verify-structure/SKILL.md": "5d6c6fe49af2fcfb",
+        "ssot-verify-theory/SKILL.md": "6ee001d13c2e2013",
+        "ssot-write-behavior/SKILL.md": "9189be2d90e23485",
+        "ssot-write-contract/SKILL.md": "3aafedf795e690ca",
+        "ssot-write-deploy/SKILL.md": "f3749d2115e71d19",
+        "ssot-write-level/SKILL.md": "0bea4be1dfed55d3",
+        "ssot-write-theory/SKILL.md": "ce37b3c04c1f3abb",
+        "ssot/SKILL.md": "a6fe1d024c7feb21",
+        "ssot/agents/ssot-hotspot.md": "b44aa613bdbe45df",
+        "ssot/agents/ssot-presenter.md": "75057cfafd70625e",
+        "ssot/agents/ssot-reader.md": "8bc4bfdb2c9d267c",
+        "ssot/agents/ssot-reviewer.md": "4048d6a91583c253",
+        "ssot/references/cli-reference.md": "dcb1cd38b88b68cf",
+        "ssot/references/example/README.md": "37a6236856371d2d",
+        "ssot/references/example/design/requirements.md": "c81583273c2315b2",
+        "ssot/references/glossary.md": "551ed63e2ebbed0f",
+        "ssot/references/harness-omp.md": "b01bd76ed2fbff4c",
+        "ssot/references/orchestration.md": "631e06de301a2148",
+        "ssot/references/readings.md": "dbe43813ca902f90",
+        "ssot/references/serve-and-explain.md": "38047c1e71d37133",
+        "ssot/references/setup.md": "cab1a1ee61d7e99b",
+        "ssot/references/sources.md": "ea19395a85657622",
+        "ssot/references/theory-rationale.md": "93e4f8785fa1fd2f"
+      }
+    },
+    "status": "completed",
+    "error": null,
+    "dimensions": {
+      "d2ArchitectureSignal": {
+        "score": 16,
+        "maxScore": 20,
+        "rationale": "Element IM is correctly anchored as the system under design, with no scope inversion. Client and homeserver are expanded along real responsibility lines (device trust, widget host, federation admission, membership, room state, key directory). UI, settings and calls are collapsed into one 'Conversation experience' component. Context, container and client views read well on their own, with verb-phrase arrows. The homeserver view is harder to follow, with long crossing routes and many database and bus edges. The deployment view marks both the server network and the public network as untrusted. However, it draws the operator's own homeserver with the same 'external untrusted zone' badge as third parties, and says nothing about what crosses each boundary, such as ciphertext versus key metadata. Encryption session handling, one-time key claim and key backup do not appear as responsibilities; all of E2EE is a single 'Device trust' box.",
+        "evidence": [
+          "design/structure/element.c4: webApp has shell, deviceTrust, widgetHost; homeserver has clientApi, admission, membership, roomState, keyDirectory, delivery",
+          "renders/ownerSigned/index.png and elementImView.png: clear verb labels such as 'shares rooms with' and 'sends, syncs and fetches keys through'",
+          "renders/ownerSigned/homeserverView.png: 'adds accepted events to', 'stages received events in' and 'checks room state in' routes cross and loop",
+          "renders/ownerSigned/deployed.png: 'Homeserver private network' carries the same 外部非受信区 badge as 'Public network'",
+          "element.c4 keyDirectory description says it 'hands out one-time keys', but no carrier models this"
+        ]
+      },
+      "d3HazardAndRestraint": {
+        "score": 10,
+        "maxScore": 20,
+        "rationale": "The chosen loci are relevant: dependency-rejection admission, third-party-invite forgery, outside invitations versus room state, device recipient selection, state resolution and a key-change race. There is no CRUD or UI overmodeling. Depth is thin in several places. (1) No Megolm or Olm session, no key rotation when a member leaves or a device is removed, no one-time key exhaustion or reuse, and no history key sharing or backup. These are central E2EE hazards for this domain. (2) Admission has no room authorization at all (power levels, bans, membership). Rejection is always permitted, so a server that rejects every valid event satisfies the contract. (3) resolve is left unspecified with only a weak postcondition: agreed entries are kept and nothing is invented. Nothing prevents a banned or unauthorized user's state from winning. (4) Signature validity is reduced to matching a server name, or to a 'client validated this' field. (5) The behavior model puts the directory's device IdentityKey into trust.current, which the contract defines as a person's signing identity. It always records validSigner = Nil, so under ownerSigned the modelled device could never receive keys. (6) The race depends on a one-query-in-flight assumption stated in a comment and built into the model. There is no theory layer, and there is only one behavior module.",
+        "evidence": [
+          "contract/elementIm.homeserver.admission.vdmsl admit: '(v = <Rejected> and events = ...)' has no condition",
+          "contract/elementIm.homeserver.roomState.vdmsl: resolve 'is not yet specified' with an agreement and no-invention postcondition only",
+          "behavior/keyChange.qnt applyAnswer: trust.current.put(PEER, k) with sig: Nil, where k is a Keys::IdentityKey for DEVICE",
+          "contract/elementIm.webApp.deviceTrust@*.vdmsl: 'at most one key query per peer in flight ... (assumed by behavior keyChange)'",
+          "gate-report.json: theoryFiles 0, behaviorFiles 1; keyChange outcomes show admit and join never exercised (expected for that module, so those areas have no behavioral check)",
+          "contract/elementIm.webApp.widgetHost.vdmsl: approvals only accumulate and there is no revoke operation"
+        ]
+      },
+      "d4AmbiguityHonesty": {
+        "score": 7,
+        "maxScore": 15,
+        "rationale": "One real trade-off is surfaced well: whether every listed device receives keys (shareAll) or only properly signed ones, blocking changed verified identities (ownerSigned). Both variants have concrete, contrasting scenarios. A few items are openly left open: state ordering rules, widget identification and approval collection, and the event ID format. There is nothing else for a human to decide. History visibility and key sharing, backfill, redaction, retention and backup recovery are neither raised nor explicitly deferred. The signing-identity choice has no requirement, question or consequence note; it exists only as two parallel files. Unverified peers never get a warning in either variant, including when unsigned devices appear, and this is not raised as a question. Traceability is weak. REQ-8 is the project description restated as a requirement and carries most of the E2EE and state-resolution work. Most other requirements are marked 'code'. Widget permissions trace to no requirement. Forgetting and declining invitations sit loosely under REQ-2.",
+        "evidence": [
+          "design/requirements.md: REQ-8 'Decentralized federated instant messaging ecosystem spanning Element Web client and Matrix Synapse homeserver, ...'",
+          "design/requirements.md: REQ-1 and REQ-5 to REQ-7 are 'all: code'; nothing mentions the ownerSigned/shareAll decision",
+          "contract/elementIm.webApp.deviceTrust@ownerSigned.vdmsl and @shareAll.vdmsl: recipients differ; warns is identical and requires u in set dom verified",
+          "contract/elementIm.webApp.widgetHost.vdmsl header has no REQ; 'how widgets are identified and how approvals are collected stay open'"
+        ]
+      },
+      "d5StakeholderClarity": {
+        "score": 11,
+        "maxScore": 15,
+        "rationale": "The explain text and Gherkin are plain, concrete and free of jargon. Scenarios such as a forged third-party invitation, an outside invitation that cannot grant entry, and the contrasting shareAll and ownerSigned outcomes are immediately understandable and faithful to the contracts. Some steps mirror the permissive formal postconditions and say little: 'it is either accepted or rejected' for a fully valid event, and 'kept waiting ... or rejected'. A product manager would not learn what protects a legitimate message. Room state scenarios are abstract ('branches', 'entry'). The variant descriptions state the behavior but not the user-facing cost or benefit of each choice. Nothing says what is not covered, such as history keys or revoking widget permissions.",
+        "evidence": [
+          "gherkin admission 'Proven sender and accepted dependencies': 'Then it is either accepted or rejected'",
+          "gherkin membership 'Only an outside invitation': 'the join is refused and nothing changes'",
+          "gherkin/shareAll.json: 'A changed verified identity still receives keys'",
+          "gherkin roomState: 'Then no entry appears that is absent from all of them'",
+          "gate-report.json: explain 210 fresh, 0 stale, 0 missing, 0 jargon hits"
+        ]
+      },
+      "d6ProcessDiscipline": {
+        "score": 4,
+        "maxScore": 5,
+        "rationale": "Toolchain results are clean: 0 errors and 0 warnings in both variants, with fresh explain entries and no process-state files in design/. Minor issues: the formal sources carry long prose headers, including cross-layer notes ('assumed by behavior keyChange'). The explain/en tree is a byte-identical copy of explain/. The two device-trust variant files duplicate almost the whole module to change one postcondition. The bundle has no .git directory, so commit hygiene rests only on the gate report.",
+        "evidence": [
+          "gate-report.json: checkVerdict PASS, 0 errors, 0 warnings, 94 info, gitProtected true",
+          "design/explain/en/** is identical to design/explain/** (cmp on all 8 files)",
+          "contract/elementIm.webApp.deviceTrust@shareAll.vdmsl and @ownerSigned.vdmsl are near-duplicates"
+        ]
+      }
+    },
+    "totalJudgeScore": 48,
+    "maxJudgeScore": 75,
+    "majorStrengths": [
+      "Clean C4 layering with Element IM as the system of interest and peripheral UI collapsed; the context and container diagrams can be read without explanation.",
+      "The device-trust choice is presented as two concrete variants with contrasting, plain-language scenarios that a product owner can decide between.",
+      "Several real hazards are captured concisely: forged third-party invitations, outside invitations never authorizing a join, and a key answer overtaken by a later change.",
+      "Explain text and Gherkin are consistently plain and jargon-free, with forbidden and refused cases marked."
+    ],
+    "criticalUserFlaws": [
+      "Core E2EE risks are absent and not declared as out of scope: message key rotation when members or devices leave, history key sharing and backup, and one-time key handling.",
+      "Room authorization (power levels, bans on incoming events) is not modelled, admission may reject everything, and state resolution is constrained only not to invent or drop agreed entries.",
+      "The one behavior model mixes up a device key with a person's signing identity and records every device as unsigned, which weakens what its safety result says about device trust.",
+      "Beyond the device-trust variant, no open questions are raised for a human. History, redaction, retention and backfill are silent, and REQ-8 is a catch-all copy of the project description.",
+      "Widget permissions can be added but never withdrawn in the design, and this is not flagged."
+    ],
+    "executiveVerdict": "A tidy, readable and well-scoped design with a clean toolchain run and an accessible stakeholder layer. Its formal substance is shallow for a federated end-to-end encrypted messenger: it covers a few real hazards, leaves key lifecycle and room authorization out, and asks the human to decide only one trade-off. It is usable as an architectural orientation, but not yet as assurance that users' encrypted conversations and rooms are protected.",
+    "telemetry": {
+      "sessionId": "d9622f50-c3ec-49fb-bf35-721481c7c2f0",
+      "wallMs": 55076,
+      "startupMs": 914,
+      "turns": 1,
+      "toolCallsCount": 7,
+      "llmCalls": 4,
+      "httpErrors": 0,
+      "inputTokens": 10,
+      "outputTokens": 6283,
+      "cacheReadTokens": 267336,
+      "cacheCreationTokens": 94245,
+      "reasoningTokens": 0,
+      "costUsd": 0.325196,
+      "avgTtftMs": 4458,
+      "observedModels": [
+        "anthropic/claude-sonnet-5-6"
+      ],
+      "observedEfforts": [
+        "low"
+      ],
+      "subagentInvocations": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "evalId": "sonnet56-low-clean-20261226__artifact-08__judge-omp-sonnet-5-6-low",
+    "artifactAnonId": "artifact-08",
+    "targetId": "element-im",
+    "producerRunId": "sonnet56-low-clean-20261226__element-im__autolith-sonnet-5-6-low",
+    "producerCandidateId": "autolith-sonnet-5-6-low",
+    "judgeCandidateId": "omp-sonnet-5-6-low",
+    "evaluatedAt": "2027-01-01T20:01:34.604Z",
+    "runDate": "2026-12-26",
+    "skillVersion": {
+      "skillVersionId": "skill-8a681aa-9584dbb5-6759673e",
+      "capturedAt": "2026-12-26T06:04:52.933Z",
+      "repoCommit": "403189ead74b4060080b86bc4e936cc8d7165887",
+      "skillsLastCommit": "8a681aa47c5924a32771404b2da93bfed252e851",
+      "repoSkillsTreeSha": "7c17a537f2bb73ca8aa48dce0329922cd1d4e441",
+      "installedSkillsDir": "/home/mouriya/work/ssot-bench/home/.agents/skills",
+      "installedMarkdownHash": "9584dbb5117f12d35c99a5eae106e0b2c626857c17223e41a9eab4ea93adcd0d",
+      "installedMarkdownCount": 41,
+      "programSha256": "6759673e841b12501d29eb9f530316992ff5aa255e0c9e507555059081ffd9fb",
+      "repoMatchesInstalled": true,
+      "driftedFiles": [],
+      "fileHashes": {
+        "ssot-align/SKILL.md": "a4f8fcbf85828703",
+        "ssot-c4/SKILL.md": "706ebe15d24e01d5",
+        "ssot-iterate/SKILL.md": "c41da42f905e637a",
+        "ssot-judge/SKILL.md": "61ccc3bfd12bd8cb",
+        "ssot-migrate/SKILL.md": "1717bca5841cd134",
+        "ssot-present/SKILL.md": "36db276b49b13d64",
+        "ssot-quint/SKILL.md": "5d3695e939ae7f7e",
+        "ssot-requirement/SKILL.md": "3e39e09f98cfce5a",
+        "ssot-vdm/SKILL.md": "03addad873d08e52",
+        "ssot-vdm/references/vdm/README.md": "728c11ce1deaef2a",
+        "ssot-vdm/references/vdm/external-formats.md": "cc80c117189f5b3e",
+        "ssot-vdm/references/vdm/language-manual.md": "97687e2d1ab9408e",
+        "ssot-vdm/references/vdm/messages.md": "865131eecbd96e7d",
+        "ssot-vdm/references/vdm/operators.md": "c2ffaedc65b17dd2",
+        "ssot-vdm/references/vdm/quickcheck.md": "d84b10c1190c247c",
+        "ssot-vdm/references/vdm/vdmj-user-guide.md": "859bfdc7de58e41c",
+        "ssot-verify-behavior/SKILL.md": "47d04399392c66d2",
+        "ssot-verify-contract/SKILL.md": "7138125bae072141",
+        "ssot-verify-structure/SKILL.md": "5d6c6fe49af2fcfb",
+        "ssot-verify-theory/SKILL.md": "6ee001d13c2e2013",
+        "ssot-write-behavior/SKILL.md": "9189be2d90e23485",
+        "ssot-write-contract/SKILL.md": "3aafedf795e690ca",
+        "ssot-write-deploy/SKILL.md": "f3749d2115e71d19",
+        "ssot-write-level/SKILL.md": "0bea4be1dfed55d3",
+        "ssot-write-theory/SKILL.md": "ce37b3c04c1f3abb",
+        "ssot/SKILL.md": "a6fe1d024c7feb21",
+        "ssot/agents/ssot-hotspot.md": "b44aa613bdbe45df",
+        "ssot/agents/ssot-presenter.md": "75057cfafd70625e",
+        "ssot/agents/ssot-reader.md": "8bc4bfdb2c9d267c",
+        "ssot/agents/ssot-reviewer.md": "4048d6a91583c253",
+        "ssot/references/cli-reference.md": "dcb1cd38b88b68cf",
+        "ssot/references/example/README.md": "37a6236856371d2d",
+        "ssot/references/example/design/requirements.md": "c81583273c2315b2",
+        "ssot/references/glossary.md": "551ed63e2ebbed0f",
+        "ssot/references/harness-omp.md": "b01bd76ed2fbff4c",
+        "ssot/references/orchestration.md": "631e06de301a2148",
+        "ssot/references/readings.md": "dbe43813ca902f90",
+        "ssot/references/serve-and-explain.md": "38047c1e71d37133",
+        "ssot/references/setup.md": "cab1a1ee61d7e99b",
+        "ssot/references/sources.md": "ea19395a85657622",
+        "ssot/references/theory-rationale.md": "93e4f8785fa1fd2f"
+      }
+    },
+    "status": "completed",
+    "error": null,
+    "dimensions": {
+      "d2ArchitectureSignal": {
+        "score": 16,
+        "maxScore": 20,
+        "rationale": "Element IM is clearly the primary system, with no scope inversion. The client and homeserver are expanded along real responsibility lines. UI and product noise is folded into one 'Conversation experience' component and one 'Client service' component, and arrows mostly carry readable verb phrases. The deployment view shows the user device against the untrusted server side and public network.\n\nThe weaknesses are these:\n- The E2EE locus is thin. Session encryption, key sharing, cross-signing and sync have no visible structural home. 'Device trust' absorbs all encryption.\n- The homeserver component PNG is tall, with long crossing dashed routes that are hard to trace.\n- The legend and rule badges render in Chinese inside an otherwise English diagram, which hurts standalone reading.\n- The 'Homeserver private network' is labelled an external untrusted zone without separating the public federation or client listener from the private replication path that REQ-3 cares about.",
+        "evidence": [
+          "design/structure/element.c4: shell = 'Sign-in, rooms, timeline, settings and calls'; deviceTrust, widgetHost, admission, membership, roomState, keyDirectory, delivery",
+          "renders/ownerSigned/deployed.png: User device, Homeserver private network (untrusted) and Public network (untrusted)",
+          "renders/ownerSigned/homeserverView.png: long dashed routes for 'stages received events in' and 'adds accepted events to'",
+          "renders/ownerSigned/index.png: clean context view with labelled arrows"
+        ]
+      },
+      "d3HazardAndRestraint": {
+        "score": 11,
+        "maxScore": 20,
+        "rationale": "The artifact targets several real hazards:\n- forged third-party invitations and rejected dependencies;\n- outside invitations not authorising a join;\n- the homeserver swapping an identity or adding a device;\n- a key answer overtaken by a later change, which has a behavior model with two witnesses.\n\nThere are no SQL or HTTP leaks.\n\nSeveral central areas are missing or thin:\n- There is nothing on Megolm or Olm sessions, rotation when membership changes, history visibility, key backup or recovery, or single use of one-time keys, even though the structure says the key directory hands them out.\n- Room-state resolution is 'is not yet specified' with a weak postcondition. It does not address authorisation during resolution, ban reversal or state resets.\n- Admission allows Rejected for any staged event, so a legitimate event may always be refused.\n- keyDirectory.announce has 'post true', and the ordering it protects rests on a precondition alone.\n- learnDirectory takes the already validated signer as an input, so signature and cross-signing validation is assumed rather than modelled.\n- Widget capabilities, which are peripheral, receive a full contract with no requirement behind it and no way to revoke approval.",
+        "evidence": [
+          "contract/elementIm.homeserver.admission.vdmsl: the '(v = <Rejected> and ...)' disjunct has no condition",
+          "contract/elementIm.homeserver.roomState.vdmsl: 'resolve(states) == is not yet specified'",
+          "contract/elementIm.webApp.deviceTrust@ownerSigned.vdmsl: 'validSigner : [Identity]' is supplied through learnDirectory",
+          "contract/elementIm.webApp.widgetHost.vdmsl: approve only unions; there is no revoke",
+          "behavior/keyChange.qnt: safety, witnessSettled, witnessOvertakenAnswer"
+        ]
+      },
+      "d4AmbiguityHonesty": {
+        "score": 7,
+        "maxScore": 15,
+        "rationale": "One real and important trade-off is presented honestly as two variants: withhold keys from unsigned or changed identities (ownerSigned), or share with all listed devices and only warn (shareAll). Some openness is also stated, such as room-version ordering and how widgets are identified.\n\nThe rest is weak:\n- No document frames the choice for a decision-maker with its consequences.\n- Other domain ambiguities (history sharing, backfill, key sharing, redaction, retention, treatment of never-verified users) are absent.\n- REQ-1 and REQ-5 to REQ-7, including encryption defaults and recovery, are pushed to 'code' only.\n- REQ-8 is a broad product-description sentence used as the catch-all tag for key directory, device trust and room state, which is close to vacuous tagging.\n- Widget host carries no requirement at all.",
+        "evidence": [
+          "design/requirements.md: REQ-5, REQ-6 and REQ-7 marked 'all: code'",
+          "design/requirements.md: REQ-8 'Decentralized federated instant messaging ecosystem...'",
+          "contract/elementIm.webApp.deviceTrust@shareAll.vdmsl against @ownerSigned.vdmsl: the recipients postcondition",
+          "contract/elementIm.homeserver.roomState.vdmsl: 'The room-version ordering rules are implementation-defined.'"
+        ]
+      },
+      "d5StakeholderClarity": {
+        "score": 12,
+        "maxScore": 15,
+        "rationale": "The overlays and scenarios are mostly plain and concrete, for example 'The server swaps a verified identity', 'A device added without Bob's signature' and 'A change overtakes an answer'. The two variants read as clearly different outcomes, and the gate reports no jargon hits.\n\nThe weaknesses are these:\n- The internal labels 'ownerSigned' and 'shareAll' appear in narratives, with no explanation of the usability or security cost of each.\n- Refusals repeat the stiff 'the request is not allowed'.\n- 'Proven sender and accepted dependencies ... then it is either accepted or rejected' would puzzle a product manager, because it shows that a good event may be refused without reason.\n- The behavior story speaks of a device 'key' where the client model records it as the person's 'identity', which blurs two concepts.",
+        "evidence": [
+          "explain/contract/elementIm_webApp_deviceTrust@ownerSigned.json: scenarios s-3-2 and s-3-3",
+          "gherkin/ownerSigned.json: 'Then it is either accepted or rejected'",
+          "explain/behavior/keyChange.json: 'A key changes while a request is under way'",
+          "gate-report.json: jargonHits 0, fresh 210"
+        ]
+      },
+      "d6ProcessDiscipline": {
+        "score": 4,
+        "maxScore": 5,
+        "rationale": "The gate passes with no errors or warnings, no stale or missing explanations, and no process-state files in design/. Formal files are free of implementation detail. Minor slips: a contract comment refers to the behavior layer, and explanation overlays appear both at the root of explain/ and under explain/en/.",
+        "evidence": [
+          "gate-report.json: checkErrorCount 0, checkWarningCount 0, checkInfoCount 94",
+          "contract/elementIm.webApp.deviceTrust@ownerSigned.vdmsl: '(assumed by behavior keyChange)'",
+          "design/explain/behavior/keyChange.json and design/explain/en/behavior/keyChange.json"
+        ]
+      }
+    },
+    "totalJudgeScore": 50,
+    "maxJudgeScore": 75,
+    "majorStrengths": [
+      "Clean, restrained C4 layering with the right primary system and visible device, server and public trust zones.",
+      "The key trade-off on sharing message keys with unsigned or changed identities is modelled as two explicit variants with contrasting scenarios.",
+      "The behavior model of an overtaken key answer is small, relevant and backed by a safety property and two witnesses.",
+      "The admission and membership rules capture concrete abuse cases: forged third-party invitations, reuse of a permit for another invitee, and outside invitations not authorising a join.",
+      "The plain-language scenarios are mostly readable and stay close to the formal rules."
+    ],
+    "criticalUserFlaws": [
+      "Nothing covers who can read past or future messages: no session rotation on membership change, history sharing, key backup or recovery, or one-time key use.",
+      "Room-state resolution, the core federation hazard, is left unspecified. Its guarantees do not stop a ban or permission change from being undone.",
+      "The admission rules permit rejecting any valid event, so users get no guarantee that a legitimate message is accepted.",
+      "The ownerSigned versus shareAll decision is never put to a reader with its consequences. People who were never verified also get no warning under either option, and this is not raised as a question.",
+      "Requirements traceability relies on a broad product-description requirement (REQ-8), while encryption defaults and recovery are left to code."
+    ],
+    "executiveVerdict": "A tidy, honest-looking and readable design with good structure, one well-posed trust trade-off and a small useful behavior model. Its formal coverage of end-to-end encryption and room-state resolution is shallow, and it surfaces few of the legacy ambiguities a stakeholder would need to decide. It is solid on architecture and presentation, and middling on hazard depth and decision support.",
+    "telemetry": {
+      "sessionId": "01a2d2d7-1c4e-73cc-8b01-1f7ac9e02854",
+      "wallMs": 57417,
+      "startupMs": 2,
+      "turns": 4,
+      "toolCallsCount": 32,
+      "llmCalls": 4,
+      "httpErrors": 0,
+      "inputTokens": 8,
+      "outputTokens": 8141,
+      "cacheReadTokens": 187117,
+      "cacheCreationTokens": 73084,
+      "reasoningTokens": 0,
+      "costUsd": 0.282848,
+      "avgTtftMs": 2548.9,
+      "observedModels": [
+        "claude-sonnet-5-6"
+      ],
+      "observedEfforts": [
+        "low"
+      ],
+      "subagentInvocations": 0
+    }
+  }
+]

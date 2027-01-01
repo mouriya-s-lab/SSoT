@@ -1,0 +1,162 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "elementIm_homeserver_roomState",
+  "items": {
+    "field:rooms": {
+      "version": "sha256:9e497a6084d04a33",
+      "title": "Rooms by ID",
+      "description": "Each room's event graph record, keyed by room ID."
+    },
+    "fn:law_conflictingKeyIsWithheld": {
+      "version": "sha256:aba84adffd47f2fa",
+      "title": "Conflicting state keys are left out",
+      "description": "When two room state entry sets assign different events to the same state key, that state key is omitted from the merge result."
+    },
+    "fn:law_mergeCommutative": {
+      "version": "sha256:bbb34b72d768416e",
+      "title": "Merging room state does not depend on order",
+      "description": "Merging two room state entry sets gives the same result whichever set comes first."
+    },
+    "fn:law_mergeIdempotent": {
+      "version": "sha256:1da36bf126295be6",
+      "title": "Merging room state with itself changes nothing",
+      "description": "Merging a room state entry set with itself returns the same entries."
+    },
+    "fn:law_unconflictedKeyIsKept": {
+      "version": "sha256:8aad44f1bac49333",
+      "title": "Agreeing or one-sided state keys are kept",
+      "description": "When a state key appears on only one side or both sides assign it the same event, that state key is kept in the merge result."
+    },
+    "fn:memberOf": {
+      "version": "sha256:016a95bb1f3fec69",
+      "title": "Membership of a user",
+      "description": "Return a user's membership status in a room, treating users not listed as having left."
+    },
+    "fn:mergeMembers": {
+      "version": "sha256:de99c5e01885279d",
+      "title": "Merge member lists",
+      "description": "Combine two member lists: keep entries present in only one side and entries both sides agree on, and omit any user whose membership differs between the two sides."
+    },
+    "fn:mergeState": {
+      "version": "sha256:f629a1e66bc7ec6a",
+      "title": "Merge room state entries",
+      "description": "Combine two room state entries: keep entries present in only one side and entries both sides agree on, and omit any state key where the two sides name different events."
+    },
+    "fn:permittedMembership": {
+      "version": "sha256:88611e828480a201",
+      "title": "Is this membership change allowed",
+      "description": "A membership change is allowed when the sender is already joined, or when the sender is the target user accepting an invitation to join."
+    },
+    "fn:permittedState": {
+      "version": "sha256:cb4bb973a252bc0a",
+      "title": "Is this state event allowed",
+      "description": "A state event is allowed when its sender is already joined to the room."
+    },
+    "inv:state": {
+      "version": "sha256:bcd20fb6f5dd5001",
+      "title": "Room view consistency rules",
+      "description": "For every stored room, the views cover exactly the accepted events, branch heads are accepted events, and no event is both accepted and rejected."
+    },
+    "module": {
+      "version": "sha256:a50b8a064ed577df",
+      "title": "Room state rules",
+      "summary": "Authoritative room membership, event snapshots and conflict resolution for local and federated branches; remote membership and state events take effect only when authorized by their predecessor room view, and conflicting branches resolve through the shared merge rules (REQ-1)."
+    },
+    "op:createRoom": {
+      "version": "sha256:361ef142dcede5d4",
+      "title": "Create room",
+      "description": "Create a new room with its founder joined and its root event accepted; only allowed when the room ID does not exist yet."
+    },
+    "op:mergeHeads": {
+      "version": "sha256:4dd53e3cc6b93752",
+      "title": "Merge conflicting room branches",
+      "description": "Resolve two branch heads of a room into one new accepted merge event; only allowed for an existing room, two distinct existing heads, and a new event ID. The merged view keeps agreeing entries from both branches, drops conflicting state keys and member entries, and replaces both heads with the merge event (REQ-1)."
+    },
+    "op:submitMembership": {
+      "version": "sha256:12c1e44f377f2b66",
+      "title": "Submit membership change",
+      "description": "Apply a membership change to a room; only allowed for an existing room, an event whose predecessor view exists, and an event ID not seen before. If the change is allowed by its predecessor view the event is accepted and becomes a new branch head; otherwise it is recorded as rejected (REQ-1)."
+    },
+    "op:submitStateEvent": {
+      "version": "sha256:30f7a672ffb206ea",
+      "title": "Submit room state event",
+      "description": "Apply a room state event to a room; only allowed for an existing room, an event whose predecessor view exists, and an event ID not seen before. If the sender is joined in the predecessor view the event is accepted, its state key is updated and it becomes a new branch head; otherwise it is recorded as rejected (REQ-1)."
+    },
+    "state:RoomStateStore": {
+      "version": "sha256:f3d88341a1e650e4",
+      "title": "Homeserver room store",
+      "description": "Stores, for each room, its accepted event views, branch heads, and accepted and rejected events."
+    },
+    "type:EventId": {
+      "version": "sha256:490651ea290cf53b",
+      "title": "Event ID",
+      "description": "Unique identifier of a room event."
+    },
+    "type:MemberMap": {
+      "version": "sha256:ab9f248ee9f278bb",
+      "title": "Room member list",
+      "description": "For each user in the room or invited to it, their membership status."
+    },
+    "type:Membership": {
+      "version": "sha256:d937a08fb4a6132c",
+      "title": "Room membership",
+      "description": "A user's membership status in a room.",
+      "quotes": {
+        "Join": "Joined",
+        "Invite": "Invited",
+        "Leave": "Left",
+        "Ban": "Banned"
+      }
+    },
+    "type:MembershipEvent": {
+      "version": "sha256:60b5680aa0d8677a",
+      "title": "Membership change event",
+      "description": "An event that changes one user's membership in a room: its event ID, sender, predecessor event, target user, and new membership status."
+    },
+    "type:RoomId": {
+      "version": "sha256:0f62cc845a122f6a",
+      "title": "Room ID",
+      "description": "Unique identifier of a room."
+    },
+    "type:RoomRecord": {
+      "version": "sha256:862dba8b28bd9d36",
+      "title": "Room event graph record",
+      "description": "All accepted room views indexed by event ID, plus the current branch heads and the sets of accepted and rejected events."
+    },
+    "type:RoomView": {
+      "version": "sha256:6c5529ce1a53dd5f",
+      "title": "Room view at an event",
+      "description": "The room state entries and member list as they stood at one accepted event."
+    },
+    "type:StateEvent": {
+      "version": "sha256:946db4112c3038bd",
+      "title": "Room state event",
+      "description": "An event that sets one piece of room state: its event ID, sender, predecessor event, and the state key it updates."
+    },
+    "type:StateKey": {
+      "version": "sha256:343e62f4e8505611",
+      "title": "State key",
+      "description": "Identifier of one piece of room state, such as a topic or a member's profile."
+    },
+    "type:StateMap": {
+      "version": "sha256:5b77f29ba11a2f95",
+      "title": "Room state entries",
+      "description": "For each state key, the event ID that supplies the current value of that room state."
+    },
+    "type:SubmitResult": {
+      "version": "sha256:7a3ef4721190f048",
+      "title": "Event submission result",
+      "description": "Whether a submitted membership or state event was accepted or rejected by room state rules.",
+      "quotes": {
+        "Accepted": "Accepted",
+        "Rejected": "Rejected"
+      }
+    },
+    "type:UserId": {
+      "version": "sha256:f23acfd0db94ae57",
+      "title": "User ID",
+      "description": "Unique business identifier for a Matrix user account."
+    }
+  }
+}

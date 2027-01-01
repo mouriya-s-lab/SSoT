@@ -1,1 +1,674 @@
-[]
+[
+  {
+    "schemaVersion": 1,
+    "evalId": "sonnet56-low-clean-20261226__artifact-03__judge-autolith-sonnet-5-6-low",
+    "artifactAnonId": "artifact-03",
+    "targetId": "duckdb",
+    "producerRunId": "sonnet56-low-clean-20261226__duckdb__omp-sonnet-5-6-low",
+    "producerCandidateId": "omp-sonnet-5-6-low",
+    "judgeCandidateId": "autolith-sonnet-5-6-low",
+    "evaluatedAt": "2027-01-01T19:54:21.290Z",
+    "runDate": "2026-12-26",
+    "skillVersion": {
+      "skillVersionId": "skill-8a681aa-9584dbb5-6759673e",
+      "capturedAt": "2026-12-26T06:04:52.932Z",
+      "repoCommit": "403189ead74b4060080b86bc4e936cc8d7165887",
+      "skillsLastCommit": "8a681aa47c5924a32771404b2da93bfed252e851",
+      "repoSkillsTreeSha": "7c17a537f2bb73ca8aa48dce0329922cd1d4e441",
+      "installedSkillsDir": "/home/mouriya/work/ssot-bench/home/.agents/skills",
+      "installedMarkdownHash": "9584dbb5117f12d35c99a5eae106e0b2c626857c17223e41a9eab4ea93adcd0d",
+      "installedMarkdownCount": 41,
+      "programSha256": "6759673e841b12501d29eb9f530316992ff5aa255e0c9e507555059081ffd9fb",
+      "repoMatchesInstalled": true,
+      "driftedFiles": [],
+      "fileHashes": {
+        "ssot-align/SKILL.md": "a4f8fcbf85828703",
+        "ssot-c4/SKILL.md": "706ebe15d24e01d5",
+        "ssot-iterate/SKILL.md": "c41da42f905e637a",
+        "ssot-judge/SKILL.md": "61ccc3bfd12bd8cb",
+        "ssot-migrate/SKILL.md": "1717bca5841cd134",
+        "ssot-present/SKILL.md": "36db276b49b13d64",
+        "ssot-quint/SKILL.md": "5d3695e939ae7f7e",
+        "ssot-requirement/SKILL.md": "3e39e09f98cfce5a",
+        "ssot-vdm/SKILL.md": "03addad873d08e52",
+        "ssot-vdm/references/vdm/README.md": "728c11ce1deaef2a",
+        "ssot-vdm/references/vdm/external-formats.md": "cc80c117189f5b3e",
+        "ssot-vdm/references/vdm/language-manual.md": "97687e2d1ab9408e",
+        "ssot-vdm/references/vdm/messages.md": "865131eecbd96e7d",
+        "ssot-vdm/references/vdm/operators.md": "c2ffaedc65b17dd2",
+        "ssot-vdm/references/vdm/quickcheck.md": "d84b10c1190c247c",
+        "ssot-vdm/references/vdm/vdmj-user-guide.md": "859bfdc7de58e41c",
+        "ssot-verify-behavior/SKILL.md": "47d04399392c66d2",
+        "ssot-verify-contract/SKILL.md": "7138125bae072141",
+        "ssot-verify-structure/SKILL.md": "5d6c6fe49af2fcfb",
+        "ssot-verify-theory/SKILL.md": "6ee001d13c2e2013",
+        "ssot-write-behavior/SKILL.md": "9189be2d90e23485",
+        "ssot-write-contract/SKILL.md": "3aafedf795e690ca",
+        "ssot-write-deploy/SKILL.md": "f3749d2115e71d19",
+        "ssot-write-level/SKILL.md": "0bea4be1dfed55d3",
+        "ssot-write-theory/SKILL.md": "ce37b3c04c1f3abb",
+        "ssot/SKILL.md": "a6fe1d024c7feb21",
+        "ssot/agents/ssot-hotspot.md": "b44aa613bdbe45df",
+        "ssot/agents/ssot-presenter.md": "75057cfafd70625e",
+        "ssot/agents/ssot-reader.md": "8bc4bfdb2c9d267c",
+        "ssot/agents/ssot-reviewer.md": "4048d6a91583c253",
+        "ssot/references/cli-reference.md": "dcb1cd38b88b68cf",
+        "ssot/references/example/README.md": "37a6236856371d2d",
+        "ssot/references/example/design/requirements.md": "c81583273c2315b2",
+        "ssot/references/glossary.md": "551ed63e2ebbed0f",
+        "ssot/references/harness-omp.md": "b01bd76ed2fbff4c",
+        "ssot/references/orchestration.md": "631e06de301a2148",
+        "ssot/references/readings.md": "dbe43813ca902f90",
+        "ssot/references/serve-and-explain.md": "38047c1e71d37133",
+        "ssot/references/setup.md": "cab1a1ee61d7e99b",
+        "ssot/references/sources.md": "ea19395a85657622",
+        "ssot/references/theory-rationale.md": "93e4f8785fa1fd2f"
+      }
+    },
+    "status": "completed",
+    "error": null,
+    "dimensions": {
+      "d2ArchitectureSignal": {
+        "score": 16,
+        "maxScore": 20,
+        "rationale": "DuckDB is correctly anchored as the system under design, with actors and external systems around it. One engine container and three stores (database file and WAL, lake metadata, lake data) show where authoritative state lives. Parser, planner, optimizer and vectorized execution are collapsed into 'Query frontend'. DuckLake is a labelled group inside the engine, and the core and lake component views are split usefully. Arrow labels are mostly clear verb phrases.\n\nWeaknesses: engineView is a tall, dense view with long detoured and crossing edges, and it is hard to follow standalone. The deployment view only separates 'Application machine' from optional '#remote' lake infrastructure. It shows no host process or application, no remote lake client and no external systems, so the trust boundaries are thin. The engine is also a server for remote lake clients, and the deployment view does not show that exposure.",
+        "evidence": [
+          "renders/serializable/index.png and duckdbView.png: clean context and container views",
+          "renders/serializable/engineView.png: about 25 edges, long routes around components, edge labels far from their endpoints",
+          "renders/serializable/lakeEngineView.png: 'DuckLake extension' group with four components",
+          "design/structure/deploy.c4: only appHost and lakeHost; components excluded; no actors or inbound REST path",
+          "design/structure/core.c4: 'Query frontend' = 'Turns SQL into executable plans and runs them'"
+        ]
+      },
+      "d3HazardAndRestraint": {
+        "score": 13,
+        "maxScore": 20,
+        "rationale": "The chosen loci are the right ones and the scope is restrained: snapshot visibility and collision rules, admit-then-publish, catalog dependency closure, WAL, sync and checkpoint durability, and lake publish, expiry and file reclaim. Both behavior models state a falsifiable hazard, safety invariants and reachability witnesses. No peripheral area is modelled.\n\nThere are material gaps:\n- durableCommit never calls touch (txnsAfter maps it to no change), so every transaction has empty read and write sets. Under both collision definitions no real conflict can occur. The 112 'Conflict' outcomes come from the free 'accept' choice that refusing more often permits. Write-write conflict is therefore never exercised in any behavior.\n- The versioned catalog is in no behavior. publishSchema outcomes are zero in both models, so atomicity of schema and data across commit and recovery is unchecked.\n- The checkpoint is a single atomic set move (switchHeader). Commits racing a checkpoint, and WAL rotation, are abstracted away.\n- Local MVCC version cleanup (vacuum or GC) and attach/detach failure scope are not formalized, although the component description promises to 'bound the reach of their failures'.",
+        "evidence": [
+          "design/behavior/durableCommit.qnt: '| touch(_) => s'; step has no touch action; requestCommit(t, accept) with accept from Set(true,true,false)",
+          "gate-report.json: 'publishSchema: Outcome_Danglingx0, Outcome_Publishedx0'; replayed list has no touch",
+          "design/behavior/lakePublish.qnt: retainedReadable and inflightFilesKept invariants, five witnesses",
+          "design/contract/duckdb.database.vdmsl: Place = <Unsynced> | <Logged> | <Imaged>",
+          "design/contract/duckdb.engine.txn.vdmsl: prepare also checks already admitted but unpublished transactions"
+        ]
+      },
+      "d4AmbiguityHonesty": {
+        "score": 8,
+        "maxScore": 15,
+        "rationale": "The serializable versus snapshot-isolation split is a real decision, cleanly isolated and visible in Gherkin through the stale-read scenario. Some freedom is left open on purpose: refusing more often is allowed, and unsynced records may or may not survive a crash.\n\nThis is the only surfaced choice. Nothing tells a reader which option the current code follows, what each option costs, or who should decide. No candidate legacy invariants are listed. Open questions that go unflagged include orphaned files kept forever after an IO error, expiry against an active reader, and checkpoint behaviour under concurrent writers.\n\nTraceability is weaker than it looks. REQ-6 says the server retries the commit when safe and is tagged theory, contract and behavior. No contract or behavior models a retry after conflict; 'serve' only re-runs the same request and may refuse it. REQ-1 is tagged behavior, yet conflict isolation is not exercised there.",
+        "evidence": [
+          "design/theory/versioning@serializable.vdmsl vs @snapshot_isolation.vdmsl: collides definitions",
+          "design/requirements.md REQ-6: 'the server retries the commit when that is safe; otherwise it fails' with 'all: theory, contract, behavior'",
+          "design/contract/duckdb.lakeMetadata.vdmsl: publish returns <Published> or <Conflict>, with no retry or rebase",
+          "design/behavior/lakePublish.qnt: ioError keeps files and no action ever reconciles them",
+          "design/contract/duckdb.engine.txn.vdmsl: 'refusing more often is left open'"
+        ]
+      },
+      "d5StakeholderClarity": {
+        "score": 11,
+        "maxScore": 15,
+        "rationale": "Explain overlays and Gherkin are mostly short, natural and faithful, with no jargon hits and no stale entries. Scenarios such as 'A reported commit survives a crash', 'The client keeps files after an IO error' and 'No needed file is ever deleted' show a PM what is protected.\n\nSome wording stays stiff or abstract:\n- 'admitted', 'base' and 'snapshot' are used without explanation.\n- 'no collision under the chosen design option' and 'it may be admitted' do not tell the reader what actually happens.\n- The two design options are shown as separate feature sets, with no plain side-by-side account of the user-visible consequence.\n- There is no end-to-end story of two users writing the same data in the local database.\n- The narrative fields seen in the Gherkin output are empty.",
+        "evidence": [
+          "gherkin/serializable.json: 'A stale read makes a writer collide' vs snapshot_isolation 'A stale read alone does not collide'",
+          "design/explain/contract/duckdb_engine_txn.json: 'Given a running transaction with no collision under the chosen design option / Then it may be admitted as ready to publish'",
+          "gherkin/serializable.json durableCommit: 'Given a logged commit that was never shown'",
+          "gate-report.json: fresh 266, stale 0, missing 0, jargonHits 0"
+        ]
+      },
+      "d6ProcessDiscipline": {
+        "score": 4,
+        "maxScore": 5,
+        "rationale": "Layer isolation is good. The formal files hold only titles, hazard notes and requirement references, with no source-code leakage, and no process-state files appear in design/. The gate passes with no stale generated output or dead actions. Minor slips: one warning remains under snapshot_isolation, and the explain overlays are duplicated byte-for-byte in sampled files between explain/ and explain/en/.",
+        "evidence": [
+          "gate-report.json: checkVerdict PASS, errors 0, warnings 1, staleGenErrorCount 0",
+          "design/explain/contract/duckdb_engine_txn.json is identical to design/explain/en/contract/duckdb_engine_txn.json; all nine file sizes match across the two trees",
+          "design/.gen/ and design/.gitkeep present"
+        ]
+      }
+    },
+    "totalJudgeScore": 52,
+    "maxJudgeScore": 75,
+    "majorStrengths": [
+      "Restrained, well-scoped C4 model: one system, one engine container, three authoritative stores, and DuckLake grouped as an optional extension.",
+      "Clear separation between durable and visible commits (append, sync, publish, checkpoint, crash), with invariants and witnesses that match real user risk.",
+      "The lake file-safety model covers lost replies, re-run requests, expiry and reclaim order.",
+      "The serializable versus snapshot-isolation choice is isolated and visible to non-formal readers.",
+      "Gherkin and explain text are concise and largely free of jargon."
+    ],
+    "criticalUserFlaws": [
+      "The durable-commit behavior never records any reads or writes, so transaction conflicts are never actually exercised. Readers may assume they were checked.",
+      "The retry promise in REQ-6 is tagged as covered by theory, contract and behavior, but no retry is modelled.",
+      "The versioned catalog has a contract but takes part in no behavior, so schema and data atomicity through crash recovery is unchecked.",
+      "Apart from the isolation level, no open or legacy questions are raised for a human to decide, and the isolation choice comes without consequences or a recommendation.",
+      "The engine component view is hard to read, and the deployment view barely shows trust boundaries."
+    ],
+    "executiveVerdict": "A solid, readable design that picks the right hazards and avoids overmodelling (52 of 75 on D2 to D6). Its assurance is weaker than its traceability suggests: conflict detection and the catalog are not exercised over time, the promised commit retry is missing, and few decisions are put to stakeholders beyond the isolation level.",
+    "telemetry": {
+      "sessionId": "73nUqJy",
+      "wallMs": 123998,
+      "startupMs": 747,
+      "turns": 11,
+      "toolCallsCount": 32,
+      "llmCalls": 11,
+      "httpErrors": 0,
+      "inputTokens": 44,
+      "outputTokens": 13224,
+      "cacheReadTokens": 783172,
+      "cacheCreationTokens": 119191,
+      "reasoningTokens": 0,
+      "costUsd": 0.508623,
+      "avgTtftMs": 5730.8,
+      "observedModels": [
+        "anthropic/claude-sonnet-5-6"
+      ],
+      "observedEfforts": [
+        "low"
+      ],
+      "subagentInvocations": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "evalId": "sonnet56-low-clean-20261226__artifact-03__judge-claude-code-sonnet-5-6-low",
+    "artifactAnonId": "artifact-03",
+    "targetId": "duckdb",
+    "producerRunId": "sonnet56-low-clean-20261226__duckdb__omp-sonnet-5-6-low",
+    "producerCandidateId": "omp-sonnet-5-6-low",
+    "judgeCandidateId": "claude-code-sonnet-5-6-low",
+    "evaluatedAt": "2027-01-01T19:50:14.634Z",
+    "runDate": "2026-12-26",
+    "skillVersion": {
+      "skillVersionId": "skill-8a681aa-9584dbb5-6759673e",
+      "capturedAt": "2026-12-26T06:04:52.932Z",
+      "repoCommit": "403189ead74b4060080b86bc4e936cc8d7165887",
+      "skillsLastCommit": "8a681aa47c5924a32771404b2da93bfed252e851",
+      "repoSkillsTreeSha": "7c17a537f2bb73ca8aa48dce0329922cd1d4e441",
+      "installedSkillsDir": "/home/mouriya/work/ssot-bench/home/.agents/skills",
+      "installedMarkdownHash": "9584dbb5117f12d35c99a5eae106e0b2c626857c17223e41a9eab4ea93adcd0d",
+      "installedMarkdownCount": 41,
+      "programSha256": "6759673e841b12501d29eb9f530316992ff5aa255e0c9e507555059081ffd9fb",
+      "repoMatchesInstalled": true,
+      "driftedFiles": [],
+      "fileHashes": {
+        "ssot-align/SKILL.md": "a4f8fcbf85828703",
+        "ssot-c4/SKILL.md": "706ebe15d24e01d5",
+        "ssot-iterate/SKILL.md": "c41da42f905e637a",
+        "ssot-judge/SKILL.md": "61ccc3bfd12bd8cb",
+        "ssot-migrate/SKILL.md": "1717bca5841cd134",
+        "ssot-present/SKILL.md": "36db276b49b13d64",
+        "ssot-quint/SKILL.md": "5d3695e939ae7f7e",
+        "ssot-requirement/SKILL.md": "3e39e09f98cfce5a",
+        "ssot-vdm/SKILL.md": "03addad873d08e52",
+        "ssot-vdm/references/vdm/README.md": "728c11ce1deaef2a",
+        "ssot-vdm/references/vdm/external-formats.md": "cc80c117189f5b3e",
+        "ssot-vdm/references/vdm/language-manual.md": "97687e2d1ab9408e",
+        "ssot-vdm/references/vdm/messages.md": "865131eecbd96e7d",
+        "ssot-vdm/references/vdm/operators.md": "c2ffaedc65b17dd2",
+        "ssot-vdm/references/vdm/quickcheck.md": "d84b10c1190c247c",
+        "ssot-vdm/references/vdm/vdmj-user-guide.md": "859bfdc7de58e41c",
+        "ssot-verify-behavior/SKILL.md": "47d04399392c66d2",
+        "ssot-verify-contract/SKILL.md": "7138125bae072141",
+        "ssot-verify-structure/SKILL.md": "5d6c6fe49af2fcfb",
+        "ssot-verify-theory/SKILL.md": "6ee001d13c2e2013",
+        "ssot-write-behavior/SKILL.md": "9189be2d90e23485",
+        "ssot-write-contract/SKILL.md": "3aafedf795e690ca",
+        "ssot-write-deploy/SKILL.md": "f3749d2115e71d19",
+        "ssot-write-level/SKILL.md": "0bea4be1dfed55d3",
+        "ssot-write-theory/SKILL.md": "ce37b3c04c1f3abb",
+        "ssot/SKILL.md": "a6fe1d024c7feb21",
+        "ssot/agents/ssot-hotspot.md": "b44aa613bdbe45df",
+        "ssot/agents/ssot-presenter.md": "75057cfafd70625e",
+        "ssot/agents/ssot-reader.md": "8bc4bfdb2c9d267c",
+        "ssot/agents/ssot-reviewer.md": "4048d6a91583c253",
+        "ssot/references/cli-reference.md": "dcb1cd38b88b68cf",
+        "ssot/references/example/README.md": "37a6236856371d2d",
+        "ssot/references/example/design/requirements.md": "c81583273c2315b2",
+        "ssot/references/glossary.md": "551ed63e2ebbed0f",
+        "ssot/references/harness-omp.md": "b01bd76ed2fbff4c",
+        "ssot/references/orchestration.md": "631e06de301a2148",
+        "ssot/references/readings.md": "dbe43813ca902f90",
+        "ssot/references/serve-and-explain.md": "38047c1e71d37133",
+        "ssot/references/setup.md": "cab1a1ee61d7e99b",
+        "ssot/references/sources.md": "ea19395a85657622",
+        "ssot/references/theory-rationale.md": "93e4f8785fa1fd2f"
+      }
+    },
+    "status": "completed",
+    "error": null,
+    "dimensions": {
+      "d2ArchitectureSignal": {
+        "score": 17,
+        "maxScore": 20,
+        "rationale": "系统锚定正确，没有 scope inversion。engine 按 transaction、catalog、storage、WAL、instance 和 lake 扩展这些真实职责边界展开，parser、planner、optimizer 收敛在一个 'Query frontend' 里，外部文件和扩展仓库保持为外部系统。部署图区分了应用主机和 #remote 的共享 lake 基础设施。扣分点有三处。engineView 连线密集、交叉多，单看图较难追踪。lakeEngineView 带入了与 lake 无关的外部系统。对外提供网络读写的 'Lake REST service' 在部署图和边界上没有任何入向信任边界，remoteClient 在部署视图里完全不出现。",
+        "evidence": [
+          "renders/serializable/index.png (view index)：角色和外部系统清晰，箭头是动词短语",
+          "renders/serializable/duckdbView.png：一个 engine 加三个权威 store",
+          "renders/serializable/engineView.png：长距离连线互相交叉，storage、wal、catalog 之间很拥挤",
+          "renders/serializable/lakeEngineView.png：带入 'Other database systems'、'Extension repository'、'External data files'",
+          "design/structure/deploy.c4：只有 appHost 和 lakeHost(#remote)，没有远程客户端的接入边界",
+          "design/structure/core.c4：component frontend 'Turns SQL into executable plans and runs them'"
+        ]
+      },
+      "d3HazardAndRestraint": {
+        "score": 13,
+        "maxScore": 20,
+        "rationale": "选点准确且克制，覆盖 commit 持久性、崩溃恢复、checkpoint、快照可见性、冲突判定、lake 原子发布和文件回收。lakePublish 对 IO error 后保留文件、重复请求和 forget 先于 delete 的建模有实质内容，也没有 CRUD 或编解码过度建模。但核心闭环有明显缺口。durableCommit 从不调用 touch，所有事务的读写集都是空的，prepare 的结果由环境随机选择 (accept)，所以本地 write-write conflict 和 MVCC 隔离在行为层完全没有被演练，两个 precisification 在这条流程里没有区别。catalog 契约没有进入任何行为，publishSchema 调用次数为 0，schema 与数据的原子发布没有连起来。REQ-6 要求的 '安全时服务器重试' 没有建模。WAL 记录顺序被声明为 opaque，恢复结果只是一个集合，重放顺序风险缺失。本地 MVCC 的版本回收 (vacuum/GC) 也没有建模。",
+        "evidence": [
+          "behavior/durableCommit.qnt：没有任何 action 调用 Txn::touch；`nondet accept = Set(true, true, false).oneOf()` 直接决定 Verdict",
+          "gate-report.json：durableCommit 的 replayed 列表没有 touch；`publishSchema: Outcome_Danglingx0, Outcome_Publishedx0`",
+          "behavior/lakePublish.qnt action serve：冲突即返回 Conflict，重跑只是同一 base 的同一请求，没有 rebase 或 retry",
+          "contract/duckdb.database.vdmsl：'Record contents, record order and block layout stay opaque.'",
+          "behavior/lakePublish.qnt：retainedReadable 和 inflightFilesKept 以及五个 witness 是扎实的部分"
+        ]
+      },
+      "d4AmbiguityHonesty": {
+        "score": 8,
+        "maxScore": 15,
+        "rationale": "把 serializable 和 snapshot isolation 做成两个 precisification 是一个真实且对用户有影响的决策点。'可以更保守地拒绝' 和 '未 sync 的记录可存可失' 也如实保留为 underspecified。但决策者拿不到一页对照说明：requirements.md 完全没提这个待决问题，也没有列出任何 candidate legacy invariant 或开放问题。两个版本要靠读者自己对比两份 feature 才能看出差异。checkpoint 与并发写的关系、版本回收、IO error 后遗留的孤儿文件这些取舍没有浮现。REQ-6 标注覆盖 theory、contract、behavior，实际只实现了 '冲突则失败' 这一半，'安全时重试' 属于空挂标签。",
+        "evidence": [
+          "theory/versioning@serializable.vdmsl 与 theory/versioning@snapshot_isolation.vdmsl：collides 定义不同",
+          "design/requirements.md：REQ-6 'the server retries the commit when that is safe; otherwise it fails'，全文没有开放问题",
+          "contract/duckdb.engine.txn.vdmsl：'refusing more often is left open'",
+          "behavior/lakePublish.qnt：client 在 ioError 后保留文件，没有说明之后由谁清理"
+        ]
+      },
+      "d5StakeholderClarity": {
+        "score": 11,
+        "maxScore": 15,
+        "rationale": "Gherkin 大多是自然的业务语言，'An unsynced commit may be lost / nobody had been able to see it'、'A commit can be published despite an IO error'、'No needed file is ever deleted' 一读就懂，explain 全部 fresh 且没有 jargon 命中。不足在于：有些措辞生硬或依赖上下文，比如 'under the chosen design option'、'Module business rules for...'、'retained snapshot'。部分场景是同义反复，比如删除文件后文件不再存在。两个隔离级别的业务后果没有用例子向 PM 讲清。durableCommit 的 'A refused commit' 场景也没有说明为什么会被拒绝。",
+        "evidence": [
+          "gherkin/serializable.json，feature durableCommit：'An unsynced commit may be lost'",
+          "gherkin/serializable.json，feature lakePublish：'A commit can be published despite an IO error'",
+          "explain/contract/duckdb_engine_txn.json：'a running transaction with no collision under the chosen design option'",
+          "gherkin duckdb_lakeData：'Given a file When it is deleted Then it no longer exists'",
+          "gherkin versioning 两个版本：'A stale read makes a writer collide' 与 'A stale read alone does not collide'"
+        ]
+      },
+      "d6ProcessDiscipline": {
+        "score": 4,
+        "maxScore": 5,
+        "rationale": "分层干净，design/ 里没有过程状态文件，check、gen、explain 全部通过，没有 stale 或 orphaned。小瑕疵有两处：snapshot_isolation 下还剩 1 个 warning；explain/ 与 explain/en/ 内容完全重复。",
+        "evidence": [
+          "gate-report.json：checkErrorCount 0，checkWarningCount 1，explain stale/missing/orphaned 均为 0",
+          "diff design/explain 与 design/explain/en 结果相同",
+          "design/ 只含 structure、theory、contract、behavior、explain、.gen 和 requirements.md"
+        ]
+      }
+    },
+    "totalJudgeScore": 53,
+    "maxJudgeScore": 75,
+    "majorStrengths": [
+      "架构分层清晰，以 DuckDB 为主系统，DuckLake 作为扩展分组单独成视图，parser 和 planner 等外围部分没有展开",
+      "lake 发布与文件回收的行为模型质量高，覆盖 IO error 但实际已发布、重复请求、先 forget 再 delete，并有对应的安全性质和可达 witness",
+      "持久性红线表述清楚：已报告成功或已可见的 commit 不丢，未 sync 的 commit 可丢可存",
+      "把 serializable 与 snapshot isolation 做成两个显式版本，没有默默替用户选一个",
+      "Gherkin 和 explain 基本没有形式化术语，非技术人员大体能读懂"
+    ],
+    "criticalUserFlaws": [
+      "本地事务冲突从未在行为层被演练：durableCommit 不记录任何读写，冲突结果是随机指定的，用户无法从场景中确认并发写同一数据时会发生什么",
+      "REQ-6 的自动重试没有任何模型或场景，却被标为在 theory、contract、behavior 全部覆盖",
+      "catalog 的依赖完整性规则与事务提交流程没有连接，schema 和数据能否一起原子生效没有被验证",
+      "隔离级别这个待拍板的决定没有写成面向决策者的问题和后果对照",
+      "engine 组件图过于拥挤，远程客户端接入的 REST 服务没有信任边界"
+    ],
+    "executiveVerdict": "这是一份结构清楚、克制、可读性不错的 SSoT。架构图和 lake 侧的风险建模是亮点。主要弱点在单机核心：MVCC 写写冲突、catalog 原子性和提交重试要么没有进入行为层，要么完全缺失，而需求标签给人已经覆盖的印象。建议先补上 durableCommit 里的真实读写与冲突判定、REQ-6 的重试语义，并把隔离级别写成明确的待决问题。",
+    "telemetry": {
+      "sessionId": "bdcd602f-58bc-4659-b858-b7517c6ebe67",
+      "wallMs": 51608,
+      "startupMs": 0,
+      "turns": 18,
+      "toolCallsCount": 13,
+      "llmCalls": 4,
+      "httpErrors": 0,
+      "inputTokens": 8,
+      "outputTokens": 7404,
+      "cacheReadTokens": 212214,
+      "cacheCreationTokens": 96413,
+      "reasoningTokens": 2273,
+      "costUsd": 0.4809294,
+      "avgTtftMs": 2134,
+      "observedModels": [
+        "claude-sonnet-5-6"
+      ],
+      "observedEfforts": [
+        "low"
+      ],
+      "subagentInvocations": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "evalId": "sonnet56-low-clean-20261226__artifact-03__judge-dim-sonnet-5-6-low",
+    "artifactAnonId": "artifact-03",
+    "targetId": "duckdb",
+    "producerRunId": "sonnet56-low-clean-20261226__duckdb__omp-sonnet-5-6-low",
+    "producerCandidateId": "omp-sonnet-5-6-low",
+    "judgeCandidateId": "dim-sonnet-5-6-low",
+    "evaluatedAt": "2027-01-01T19:52:16.750Z",
+    "runDate": "2026-12-26",
+    "skillVersion": {
+      "skillVersionId": "skill-8a681aa-9584dbb5-6759673e",
+      "capturedAt": "2026-12-26T06:04:52.932Z",
+      "repoCommit": "403189ead74b4060080b86bc4e936cc8d7165887",
+      "skillsLastCommit": "8a681aa47c5924a32771404b2da93bfed252e851",
+      "repoSkillsTreeSha": "7c17a537f2bb73ca8aa48dce0329922cd1d4e441",
+      "installedSkillsDir": "/home/mouriya/work/ssot-bench/home/.agents/skills",
+      "installedMarkdownHash": "9584dbb5117f12d35c99a5eae106e0b2c626857c17223e41a9eab4ea93adcd0d",
+      "installedMarkdownCount": 41,
+      "programSha256": "6759673e841b12501d29eb9f530316992ff5aa255e0c9e507555059081ffd9fb",
+      "repoMatchesInstalled": true,
+      "driftedFiles": [],
+      "fileHashes": {
+        "ssot-align/SKILL.md": "a4f8fcbf85828703",
+        "ssot-c4/SKILL.md": "706ebe15d24e01d5",
+        "ssot-iterate/SKILL.md": "c41da42f905e637a",
+        "ssot-judge/SKILL.md": "61ccc3bfd12bd8cb",
+        "ssot-migrate/SKILL.md": "1717bca5841cd134",
+        "ssot-present/SKILL.md": "36db276b49b13d64",
+        "ssot-quint/SKILL.md": "5d3695e939ae7f7e",
+        "ssot-requirement/SKILL.md": "3e39e09f98cfce5a",
+        "ssot-vdm/SKILL.md": "03addad873d08e52",
+        "ssot-vdm/references/vdm/README.md": "728c11ce1deaef2a",
+        "ssot-vdm/references/vdm/external-formats.md": "cc80c117189f5b3e",
+        "ssot-vdm/references/vdm/language-manual.md": "97687e2d1ab9408e",
+        "ssot-vdm/references/vdm/messages.md": "865131eecbd96e7d",
+        "ssot-vdm/references/vdm/operators.md": "c2ffaedc65b17dd2",
+        "ssot-vdm/references/vdm/quickcheck.md": "d84b10c1190c247c",
+        "ssot-vdm/references/vdm/vdmj-user-guide.md": "859bfdc7de58e41c",
+        "ssot-verify-behavior/SKILL.md": "47d04399392c66d2",
+        "ssot-verify-contract/SKILL.md": "7138125bae072141",
+        "ssot-verify-structure/SKILL.md": "5d6c6fe49af2fcfb",
+        "ssot-verify-theory/SKILL.md": "6ee001d13c2e2013",
+        "ssot-write-behavior/SKILL.md": "9189be2d90e23485",
+        "ssot-write-contract/SKILL.md": "3aafedf795e690ca",
+        "ssot-write-deploy/SKILL.md": "f3749d2115e71d19",
+        "ssot-write-level/SKILL.md": "0bea4be1dfed55d3",
+        "ssot-write-theory/SKILL.md": "ce37b3c04c1f3abb",
+        "ssot/SKILL.md": "a6fe1d024c7feb21",
+        "ssot/agents/ssot-hotspot.md": "b44aa613bdbe45df",
+        "ssot/agents/ssot-presenter.md": "75057cfafd70625e",
+        "ssot/agents/ssot-reader.md": "8bc4bfdb2c9d267c",
+        "ssot/agents/ssot-reviewer.md": "4048d6a91583c253",
+        "ssot/references/cli-reference.md": "dcb1cd38b88b68cf",
+        "ssot/references/example/README.md": "37a6236856371d2d",
+        "ssot/references/example/design/requirements.md": "c81583273c2315b2",
+        "ssot/references/glossary.md": "551ed63e2ebbed0f",
+        "ssot/references/harness-omp.md": "b01bd76ed2fbff4c",
+        "ssot/references/orchestration.md": "631e06de301a2148",
+        "ssot/references/readings.md": "dbe43813ca902f90",
+        "ssot/references/serve-and-explain.md": "38047c1e71d37133",
+        "ssot/references/setup.md": "cab1a1ee61d7e99b",
+        "ssot/references/sources.md": "ea19395a85657622",
+        "ssot/references/theory-rationale.md": "93e4f8785fa1fd2f"
+      }
+    },
+    "status": "completed",
+    "error": null,
+    "dimensions": {
+      "d2ArchitectureSignal": {
+        "score": 16,
+        "maxScore": 20,
+        "rationale": "DuckDB is clearly the system under design, with no scope inversion. Host application, remote lake client and external systems sit outside it. The engine is split along real responsibility lines (transaction manager, catalog, storage/checkpoint, log/recovery, database instance), parser, planner and execution collapse into one 'Query frontend', and DuckLake is separated into its own view. The context and container views read well on their own. The weaknesses are in the component and deployment views. engineView is dense, with many long crossing edges and two-way storage/txn/wal loops that are hard to trace. The deployment view has only a '#remote' tag as its trust boundary. It shows neither the remote lake client nor how the REST-served catalog crosses the network, and no authentication or trust distinction is drawn.",
+        "evidence": [
+          "renders/serializable/index.png and duckdbView.png: one system, clear verb labels",
+          "renders/serializable/engineView.png: crossing edges; labels such as 'starts a fresh log in' and 'replays data changes into' sit far from their endpoints",
+          "renders/serializable/lakeEngineView.png: 'DuckLake extension' group with four components",
+          "renders/serializable/deployed.png and design/structure/deploy.c4: lakeHost is tagged #remote only; no remoteClient or serving path",
+          "design/structure/core.c4: remoteClient has three redundant relations, to duckdb, duckdb.engine and lakeRest"
+        ]
+      },
+      "d3HazardAndRestraint": {
+        "score": 11,
+        "maxScore": 20,
+        "rationale": "The right areas are chosen: snapshot collision, catalog dependency closure, durable-before-visible commit, checkpoint hand-off, atomic lake publish with idempotent re-execution, and keeping files after an IO error. Restraint is good, with nothing formalized for parser, CSV, Parquet or CLI. The behavior models are much thinner than the requirement tags claim. (1) durableCommit never calls touch, so transactions have no writes. requestCommit picks accept or conflict nondeterministically, so MVCC write-write or read-write conflict is never exercised against concurrency, and the versioned catalog is never exercised either (publishSchema outcomes are x0). (2) The checkpoint is one atomic step (switchHeader), so a crash in the middle of a checkpoint, which the stated hazard names, cannot happen. (3) REQ-6 says the server retries the commit when safe, but no retry or rebase exists in any theory, contract or behavior. serve only re-runs the same request with the same base. (4) Reclaim only touches files the catalog already knows and has forgotten, so cleanup of orphaned files racing with in-flight uploads is structurally impossible in the model. MVCC version vacuum/GC and attach/failure isolation are also not modeled. No serious implementation leakage was found.",
+        "evidence": [
+          "design/behavior/durableCommit.qnt: 'nondet accept = Set(true, true, false).oneOf()'; no touch action; txnOf(...).writes is always empty",
+          "gate-report.json: 'outcomes duckdb_engine_catalog`publishSchema: Outcome_Danglingx0, Outcome_Publishedx0'",
+          "design/behavior/durableCommit.qnt: switchHeader is a single publishCheckpoint step",
+          "design/requirements.md REQ-6 'the server retries the commit when that is safe', compared with duckdb.lakeMetadata.vdmsl publish and lakePublish.qnt serve, which have no retry",
+          "design/behavior/lakePublish.qnt: forgetExpired and deleteForgotten are the only maintenance deletions",
+          "design/contract/duckdb.engine.catalog.vdmsl and duckdb.lakeMetadata.vdmsl: clear frame conditions and invariants"
+        ]
+      },
+      "d4AmbiguityHonesty": {
+        "score": 7,
+        "maxScore": 15,
+        "rationale": "One real decision is surfaced, serializable versus snapshot isolation, as two precisifications with plain-language descriptions. Some latitude is stated openly: refusing a commit more often is allowed, and unsynced records may or may not survive. That is nearly all. requirements.md has only eight one-line items and no determined/underspecified/vague markings or open questions. It never asks the reader to choose an isolation level or says what each choice costs. Checkpoint concurrency, vacuum/GC, recovery edge cases, catalog conflict policy and orphan cleanup are not raised as legacy ambiguities. The traceability is partly vacuous: REQ-6's retry clause is tagged 'all: theory, contract, behavior' although nothing models it, and REQ-1 MVCC is tagged to behavior although no behavior exercises a conflict with real writes.",
+        "evidence": [
+          "design/theory/versioning@serializable.vdmsl and versioning@snapshot_isolation.vdmsl: the only precisification",
+          "design/requirements.md: no ambiguity notes; REQ-6 'all: theory, contract, behavior'; no catalog-dependency, checkpoint or vacuum requirement",
+          "duckdb.engine.txn.vdmsl: 'refusing more often is left open'",
+          "explain/contract/duckdb_engine_txn.json: 'with no collision under the chosen design option', with no option stated there"
+        ]
+      },
+      "d5StakeholderClarity": {
+        "score": 11,
+        "maxScore": 15,
+        "rationale": "The overlays and Gherkin are mostly crisp, jargon-free and faithful. Examples such as 'An unsynced commit may be lost ... nobody had been able to see it' and 'A request run twice is published once' are immediately understandable, and 266 entries are fresh with zero jargon hits. Several scenarios are near tautologies ('Given a file / When it is deleted / Then it no longer exists'). The key isolation choice is explained only abstractly ('item X'), and the transaction feature defers to 'the chosen design option' without saying what it is. Concrete user stories such as two writers updating the same table, or a schema drop racing a dependent create, are missing. No scenario tells a PM that the promised retry is absent. Overlay text also carries REQ-n prefixes.",
+        "evidence": [
+          "gherkin/serializable.json: lakePublish and durableCommit 'Business red lines' rules",
+          "gherkin/serializable.json: duckdb_lakeData 'Deleting removes the file'",
+          "gherkin/serializable.json: duckdb_engine_txn 'A clean commit is admitted ... under the chosen design option'",
+          "design/explain/theory/versioning@snapshot_isolation.json: 'Overwritten reads alone do not collide.'",
+          "gate-report.json explainSummary: fresh 266, stale 0, missing 0, jargonHits 0"
+        ]
+      },
+      "d6ProcessDiscipline": {
+        "score": 4,
+        "maxScore": 5,
+        "rationale": "Hygiene is good. The gate passes with no errors, stale generated files or dead actions, the formal files hold only short rationale and requirement-tag comments, and no process-state notes are in design/. Minor points: one warning remains in the snapshot_isolation run, an empty .gitkeep is left in design/, and the behavior modules hand-restate contract state transitions (txnsAfter, dbAfter, lakeAfter), which adds drift risk.",
+        "evidence": [
+          "gate-report.json: checkErrorCount 0, checkWarningCount 1, deadActionErrorCount 0, staleGenErrorCount 0, gitProtected true",
+          "design/behavior/durableCommit.qnt and lakePublish.qnt: 'contract state transition' sections",
+          "design/.gitkeep"
+        ]
+      }
+    },
+    "totalJudgeScore": 49,
+    "maxJudgeScore": 75,
+    "majorStrengths": [
+      "Clean C4 layering: DuckDB is the clear subject, query processing is collapsed into one component, and the optional DuckLake extension has its own view.",
+      "Formalization stays on durability, visibility, catalog integrity, lake publishing and file reclaim, with no overmodeling of peripheral areas.",
+      "Durable-before-visible commit, unsynced-record loss, and keeping files after an IO error are stated precisely and backed by safety properties and reachability witnesses.",
+      "The serializable versus snapshot isolation difference is captured as two explicit variants with plain-language summaries.",
+      "The stakeholder overlays and Gherkin are fresh, free of formal-methods jargon and mostly readable."
+    ],
+    "criticalUserFlaws": [
+      "REQ-6 promises that the server retries safe conflicting commits, but no layer models a retry, while the traceability claims all three layers cover it.",
+      "The behavior models never exercise a real concurrent write conflict: transactions in durableCommit have no writes and accept or refuse is chosen at random. The catalog contract is never exercised in behavior.",
+      "Checkpoint is a single atomic step, so the crash-during-checkpoint hazard named in the model's own header cannot be observed.",
+      "Decisions are barely surfaced for humans: requirements.md lists no open questions, and nothing asks which isolation level is intended or what it costs. Vacuum/GC, orphan-file cleanup and attach failure isolation are absent from the requirements and formal layers.",
+      "The engine component view is crowded with crossing arrows, and the deployment view gives only a weak picture of the network and trust boundary."
+    ],
+    "executiveVerdict": "A clean, readable and restrained design with a good structural picture and solid durability and lake-publishing contracts. It is weaker than its passing gate and full traceability suggest: the promised commit retry is not modeled, transaction conflicts and checkpoint crashes are not really exercised, and few ambiguities are put to a human. It is usable as an architectural overview, but should not yet be read as evidence that concurrency or retry behavior has been checked. Total for D2–D6: 49/75.",
+    "telemetry": {
+      "sessionId": "53ed0744-982a-4a6b-87af-189e75af1d17",
+      "wallMs": 64072,
+      "startupMs": 185,
+      "turns": 1,
+      "toolCallsCount": 7,
+      "llmCalls": 5,
+      "httpErrors": 0,
+      "inputTokens": 12,
+      "outputTokens": 6875,
+      "cacheReadTokens": 376850,
+      "cacheCreationTokens": 102596,
+      "reasoningTokens": 0,
+      "costUsd": 0.36295,
+      "avgTtftMs": 4862.2,
+      "observedModels": [
+        "anthropic/claude-sonnet-5-6"
+      ],
+      "observedEfforts": [
+        "low"
+      ],
+      "subagentInvocations": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "evalId": "sonnet56-low-clean-20261226__artifact-03__judge-omp-sonnet-5-6-low",
+    "artifactAnonId": "artifact-03",
+    "targetId": "duckdb",
+    "producerRunId": "sonnet56-low-clean-20261226__duckdb__omp-sonnet-5-6-low",
+    "producerCandidateId": "omp-sonnet-5-6-low",
+    "judgeCandidateId": "omp-sonnet-5-6-low",
+    "evaluatedAt": "2027-01-01T19:52:48.800Z",
+    "runDate": "2026-12-26",
+    "skillVersion": {
+      "skillVersionId": "skill-8a681aa-9584dbb5-6759673e",
+      "capturedAt": "2026-12-26T06:04:52.932Z",
+      "repoCommit": "403189ead74b4060080b86bc4e936cc8d7165887",
+      "skillsLastCommit": "8a681aa47c5924a32771404b2da93bfed252e851",
+      "repoSkillsTreeSha": "7c17a537f2bb73ca8aa48dce0329922cd1d4e441",
+      "installedSkillsDir": "/home/mouriya/work/ssot-bench/home/.agents/skills",
+      "installedMarkdownHash": "9584dbb5117f12d35c99a5eae106e0b2c626857c17223e41a9eab4ea93adcd0d",
+      "installedMarkdownCount": 41,
+      "programSha256": "6759673e841b12501d29eb9f530316992ff5aa255e0c9e507555059081ffd9fb",
+      "repoMatchesInstalled": true,
+      "driftedFiles": [],
+      "fileHashes": {
+        "ssot-align/SKILL.md": "a4f8fcbf85828703",
+        "ssot-c4/SKILL.md": "706ebe15d24e01d5",
+        "ssot-iterate/SKILL.md": "c41da42f905e637a",
+        "ssot-judge/SKILL.md": "61ccc3bfd12bd8cb",
+        "ssot-migrate/SKILL.md": "1717bca5841cd134",
+        "ssot-present/SKILL.md": "36db276b49b13d64",
+        "ssot-quint/SKILL.md": "5d3695e939ae7f7e",
+        "ssot-requirement/SKILL.md": "3e39e09f98cfce5a",
+        "ssot-vdm/SKILL.md": "03addad873d08e52",
+        "ssot-vdm/references/vdm/README.md": "728c11ce1deaef2a",
+        "ssot-vdm/references/vdm/external-formats.md": "cc80c117189f5b3e",
+        "ssot-vdm/references/vdm/language-manual.md": "97687e2d1ab9408e",
+        "ssot-vdm/references/vdm/messages.md": "865131eecbd96e7d",
+        "ssot-vdm/references/vdm/operators.md": "c2ffaedc65b17dd2",
+        "ssot-vdm/references/vdm/quickcheck.md": "d84b10c1190c247c",
+        "ssot-vdm/references/vdm/vdmj-user-guide.md": "859bfdc7de58e41c",
+        "ssot-verify-behavior/SKILL.md": "47d04399392c66d2",
+        "ssot-verify-contract/SKILL.md": "7138125bae072141",
+        "ssot-verify-structure/SKILL.md": "5d6c6fe49af2fcfb",
+        "ssot-verify-theory/SKILL.md": "6ee001d13c2e2013",
+        "ssot-write-behavior/SKILL.md": "9189be2d90e23485",
+        "ssot-write-contract/SKILL.md": "3aafedf795e690ca",
+        "ssot-write-deploy/SKILL.md": "f3749d2115e71d19",
+        "ssot-write-level/SKILL.md": "0bea4be1dfed55d3",
+        "ssot-write-theory/SKILL.md": "ce37b3c04c1f3abb",
+        "ssot/SKILL.md": "a6fe1d024c7feb21",
+        "ssot/agents/ssot-hotspot.md": "b44aa613bdbe45df",
+        "ssot/agents/ssot-presenter.md": "75057cfafd70625e",
+        "ssot/agents/ssot-reader.md": "8bc4bfdb2c9d267c",
+        "ssot/agents/ssot-reviewer.md": "4048d6a91583c253",
+        "ssot/references/cli-reference.md": "dcb1cd38b88b68cf",
+        "ssot/references/example/README.md": "37a6236856371d2d",
+        "ssot/references/example/design/requirements.md": "c81583273c2315b2",
+        "ssot/references/glossary.md": "551ed63e2ebbed0f",
+        "ssot/references/harness-omp.md": "b01bd76ed2fbff4c",
+        "ssot/references/orchestration.md": "631e06de301a2148",
+        "ssot/references/readings.md": "dbe43813ca902f90",
+        "ssot/references/serve-and-explain.md": "38047c1e71d37133",
+        "ssot/references/setup.md": "cab1a1ee61d7e99b",
+        "ssot/references/sources.md": "ea19395a85657622",
+        "ssot/references/theory-rationale.md": "93e4f8785fa1fd2f"
+      }
+    },
+    "status": "completed",
+    "error": null,
+    "dimensions": {
+      "d2ArchitectureSignal": {
+        "score": 15,
+        "maxScore": 20,
+        "rationale": "DuckDB is correctly the primary system, with no scope inversion. The engine runs in-process, and the three authoritative stores are separate and clearly named. Parser, optimizer, planner and vectorized execution collapse into a single 'Query frontend'. The components follow real responsibility boundaries, and the DuckLake group is visually distinct. The weaknesses are in readability and deployment. The engine core view is a very tall tangle of long, crossing orthogonal edges, with several labels that are hard to tie to their edge. Deployment marks only one '#remote' host. It does not show the remote lake client, where the Lake REST service is exposed, or any trust boundary around the extension repository or foreign databases.",
+        "evidence": [
+          "design/structure/core.c4: `system 'DuckDB'` with container `engine`, stores `database`, `lakeMetadata`, `lakeData`, and `frontend = component 'Query frontend'`",
+          "renders/*/engineView.png (2856x4738): dense crossing edges between Query frontend, Database instance, Storage and checkpoint, Log and recovery and Catalog; labels such as 'replays data changes into' and 'starts a fresh log in' are hard to attribute",
+          "renders/*/lakeEngineView.png: a 'DuckLake extension' group with clear verb labels",
+          "design/structure/deploy.c4 and renders/*/deployed.png: only appHost and lakeHost; no remote client or REST exposure"
+        ]
+      },
+      "d3HazardAndRestraint": {
+        "score": 13,
+        "maxScore": 20,
+        "rationale": "The chosen hazards are real and restraint is good: durability before visibility, crash recovery, catalog dependency integrity, idempotent lake publish, and not deleting files that a retained snapshot or in-flight commit needs. Theory, contract and behavior are cleanly layered. The central MVCC hazard, write-write conflict, is never exercised end to end. The durableCommit behavior has no action that calls `touch`, so read and write sets stay empty and no collision can ever occur. The conflict verdict comes from a free `accept` boolean. As a result, the serializable and snapshot-isolation variants cannot differ in behavior. Both `prepare` and lake `publish` also permit a Conflict answer with no condition. The catalog contract is never driven by any behavior (publishSchema outcomes are x0). Checkpoint is a single atomic relabelling of records, so the 'crash during checkpoint' hazard holds largely by construction. MVCC version cleanup and vacuum are absent, and no lake lost-update invariant is stated.",
+        "evidence": [
+          "design/behavior/durableCommit.qnt: `| touch(_) => s`, no touch action in `step`; `requestCommit(t, accept)` with `nondet accept = Set(true, true, false).oneOf()`",
+          "design/contract/duckdb.engine.txn.vdmsl: `(r = <Conflict> and txns = txns~)` is unconstrained",
+          "gate-report.json: `duckdb_engine_catalog`publishSchema: Outcome_Danglingx0, Outcome_Publishedx0`",
+          "design/contract/duckdb.database.vdmsl: `publishCheckpoint` only moves records from <Logged> to <Imaged>",
+          "design/behavior/lakePublish.qnt: `retainedReadable`, `inflightFilesKept`, and `witnessPublishedDespiteError` are strong, closed-loop properties"
+        ]
+      },
+      "d4AmbiguityHonesty": {
+        "score": 8,
+        "maxScore": 15,
+        "rationale": "One genuine fork is surfaced as two precisifications: whether overwritten reads collide (serializable) or only write-write overlap does (snapshot isolation). Some latitude is honestly left open, such as unsynced records surviving or not, and refusing more often. Nothing presents the fork to a decision maker with its consequences, and no behavior shows what choosing either one changes. Other typical legacy ambiguities are not raised as questions or candidate invariants: checkpoint concurrency with writers, vacuum and version cleanup, torn-log recovery, catalog conflict rules and orphan-file cleanup. Traceability is thin in places. REQ-6 retry ('when that is safe') is tagged to theory, contract and behavior, but retry safety appears only as the server re-running the same request. REQ-1 MVCC is barely exercised in behavior.",
+        "evidence": [
+          "design/theory/versioning@serializable.vdmsl vs versioning@snapshot_isolation.vdmsl: `collides` differs",
+          "design/contract/duckdb.engine.txn.vdmsl: 'refusing more often is left open'",
+          "design/requirements.md: 8 requirements, with no open questions or decision notes",
+          "design/behavior/lakePublish.qnt: `serve` models re-running a request, with no conflict-then-rebase retry"
+        ]
+      },
+      "d5StakeholderClarity": {
+        "score": 11,
+        "maxScore": 15,
+        "rationale": "Titles, explanations and Gherkin are mostly plain and faithful, and the red-line scenarios ('No needed file is ever deleted', 'No reported or visible commit is ever lost') are immediately understandable. Several scenarios are thin or circular: 'a file / it is deleted / it no longer exists', or 'no collision under the chosen design option / it may be admitted'. Terms such as 'admitted', 'checkpoint image' and 'retained snapshot' are not introduced for a non-specialist. The design option is only labelled in a feature title, with no explanation of which user-visible anomaly each choice allows. There are no concrete examples and no scenario for the conflict-then-retry requirement.",
+        "evidence": [
+          "gherkin/serializable.json: 'A stale read makes a writer collide'; 'A commit can be published despite an IO error'",
+          "gherkin/serializable.json: 'Given a running transaction with no collision under the chosen design option'",
+          "gherkin/serializable.json: 'Deleting removes the file'",
+          "gate-report.json explainSummary: fresh 133, stale 0, missing 0, jargon 0"
+        ]
+      },
+      "d6ProcessDiscipline": {
+        "score": 4,
+        "maxScore": 5,
+        "rationale": "Layering is clean. The gate passes with no errors, dead actions or stale generated files, and no process-state files sit in design/. Minor slips: one remaining warning under snapshot_isolation, an apparently duplicated English overlay tree (explain/ and explain/en/), and slightly implementation-flavored naming such as `switchHeader`.",
+        "evidence": [
+          "gate-report.json: checkVerdict PASS, checkErrorCount 0, checkWarningCount 1, deadActionErrorCount 0, staleGenErrorCount 0",
+          "design/explain/behavior/ alongside design/explain/en/behavior/",
+          "design/behavior/durableCommit.qnt: `action switchHeader`"
+        ]
+      }
+    },
+    "totalJudgeScore": 51,
+    "maxJudgeScore": 75,
+    "majorStrengths": [
+      "DuckDB is scoped correctly as an in-process monolith with an optional DuckLake extension, and peripheral query machinery is collapsed.",
+      "The lake model captures a sharp, real hazard: a lost reply or IO error must not lead to deleting files of a commit that may still publish. It has safety properties and reached witnesses.",
+      "Durability ordering (append, sync, then visible, then acknowledged) is modeled under crashes, with witnesses for both lost and resurrected commits.",
+      "Formalization is restrained, with no overmodeling of parsers, codecs or bindings, and the layers stay cleanly separated.",
+      "The Gherkin red-line scenarios are readable by non-specialists."
+    ],
+    "criticalUserFlaws": [
+      "Transaction conflicts are never exercised in the behavior model: read and write sets stay empty and the verdict is a free boolean. A stakeholder gets no evidence that concurrent writers are protected.",
+      "The serializable vs snapshot-isolation decision has no demonstrated behavioral consequence and no plain-language tradeoff, so a team cannot decide from these artifacts.",
+      "Concurrent schema changes, which the catalog contract names as its hazard, are not driven by any behavior.",
+      "Checkpoint and vacuum risks are largely abstracted away: checkpoint is atomic by construction and version cleanup is absent.",
+      "The engine core diagram is hard to read on its own, and the deployment view barely conveys trust or network boundaries."
+    ],
+    "executiveVerdict": "This is a disciplined, well-scoped SSoT with a good structural picture and a convincing lake-commit and crash-durability story in mostly plain language. Its weakest point is the heart of MVCC: conflict detection is specified in theory and contract but never exercised in behavior, and the one design fork it surfaces is not made decidable for a human. Catalog and checkpoint hazards are also thinner than their headlines suggest. Total: 51 of 75 across D2–D6.",
+    "telemetry": {
+      "sessionId": "01a2d2ce-ce7b-70a7-b580-dae0fe3535da",
+      "wallMs": 75705,
+      "startupMs": 1,
+      "turns": 4,
+      "toolCallsCount": 41,
+      "llmCalls": 4,
+      "httpErrors": 0,
+      "inputTokens": 8,
+      "outputTokens": 10311,
+      "cacheReadTokens": 187861,
+      "cacheCreationTokens": 91077,
+      "reasoningTokens": 0,
+      "costUsd": 0.349605,
+      "avgTtftMs": 3314.6,
+      "observedModels": [
+        "claude-sonnet-5-6"
+      ],
+      "observedEfforts": [
+        "low"
+      ],
+      "subagentInvocations": 0
+    }
+  }
+]

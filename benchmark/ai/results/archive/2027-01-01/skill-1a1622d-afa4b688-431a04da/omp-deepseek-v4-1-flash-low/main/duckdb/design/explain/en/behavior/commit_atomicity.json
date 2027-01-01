@@ -1,0 +1,160 @@
+{
+  "schema": 1,
+  "carrier": "quint",
+  "module": "commit_atomicity",
+  "items": {
+    "action:abortTxn": {
+      "version": "sha256:b3bbc422add473d5",
+      "title": "Abort transaction",
+      "description": "Marks an active transaction aborted and clears its writes; handoff queues, run generation and recovery count stay unchanged.",
+      "section": "Transaction lifecycle"
+    },
+    "action:beginTxn": {
+      "version": "sha256:0dffd8c394045c62",
+      "title": "Begin transaction",
+      "description": "Starts a transaction with an unused identity; run generation, recovery count and handoff queues stay unchanged, and the transaction manager creates its record and snapshot.",
+      "section": "Transaction lifecycle"
+    },
+    "action:commitTxn": {
+      "version": "sha256:3dac04b619e4d7b3",
+      "title": "Commit transaction",
+      "description": "Commits an active transaction: if no conflicting committed write exists, the transaction becomes committed and, when it has a staged batch, its batch is queued for persistence; otherwise the transaction is recorded as conflicted and, if it has a staged batch, its batch is queued for discard.",
+      "section": "Transaction lifecycle"
+    },
+    "action:crash": {
+      "version": "sha256:efe40d87f2ee3c93",
+      "title": "Process crash",
+      "description": "Simulates a process crash: the run generation increases by one, in-memory handoff queues are cleared, and stored transaction and storage data are preserved.",
+      "section": "Crash and recovery"
+    },
+    "action:discardBatch": {
+      "version": "sha256:bf7a0a3cec7876b3",
+      "title": "Discard staged batch",
+      "description": "Removes a transaction's staged batch once the transaction is queued for discard, and removes it from the discard queue.",
+      "section": "Batch persistence"
+    },
+    "action:persistBatch": {
+      "version": "sha256:4623527e67870751",
+      "title": "Persist staged batch",
+      "description": "Makes a transaction's staged batch durable once the transaction is queued for persistence, and removes it from the persistence queue.",
+      "section": "Batch persistence"
+    },
+    "action:restart": {
+      "version": "sha256:abcb05714d5ed39f",
+      "title": "Restart and recover",
+      "description": "After at least one crash, runs storage recovery: staged uncommitted batches are discarded while durable batches remain, and the recovery count increases by one.",
+      "section": "Crash and recovery"
+    },
+    "action:runCheckpoint": {
+      "version": "sha256:1ea9db4a272ee2e0",
+      "title": "Run checkpoint",
+      "description": "Runs a storage checkpoint; stored batches and their phases stay unchanged and handoff queues are untouched.",
+      "section": "Crash and recovery"
+    },
+    "action:stageBatch": {
+      "version": "sha256:d4a36aaa2736ee47",
+      "title": "Stage row batch",
+      "description": "Stages a new batch for an active transaction's commit stamp when no batch exists yet for that stamp.",
+      "section": "Batch persistence"
+    },
+    "action:writeKey": {
+      "version": "sha256:6f7596cc56141e1a",
+      "title": "Record key write",
+      "description": "Registers a key in an active transaction's write set.",
+      "section": "Transaction lifecycle"
+    },
+    "module": {
+      "version": "sha256:7275d09f0f3cb343",
+      "title": "Commit atomicity and crash recovery flow",
+      "summary": "A database session, the storage engine and a crash environment coordinate with the transaction manager so that only committed batches become durable and survive restart, and conflicting transactions never both commit (REQ-1).",
+      "concern": [
+        "A conflicting transaction commits twice, or an uncommitted or aborted batch becomes durable across transaction commit, checkpoint or crash recovery (REQ-1)."
+      ]
+    },
+    "participant:crashEnv": {
+      "version": "sha256:9ef8a328bbe89323",
+      "title": "Crash environment",
+      "description": "Simulates a process crash that clears in-memory handoff queues and advances the run number, without changing stored transaction or storage data."
+    },
+    "participant:session": {
+      "version": "sha256:17c6ac996c43818b",
+      "title": "Database session",
+      "description": "Runs caller steps: begin a transaction, record key writes, stage batches, commit or abort transactions, and persist or discard staged batches."
+    },
+    "participant:storage": {
+      "version": "sha256:7dc3acda056dcf23",
+      "title": "Storage engine",
+      "description": "Runs checkpoint actions and crash recovery restarts over stored batches."
+    },
+    "property:conflictFreeCommits": {
+      "version": "sha256:f6f6fad20dd9833b",
+      "title": "Conflicting commits are ordered by snapshots",
+      "description": "Always-true rule: any two committed transactions with overlapping write sets must have one commit stamp visible to the other's snapshot (REQ-1)."
+    },
+    "property:durableOnlyCommitted": {
+      "version": "sha256:72cba646ad7097b9",
+      "title": "Durable batches belong only to committed transactions",
+      "description": "Always-true rule: every durable batch in storage belongs to a transaction whose status is committed (REQ-1)."
+    },
+    "property:safety": {
+      "version": "sha256:2e4b8172cd052372",
+      "title": "Commit atomicity and recovery safety rules",
+      "description": "Combines the three always-true rules below: only committed transactions have durable batches, conflicting commits cannot both succeed, and snapshot boundaries stay within issued stamps (REQ-1)."
+    },
+    "property:snapshotBoundariesBounded": {
+      "version": "sha256:0cd5ad7b9a6502e1",
+      "title": "Snapshot boundaries stay within issued stamps",
+      "description": "Always-true rule: every captured transaction snapshot boundary is no larger than the next commit stamp to be issued (REQ-1)."
+    },
+    "target:witnessCommittedDurable": {
+      "version": "sha256:b6bfae4e9a545265",
+      "title": "Committed transaction with durable batch",
+      "description": "Key business scenario: a transaction commits and its staged batch is made durable."
+    },
+    "target:witnessConflictRejected": {
+      "version": "sha256:856535f6a4333e83",
+      "title": "Conflicting commit rejected",
+      "description": "Key business scenario: a transaction's commit is rejected because of a write conflict."
+    },
+    "target:witnessRecoveredDurable": {
+      "version": "sha256:a09970edd5dc906f",
+      "title": "Durable batch survives restart",
+      "description": "Key business scenario: after a crash and restart, a previously durable batch is still present."
+    },
+    "var:conflicted": {
+      "version": "sha256:3d53b18ae25cc1ce",
+      "title": "Rejected commits",
+      "description": "Transactions whose commit attempt was rejected because of a write conflict."
+    },
+    "var:epoch": {
+      "version": "sha256:e874c475d8b837e0",
+      "title": "Run generation",
+      "description": "Counter incremented on each crash; a restart is allowed only after at least one crash."
+    },
+    "var:recoveries": {
+      "version": "sha256:dab8e5d0388ec31d",
+      "title": "Recovery count",
+      "description": "Number of restart recoveries performed so far."
+    },
+    "var:stor": {
+      "version": "sha256:4bd831163369172e",
+      "title": "Storage engine data",
+      "description": "The storage engine's batches and their durability phases as observed in this flow."
+    },
+    "var:toDiscard": {
+      "version": "sha256:6c3055fab9a6192c",
+      "title": "Awaiting batch discard",
+      "description": "Rejected transactions that still had a staged batch and whose batch must be discarded."
+    },
+    "var:toPersist": {
+      "version": "sha256:8ad48d99ed96b808",
+      "title": "Awaiting persistence",
+      "description": "Committed transactions that still had a staged batch and whose batch must be made durable."
+    },
+    "var:txn": {
+      "version": "sha256:f3f67a31964822a3",
+      "title": "Transaction manager data",
+      "description": "The transaction manager's records and next commit stamp as observed in this flow."
+    }
+  }
+}

@@ -1,0 +1,167 @@
+{
+  "schemaVersion": 1,
+  "evalId": "sonnet56-low-clean-20261226__artifact-07__judge-claude-code-sonnet-5-6-low",
+  "artifactAnonId": "artifact-07",
+  "targetId": "element-im",
+  "producerRunId": "sonnet56-low-clean-20261226__element-im__claude-code-sonnet-5-6-low",
+  "producerCandidateId": "claude-code-sonnet-5-6-low",
+  "judgeCandidateId": "claude-code-sonnet-5-6-low",
+  "evaluatedAt": "2027-01-01T19:51:50.984Z",
+  "runDate": "2026-12-26",
+  "skillVersion": {
+    "skillVersionId": "skill-8a681aa-9584dbb5-6759673e",
+    "capturedAt": "2026-12-26T06:04:52.937Z",
+    "repoCommit": "403189ead74b4060080b86bc4e936cc8d7165887",
+    "skillsLastCommit": "8a681aa47c5924a32771404b2da93bfed252e851",
+    "repoSkillsTreeSha": "7c17a537f2bb73ca8aa48dce0329922cd1d4e441",
+    "installedSkillsDir": "/home/mouriya/work/ssot-bench/home/.agents/skills",
+    "installedMarkdownHash": "9584dbb5117f12d35c99a5eae106e0b2c626857c17223e41a9eab4ea93adcd0d",
+    "installedMarkdownCount": 41,
+    "programSha256": "6759673e841b12501d29eb9f530316992ff5aa255e0c9e507555059081ffd9fb",
+    "repoMatchesInstalled": true,
+    "driftedFiles": [],
+    "fileHashes": {
+      "ssot-align/SKILL.md": "a4f8fcbf85828703",
+      "ssot-c4/SKILL.md": "706ebe15d24e01d5",
+      "ssot-iterate/SKILL.md": "c41da42f905e637a",
+      "ssot-judge/SKILL.md": "61ccc3bfd12bd8cb",
+      "ssot-migrate/SKILL.md": "1717bca5841cd134",
+      "ssot-present/SKILL.md": "36db276b49b13d64",
+      "ssot-quint/SKILL.md": "5d3695e939ae7f7e",
+      "ssot-requirement/SKILL.md": "3e39e09f98cfce5a",
+      "ssot-vdm/SKILL.md": "03addad873d08e52",
+      "ssot-vdm/references/vdm/README.md": "728c11ce1deaef2a",
+      "ssot-vdm/references/vdm/external-formats.md": "cc80c117189f5b3e",
+      "ssot-vdm/references/vdm/language-manual.md": "97687e2d1ab9408e",
+      "ssot-vdm/references/vdm/messages.md": "865131eecbd96e7d",
+      "ssot-vdm/references/vdm/operators.md": "c2ffaedc65b17dd2",
+      "ssot-vdm/references/vdm/quickcheck.md": "d84b10c1190c247c",
+      "ssot-vdm/references/vdm/vdmj-user-guide.md": "859bfdc7de58e41c",
+      "ssot-verify-behavior/SKILL.md": "47d04399392c66d2",
+      "ssot-verify-contract/SKILL.md": "7138125bae072141",
+      "ssot-verify-structure/SKILL.md": "5d6c6fe49af2fcfb",
+      "ssot-verify-theory/SKILL.md": "6ee001d13c2e2013",
+      "ssot-write-behavior/SKILL.md": "9189be2d90e23485",
+      "ssot-write-contract/SKILL.md": "3aafedf795e690ca",
+      "ssot-write-deploy/SKILL.md": "f3749d2115e71d19",
+      "ssot-write-level/SKILL.md": "0bea4be1dfed55d3",
+      "ssot-write-theory/SKILL.md": "ce37b3c04c1f3abb",
+      "ssot/SKILL.md": "a6fe1d024c7feb21",
+      "ssot/agents/ssot-hotspot.md": "b44aa613bdbe45df",
+      "ssot/agents/ssot-presenter.md": "75057cfafd70625e",
+      "ssot/agents/ssot-reader.md": "8bc4bfdb2c9d267c",
+      "ssot/agents/ssot-reviewer.md": "4048d6a91583c253",
+      "ssot/references/cli-reference.md": "dcb1cd38b88b68cf",
+      "ssot/references/example/README.md": "37a6236856371d2d",
+      "ssot/references/example/design/requirements.md": "c81583273c2315b2",
+      "ssot/references/glossary.md": "551ed63e2ebbed0f",
+      "ssot/references/harness-omp.md": "b01bd76ed2fbff4c",
+      "ssot/references/orchestration.md": "631e06de301a2148",
+      "ssot/references/readings.md": "dbe43813ca902f90",
+      "ssot/references/serve-and-explain.md": "38047c1e71d37133",
+      "ssot/references/setup.md": "cab1a1ee61d7e99b",
+      "ssot/references/sources.md": "ea19395a85657622",
+      "ssot/references/theory-rationale.md": "93e4f8785fa1fd2f"
+    }
+  },
+  "status": "completed",
+  "error": null,
+  "dimensions": {
+    "d2ArchitectureSignal": {
+      "score": 15,
+      "maxScore": 20,
+      "rationale": "主系统 Element IM 定位正确，没有 scope inversion。Web client 和 Synapse 两个单体按职责展开，trust、federation ingress、admission、keys、backup、membership 都是真实的边界，并用 #contract 标出。外围内容基本收敛，media、widgets、UI 只各占一个节点。deployment 视图把用户设备和不可信主机分开，这是很有价值的表达。不足在渲染和信任表达上：homeserverView 过大，有大片空白，长连线绕过整个边界框、多处交叉，脱离源码很难顺着读。deployed 视图里 Other operators 的说明文字被节点遮住。自己运营的 Homeserver host 被渲染成“外部非受信区”，容易让 PM 以为它是第三方。虚线图例“异步或下层细化调用”把两种含义混在一起。",
+      "evidence": [
+        "design/structure/im.c4：im.client 与 im.homeserver 的组件划分，deployment 中 serverHost 和 elsewhere 标 #untrusted",
+        "renders/*/homeserverView.png（4390x4166）：uploads and reads media in 的连线绕过整个容器框",
+        "renders/*/deployed.png：Other operators 说明文字被 Remote homeservers 遮挡；Homeserver host 标为“外部非受信区”",
+        "renders/*/clientView.png：Widget host 作为外围组件单独出现",
+        "两个 precisification 的 PNG 逐字节相同（结构没有差异，符合预期）"
+      ]
+    },
+    "d3HazardAndRestraint": {
+      "score": 12,
+      "maxScore": 20,
+      "rationale": "克制做得好：没有 UI、media 或 CRUD 过度建模，也没有 SQL、锁、HTTP 状态码泄漏。几处危害抓得准：服务端下发的密钥不能覆盖已验证身份，带外邀请不构成入房授权，引用了被拒事件的事件必须被拒，远端 join template 不能改写房间和目标用户，redaction 对第三方邀请的影响。但核心缺口明显。decentralized room state resolution 是目标域最关键的点，requirements.md 直接标为 unformalized，而结构图里 admission 组件仍写着“resolves conflicting room state”。E2EE 侧没有 Megolm/Olm 会话轮换，没有成员离开后的换钥，没有历史可见性或 key sharing/forwarding。Key directory 声称“hands out one-time keys”，契约里却没有任何领取一次性密钥的操作。EveryUnblocked 规则下 recipients 完全不看 pins，身份已经变为 Changed 的用户的设备仍会收到房间密钥，这个危害没有任何约束。唯一的 behavior 模型只验证崩溃后事件不丢，其安全性基本由 restart 时重新入队的写法直接保证，联邦乱序、并发分叉、E2EE 信任流程都没有行为层覆盖。buildJoin 的契约接近同义反复。",
+      "evidence": [
+        "design/requirements.md：\"decentralized room state resolution\": unformalized",
+        "design/contract/im.client.trust.vdmsl：recipients 仅在 rule = <VerifiedOnly> 时检查 pins",
+        "design/structure/im.c4 keys 组件描述含 one-time keys；design/contract/im.homeserver.keys.vdmsl 无对应操作",
+        "design/behavior/inboundDelivery.qnt：crashAndRestart 将 work' 设为全部 pending，safety 随之成立",
+        "design/contract/im.homeserver.membership.vdmsl、im.homeserver.admission.vdmsl：约束扎实"
+      ]
+    },
+    "d4AmbiguityHonesty": {
+      "score": 8,
+      "maxScore": 15,
+      "rationale": "有几处诚实的留白：授权规则明确说未指定，registerDevice 是否立即公告留给实现，尚未共享的房间由邀请方服务器决定。key backup 的两个 precisification 是真实的决策点，Gherkin 里把后果写得很清楚，包括 AnyImprovement 下未验证副本会顶掉已验证副本。但全套只有这一处变体。history、key sharing、unverified 设备、backfill、retention 等典型分歧基本没有摆到人面前，“未签名设备仍收密钥”只在注释里作为既定事实一带而过。requirements.md 只有 3 条。REQ-2 的联邦白名单标为“structure, code”，但结构和契约里找不到任何白名单元素或规则，属于空挂标签。REQ-3 的强制关闭加密整条 unformalized，它与系统“端到端加密房间”的描述和整套信任设计直接冲突，却没有被指出。membership、fedIngress、keys、backup、admission 契约没有需求标注。",
+      "evidence": [
+        "design/requirements.md：REQ-2 \"all: structure, code\"；REQ-3 \"all: unformalized\"",
+        "design/structure/im.c4：没有 whitelist 相关内容；im 描述为 \"end-to-end encrypted rooms\"",
+        "design/contract/im.homeserver.backup@AnyImprovement.vdmsl 与 @VerifiedFirst.vdmsl",
+        "design/contract/im.client.trust.vdmsl 头注释：unsigned devices still receive keys"
+      ]
+    },
+    "d5StakeholderClarity": {
+      "score": 12,
+      "maxScore": 15,
+      "rationale": "explain 和 Gherkin 大多是清楚的业务语言，jargonHits 为 0，Given/When/Then 具体（Alice、K1、K2、房间 A），与形式语义对得上，备份两种方案的差别非工程人员也能看懂。瑕疵有几处：出现“Allowed outcome 1 or 2, as the inviting server decides”这类生硬的机器句式；witness 场景标题下只写“A key business scenario”，没有信息量；admission 的不变式场景写成“某动作永远不允许”，读起来不自然；fedIngress 的 redaction 与第三方邀请场景缺少“这保护了用户什么”的说明；backup 的 Preferred copy 场景是循环表述。explain/en 与默认 explain 内容重复。",
+      "evidence": [
+        "gherkin/VerifiedFirst.json：im_client_trust、im_homeserver_backup、im_homeserver_fedIngress、im_homeserver_keys 的 feature 文本",
+        "design/explain/behavior/inboundDelivery.json：\"A key business scenario.\"",
+        "design/explain/contract/im_homeserver_membership.json：op:join:5 的 \"Allowed outcome 1 or 2\"",
+        "gate-report.json：explainSummary fresh 194，stale 0，missing 0，jargonHits 0"
+      ]
+    },
+    "d6ProcessDiscipline": {
+      "score": 4,
+      "maxScore": 5,
+      "rationale": "分层干净，形式文件里只有简短的标题和意图注释，没有实现泄漏，design/ 里没有过程状态文件，.gen 收敛，check 为 0 error、0 warning。扣分点：两个 backup 变体整文件复制，只有 replaces 函数和注释不同，后续容易漂移；info 级诊断有 100 条，其中多处是未覆盖的返回分支和 inconclusive 的证明义务；explain 有一份重复副本。bundle 不含 .git，git 卫生只能依据 gate-report。",
+      "evidence": [
+        "gate-report.json：checkVerdict PASS，staleGenErrorCount 0，checkInfoCount 100，gitCommitCount 8",
+        "design/ 目录仅含 .gen、behavior、contract、explain、structure、requirements.md",
+        "design/contract/im.homeserver.backup@*.vdmsl 大段重复"
+      ]
+    }
+  },
+  "totalJudgeScore": 51,
+  "maxJudgeScore": 75,
+  "majorStrengths": [
+    "信任边界表达直观：部署图明确用户设备可信，homeserver 和远端服务器都不能为设备身份背书。",
+    "契约短而克制，抓住了几个真实可证伪的危害，包括密钥替换、带外邀请越权、依赖被拒事件和远端 join template 篡改。",
+    "key backup 的两种替换策略作为显式变体给出，Gherkin 把“已验证副本会不会被顶掉”的差异讲得很清楚。",
+    "Gherkin 场景具体、易读，包含拒绝路径和不变式。"
+  ],
+  "criticalUserFlaws": [
+    "房间状态决议这个核心问题没有形式化，结构图却写着由 admission 组件解决冲突状态，读者会误以为已经设计过。",
+    "EveryUnblocked 规则下，身份已变更或服务端注入的未签名设备仍会收到房间密钥，这没有作为决策点摆给人选。",
+    "REQ-3（强制关闭加密）与整套 E2EE 设计直接冲突，既未建模也未提出疑问。",
+    "REQ-2 联邦白名单标注由 structure 覆盖，实际找不到任何对应内容。",
+    "密钥轮换、成员离开后换钥、历史可见性、key sharing 和一次性密钥领取都缺失。",
+    "homeserver 组件图过大且连线绕行交叉，非工程读者难以独立读懂。"
+  ],
+  "executiveVerdict": "这是一套干净、克制、可读性好的设计，D2–D6 合计 51/75。结构分层和信任边界清楚，已写出的契约质量不错，业务语言层大体忠实。主要问题是覆盖和坦诚度：状态决议与 Megolm 密钥生命周期这两个最难的部分缺席，需求只有 3 条且可追溯性偏虚，真正交给人决定的分歧只有备份替换策略一处。用它讨论已写出的几条不变量是可靠的，但不能当作联邦 E2EE IM 核心危害已经覆盖的依据。",
+  "telemetry": {
+    "sessionId": "7f7c06e4-c44a-426f-b25d-8c878cc11cb8",
+    "wallMs": 47593,
+    "startupMs": 0,
+    "turns": 16,
+    "toolCallsCount": 11,
+    "llmCalls": 4,
+    "httpErrors": 0,
+    "inputTokens": 8,
+    "outputTokens": 6796,
+    "cacheReadTokens": 179238,
+    "cacheCreationTokens": 86781,
+    "reasoningTokens": 1517,
+    "costUsd": 0.4330238,
+    "avgTtftMs": 1682,
+    "observedModels": [
+      "claude-sonnet-5-6"
+    ],
+    "observedEfforts": [
+      "low"
+    ],
+    "subagentInvocations": 0
+  }
+}

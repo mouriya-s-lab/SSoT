@@ -1,0 +1,59 @@
+-- @title: Client E2EE Device Trust Vault
+-- Client-side authoritative store for user-confirmed trust anchors and published device records.
+-- The homeserver is untrusted for device key authenticity; trust is computed only from confirmed anchors.
+module elementIm_client_crypto
+imports
+  from device_trust
+    types DeviceRecord; TrustAnchors
+    functions effectiveTrustedDevices; effectiveTrustedDeviceKeys
+exports
+  operations
+    trustMaster : token * device_trust`TrustAnchors ==> ();
+    recordDevice : token * token * device_trust`DeviceRecord ==> ();
+    trustedDevices : token ==> set of token;
+    trustedDeviceKeys : token ==> set of token
+definitions
+types
+  Anchors = map token to device_trust`TrustAnchors;
+  -- @same-as: elementIm_homeserver_keyDirectory`DeviceTable
+  DeviceTable = map token to map token to device_trust`DeviceRecord
+
+state CryptoVault of
+  anchors : Anchors
+  devices : DeviceTable
+init s == s = mk_CryptoVault({|->}, {|->})
+end
+
+functions
+  devicesFor(devices : DeviceTable, u : token) r : map token to device_trust`DeviceRecord ==
+    if u in set dom devices then devices(u) else {|->};
+
+  anchorsFor(anchors : Anchors, u : token) r : device_trust`TrustAnchors ==
+    if u in set dom anchors then anchors(u) else mk_device_trust`TrustAnchors({}, {|->});
+
+  hasDevice(devices : DeviceTable, u : token, d : token) r : bool ==
+    if u in set dom devices then d in set dom devices(u) else false;
+
+operations
+  -- REQ-8: user-confirmed trust anchors establish the E2EE device trust boundary.
+  trustMaster(u : token, a : device_trust`TrustAnchors)
+  ext wr anchors
+  post anchors = anchors~ ++ {u |-> a};
+
+  -- REQ-2, REQ-8: published device keys are recorded once and cannot be silently substituted.
+  recordDevice(u : token, d : token, rec : device_trust`DeviceRecord)
+  ext wr devices
+  pre not hasDevice(devices, u, d)
+  post devices = devices~ ++ {u |-> devicesFor(devices~, u) munion {d |-> rec}};
+
+  -- REQ-2: encrypted rooms use only devices trusted under user-confirmed anchors; no anchor yields none.
+  trustedDevices(u : token) res : set of token
+  ext rd anchors, devices
+  post res = device_trust`effectiveTrustedDevices(anchorsFor(anchors, u), devicesFor(devices, u));
+
+  -- REQ-2: encryption keys are the keys of devices trusted under user-confirmed anchors.
+  trustedDeviceKeys(u : token) res : set of token
+  ext rd anchors, devices
+  post res = device_trust`effectiveTrustedDeviceKeys(anchorsFor(anchors, u), devicesFor(devices, u));
+
+end elementIm_client_crypto

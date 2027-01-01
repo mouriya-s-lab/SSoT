@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "elementIm_homeserver_keyDirectory",
+  "items": {
+    "field:announced": {
+      "version": "sha256:26598a9ab583974c",
+      "title": "Announced device lists",
+      "description": "Devices whose key records have been announced to clients, per user."
+    },
+    "field:devices": {
+      "version": "sha256:2f9403d5e0c6bc13",
+      "title": "Published device keys",
+      "description": "Published device key records per user and device."
+    },
+    "fn:announcedFor": {
+      "version": "sha256:4e668f7a3d098ed2",
+      "title": "Announced devices for a user",
+      "description": "Return the device IDs announced to clients for a user, or none when nothing has been announced."
+    },
+    "fn:devicesFor": {
+      "version": "sha256:c2916882e0f91f5d",
+      "title": "Published devices for a user",
+      "description": "Return the published device records for a user, or none when the user has published none."
+    },
+    "fn:hasDevice": {
+      "version": "sha256:cbf2439dc566ff45",
+      "title": "Does a user have this device",
+      "description": "Check whether a given device ID has a published record under a user."
+    },
+    "inv:state": {
+      "version": "sha256:a2859e671cde9804",
+      "title": "Announced devices must be published",
+      "description": "Every user with announced devices must have published device records, and each announced device ID must be one of that user's published devices."
+    },
+    "module": {
+      "version": "sha256:fc80c22962fa1854",
+      "title": "Homeserver device directory rules",
+      "summary": "Stores published device key records uploaded by users and tracks which devices have been announced to clients; the homeserver records and announces keys but does not decide client-side device trust (REQ-2, REQ-8)."
+    },
+    "op:announceDeviceList": {
+      "version": "sha256:14f40ff2debe0bc3",
+      "title": "Announce device list update",
+      "description": "Announce a device to clients; only allowed after that device's key record has been published for the user, and it adds the device to the user's announced devices (REQ-8)."
+    },
+    "op:publishDevice": {
+      "version": "sha256:dbd6ca71ea23c4f9",
+      "title": "Publish device key record",
+      "description": "Store a user's uploaded device key record once per device ID; only allowed when that device has not been published before, so existing records cannot be silently replaced (REQ-2)."
+    },
+    "op:queryDeviceKeys": {
+      "version": "sha256:5b4a7521af16e0f8",
+      "title": "Query device key records",
+      "description": "Return the published device key records for a user so clients can check whether the user has uploaded keys (REQ-2)."
+    },
+    "state:KeyDirectory": {
+      "version": "sha256:93a461cdc8dd618f",
+      "title": "Homeserver key directory",
+      "description": "Stores the published device key records for all users together with the devices announced to clients."
+    },
+    "type:AnnounceTable": {
+      "version": "sha256:c115e4b6dc4de2ab",
+      "title": "Announced devices per user",
+      "description": "For each user, the device IDs whose device list update has been announced to clients."
+    },
+    "type:DeviceTable": {
+      "version": "sha256:141679166d6a743a",
+      "title": "User device records",
+      "description": "For each user, published device records indexed by device ID."
+    }
+  }
+}

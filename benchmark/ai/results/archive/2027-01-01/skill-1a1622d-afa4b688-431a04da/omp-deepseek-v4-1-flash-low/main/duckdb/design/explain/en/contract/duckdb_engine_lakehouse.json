@@ -1,0 +1,106 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "duckdb_engine_lakehouse",
+  "items": {
+    "field:present": {
+      "version": "sha256:3579a49f70448628",
+      "title": "Existing data files",
+      "description": "Set of data file identities that currently exist in lakehouse storage."
+    },
+    "field:snapshots": {
+      "version": "sha256:d58875e1aa045119",
+      "title": "Published snapshots",
+      "description": "Mapping from each snapshot identity to its commit identity and captured data files."
+    },
+    "field:staged": {
+      "version": "sha256:59339448abe2b6b1",
+      "title": "Staged commit files",
+      "description": "Mapping from each unpublished commit identity to the set of data files it has written."
+    },
+    "fn:canPublish": {
+      "version": "sha256:33687c182b9fecb0",
+      "title": "Can publish this commit",
+      "description": "Yes/no rule: the commit has staged files and no published snapshot already carries the same commit identity."
+    },
+    "inv:state": {
+      "version": "sha256:133612c7aa154090",
+      "title": "Referenced files stay present",
+      "description": "Data consistency rule: every data file captured by a published snapshot or referenced by a staged commit must exist in lakehouse storage."
+    },
+    "module": {
+      "version": "sha256:5ded46980f0d246e",
+      "title": "DuckLake extension business rules",
+      "summary": "Manages optional lakehouse metadata snapshots and data files: files written under a commit stay staged until that commit publishes a snapshot, snapshots can be retired, and files are deleted only when nothing references them (REQ-1, REQ-3).",
+      "concern": [
+        "A snapshot could be published for a commit without staged files or for an already-published commit, or a data file still referenced by a live snapshot or staged commit could be deleted (REQ-1, REQ-3)."
+      ]
+    },
+    "op:abandonStaged": {
+      "version": "sha256:32b7b5f9bf0de5c4",
+      "title": "Abandon staged commit",
+      "description": "Drops an unpublished commit's staged file references while keeping the physically written files (REQ-1). Allowed only when the commit has staged files."
+    },
+    "op:publish": {
+      "version": "sha256:e00f7e4750a98e40",
+      "title": "Publish snapshot",
+      "description": "Turns a commit's staged files into a new snapshot (REQ-1, REQ-3). Allowed only when the snapshot identity is unused. When the commit has staged files and is not already published, the snapshot is recorded, the commit's staged files are cleared and publication is accepted; otherwise snapshots and staged files stay unchanged and publication is rejected."
+    },
+    "op:removeFile": {
+      "version": "sha256:38c71e1515a08624",
+      "title": "Remove data file",
+      "description": "Deletes a physical data file (REQ-1). Allowed only when the file exists and neither any published snapshot nor any staged commit references it."
+    },
+    "op:retireSnapshot": {
+      "version": "sha256:61bde99939a70bd6",
+      "title": "Retire snapshot",
+      "description": "Removes a snapshot from the live snapshot list while preserving all other snapshots and all data files (REQ-3). Allowed only when the snapshot exists."
+    },
+    "op:writeStaged": {
+      "version": "sha256:4df85ca2f31ac7e0",
+      "title": "Stage new data file",
+      "description": "Registers a newly written data file under an unpublished commit (REQ-1, REQ-3). Allowed only when the file does not yet exist and no published snapshot already belongs to this commit; the file becomes present and joins the commit's staged files."
+    },
+    "state:Lakehouse": {
+      "version": "sha256:6fc65b1932b7e404",
+      "title": "Lakehouse metadata store",
+      "description": "Tracks data files written per unpublished commit, published snapshots, and which data files physically exist."
+    },
+    "type:CommitId": {
+      "version": "sha256:9c582b195820cba0",
+      "title": "Lakehouse commit identity",
+      "description": "Unspecified-format identifier grouping the data files written by one lakehouse commit."
+    },
+    "type:FileId": {
+      "version": "sha256:ed53720fbb3b60da",
+      "title": "Data file identity",
+      "description": "Unspecified-format identifier for a physical lakehouse data file."
+    },
+    "type:PublishAccepted": {
+      "version": "sha256:dd89712e3246e2aa",
+      "title": "Publication accepted",
+      "description": "Result returned when a staged commit's files are published as a new snapshot.",
+      "quotes": {
+        "PublishAccepted": "Snapshot published"
+      }
+    },
+    "type:PublishRejected": {
+      "version": "sha256:46815cc8c12310ae",
+      "title": "Publication rejected",
+      "description": "Result returned when publication is refused, such as when the commit has no staged files or already has a snapshot; snapshots and staged files stay unchanged.",
+      "quotes": {
+        "PublishRejected": "Publication rejected"
+      }
+    },
+    "type:SnapshotId": {
+      "version": "sha256:88db188860b6f31b",
+      "title": "Snapshot identity",
+      "description": "Unspecified-format identifier for a published lakehouse snapshot."
+    },
+    "type:SnapshotRecord": {
+      "version": "sha256:4221ae0d809b35e2",
+      "title": "Published snapshot record",
+      "description": "The commit identity and the set of data files captured by a published snapshot."
+    }
+  }
+}

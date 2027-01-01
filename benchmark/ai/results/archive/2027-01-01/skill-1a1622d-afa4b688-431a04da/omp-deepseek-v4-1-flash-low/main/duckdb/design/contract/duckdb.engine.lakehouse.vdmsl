@@ -1,0 +1,90 @@
+-- @title: DuckLake Extension
+-- Optional lakehouse catalog snapshots and data-file lifecycle over SQL metadata and object storage.
+-- Precision stops at staged commits, published snapshots, and physical file presence; schema evolution, statistics and pruning remain opaque.
+module duckdb_engine_lakehouse
+exports
+  types
+    CommitId; SnapshotId; FileId; struct SnapshotRecord; struct PublishAccepted; struct PublishRejected
+  functions
+    canPublish : CommitId * map CommitId to set of FileId * map SnapshotId to SnapshotRecord -> bool
+  operations
+    writeStaged : CommitId * FileId ==> ();
+    publish : CommitId * SnapshotId ==> PublishAccepted | PublishRejected;
+    abandonStaged : CommitId ==> ();
+    retireSnapshot : SnapshotId ==> ();
+    removeFile : FileId ==> ()
+definitions
+types
+  CommitId = token;
+  SnapshotId = token;
+  FileId = token;
+  SnapshotRecord :: commitId : CommitId
+                    files    : set of FileId;
+  PublishAccepted = <PublishAccepted>;
+  PublishRejected = <PublishRejected>;
+
+state Lakehouse of
+  staged    : map CommitId to set of FileId
+  snapshots : map SnapshotId to SnapshotRecord
+  present   : set of FileId
+inv mk_Lakehouse(stg, sns, prs) ==
+  (forall s in set dom sns & sns(s).files subset prs) and
+  (forall c in set dom stg & stg(c) subset prs)
+init s == s = mk_Lakehouse({|->}, {|->}, {})
+end
+
+functions
+  -- A commit may publish once when it has staged files and no snapshot already carries its commit identity.
+  canPublish : CommitId * map CommitId to set of FileId * map SnapshotId to SnapshotRecord -> bool
+  canPublish(c, stg, sns) ==
+    c in set dom stg and
+    forall sm in set dom sns & sns(sm).commitId <> c;
+
+operations
+  -- REQ-1, REQ-3: writeStaged registers a newly written data file under an unpublished commit.
+  writeStaged(c : CommitId, f : FileId)
+  ext rd snapshots
+      wr staged, present
+  pre f not in set present and
+      (forall sm in set dom snapshots & snapshots(sm).commitId <> c)
+  post present = present~ union {f} and
+       staged = if c in set dom staged~
+                then staged~ ++ {c |-> staged~(c) union {f}}
+                else staged~ munion {c |-> {f}};
+
+  -- REQ-1, REQ-3: publish atomically binds staged data files to a new snapshot and rejects duplicate commit publication.
+  publish(c : CommitId, s : SnapshotId) r : PublishAccepted | PublishRejected
+  ext wr snapshots, staged
+  pre s not in set dom snapshots
+  post (canPublish(c, staged~, snapshots~) and
+        r = <PublishAccepted> and
+        snapshots = snapshots~ munion {s |-> mk_SnapshotRecord(c, staged~(c))} and
+        staged = {c} <-: staged~)
+    or
+       (not canPublish(c, staged~, snapshots~) and
+        r = <PublishRejected> and
+        snapshots = snapshots~ and
+        staged = staged~);
+
+  -- REQ-1: abandonStaged drops an unpublished commit's staged references without removing written files.
+  abandonStaged(c : CommitId)
+  ext wr staged
+  pre c in set dom staged
+  post staged = {c} <-: staged~;
+
+  -- REQ-3: retireSnapshot removes a snapshot from the live view while preserving other snapshots and files.
+  retireSnapshot(s : SnapshotId)
+  ext wr snapshots
+  pre s in set dom snapshots
+  post snapshots = {s} <-: snapshots~;
+
+  -- REQ-1: removeFile deletes a physical data file only when no live snapshot or staged commit references it.
+  removeFile(f : FileId)
+  ext rd snapshots, staged
+      wr present
+  pre f in set present and
+      (forall s in set dom snapshots & f not in set snapshots(s).files) and
+      (forall c in set dom staged & f not in set staged(c))
+  post present = present~ \ {f};
+
+end duckdb_engine_lakehouse

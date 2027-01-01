@@ -1,0 +1,69 @@
+-- @title: Storage Engine
+-- Single-file persistent storage: staged writes, durable write-ahead log and checkpoint file, and crash recovery.
+-- Precision stops at staged versus durable batches; block layout, compression and checkpoint mechanics remain opaque.
+module duckdb_engine_storage
+imports
+  from commit_visibility
+    types Stamp
+exports
+  types
+    struct Batch; struct BatchPhase
+  functions
+    durableStamps : map commit_visibility`Stamp to Batch -> set of commit_visibility`Stamp
+  operations
+    stageWrite : commit_visibility`Stamp * map RowId to RowValue ==> ();
+    commitStamp : commit_visibility`Stamp ==> ();
+    discardStamp : commit_visibility`Stamp ==> ();
+    checkpoint : () ==> ();
+    recover : () ==> ()
+definitions
+types
+  RowId = token;
+  RowValue = token;
+  BatchPhase = <StagedPhase> | <DurablePhase>;
+  Batch :: rows  : map RowId to RowValue
+           phase : BatchPhase;
+
+state Store of
+  batches : map commit_visibility`Stamp to Batch
+init s == s = mk_Store({|->})
+end
+
+functions
+  -- Committed batches are exactly the durable (write-ahead log or checkpoint file) phase.
+  durableStamps : map commit_visibility`Stamp to Batch -> set of commit_visibility`Stamp
+  durableStamps(bm) ==
+    { s | s in set dom bm & bm(s).phase <> <StagedPhase> };
+
+operations
+  -- REQ-1: stageWrite records an uncommitted batch that is not yet durable.
+  stageWrite(stamp : commit_visibility`Stamp, rows : map RowId to RowValue)
+  ext wr batches
+  pre stamp not in set dom batches
+  post batches = batches~ munion {stamp |-> mk_Batch(rows, <StagedPhase>)};
+
+  -- REQ-1: commitStamp atomically makes the staged batch durable in the write-ahead log.
+  commitStamp(stamp : commit_visibility`Stamp)
+  ext wr batches
+  pre stamp in set dom batches and batches(stamp).phase = <StagedPhase>
+  post batches = batches~ ++ {stamp |-> mu(batches~(stamp), phase |-> <DurablePhase>)};
+
+  -- REQ-1: discardStamp removes an uncommitted staged batch.
+  discardStamp(stamp : commit_visibility`Stamp)
+  ext wr batches
+  pre stamp in set dom batches and batches(stamp).phase = <StagedPhase>
+  post batches = {stamp} <-: batches~;
+
+  -- REQ-1: checkpoint folds the durable log into the database file without changing the durable set or staged batches.
+  checkpoint()
+  ext wr batches
+  pre true
+  post batches = batches~;
+
+  -- REQ-1: recover discards staged uncommitted batches and keeps durable batches.
+  recover()
+  ext wr batches
+  pre true
+  post batches = { s |-> batches~(s) | s in set dom batches~ & batches~(s).phase <> <StagedPhase> };
+
+end duckdb_engine_storage

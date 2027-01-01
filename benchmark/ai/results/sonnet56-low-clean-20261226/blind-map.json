@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "batchId": "sonnet56-low-clean-20261226",
+  "generatedAt": "2027-01-01T19:47:54.984Z",
+  "artifacts": [
+    {
+      "artifactAnonId": "artifact-01",
+      "producerRunId": "sonnet56-low-clean-20261226__duckdb__claude-code-sonnet-5-6-low",
+      "producerCandidateId": "claude-code-sonnet-5-6-low",
+      "targetId": "duckdb"
+    },
+    {
+      "artifactAnonId": "artifact-02",
+      "producerRunId": "sonnet56-low-clean-20261226__duckdb__dim-sonnet-5-6-low",
+      "producerCandidateId": "dim-sonnet-5-6-low",
+      "targetId": "duckdb"
+    },
+    {
+      "artifactAnonId": "artifact-03",
+      "producerRunId": "sonnet56-low-clean-20261226__duckdb__omp-sonnet-5-6-low",
+      "producerCandidateId": "omp-sonnet-5-6-low",
+      "targetId": "duckdb"
+    },
+    {
+      "artifactAnonId": "artifact-04",
+      "producerRunId": "sonnet56-low-clean-20261226__duckdb__autolith-sonnet-5-6-low",
+      "producerCandidateId": "autolith-sonnet-5-6-low",
+      "targetId": "duckdb"
+    },
+    {
+      "artifactAnonId": "artifact-05",
+      "producerRunId": "sonnet56-low-clean-20261226__element-im__dim-sonnet-5-6-low",
+      "producerCandidateId": "dim-sonnet-5-6-low",
+      "targetId": "element-im"
+    },
+    {
+      "artifactAnonId": "artifact-06",
+      "producerRunId": "sonnet56-low-clean-20261226__element-im__omp-sonnet-5-6-low",
+      "producerCandidateId": "omp-sonnet-5-6-low",
+      "targetId": "element-im"
+    },
+    {
+      "artifactAnonId": "artifact-07",
+      "producerRunId": "sonnet56-low-clean-20261226__element-im__claude-code-sonnet-5-6-low",
+      "producerCandidateId": "claude-code-sonnet-5-6-low",
+      "targetId": "element-im"
+    },
+    {
+      "artifactAnonId": "artifact-08",
+      "producerRunId": "sonnet56-low-clean-20261226__element-im__autolith-sonnet-5-6-low",
+      "producerCandidateId": "autolith-sonnet-5-6-low",
+      "targetId": "element-im"
+    }
+  ]
+}

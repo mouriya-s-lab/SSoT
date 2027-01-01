@@ -1,0 +1,100 @@
+{
+  "schema": 1,
+  "carrier": "quint",
+  "module": "federatedJoin",
+  "items": {
+    "action:ackReady": {
+      "version": "sha256:7208ebd28ea8d0c1",
+      "title": "Acknowledge handled event",
+      "description": "The homeserver acknowledges an event it delivered after the room state decision, moving the event from ready to handled and clearing it from awaiting acknowledgement.",
+      "section": "Event delivery"
+    },
+    "action:deliverReady": {
+      "version": "sha256:a612961ce64e0f8b",
+      "title": "Deliver event for room decision",
+      "description": "The homeserver takes an event that is ready for room processing and submits it to room state for a decision, recording that the event awaits acknowledgement.",
+      "section": "Event delivery"
+    },
+    "action:finishJoin": {
+      "version": "sha256:d409f0c3568e0e68",
+      "title": "Finish remote join",
+      "description": "The homeserver completes a pending remote join for a room that now exists locally, releasing any queued events for room processing when no pending join remains.",
+      "section": "Remote join handling"
+    },
+    "action:persistJoin": {
+      "version": "sha256:ad6ca0efe957241a",
+      "title": "Persist room for remote join",
+      "description": "Once a remote join is pending for a room that does not exist locally yet, the homeserver creates the room with that user as founder and root event.",
+      "section": "Remote join handling"
+    },
+    "action:remoteSendEvent": {
+      "version": "sha256:363ceac2ae950532",
+      "title": "Remote server sends event",
+      "description": "A remote server delivers a new inbound event for a room; the homeserver queues it while the room has pending joins, or releases it directly for room processing otherwise.",
+      "section": "Remote server"
+    },
+    "action:startRemoteJoin": {
+      "version": "sha256:fcb6aa7e5a0f6047",
+      "title": "Start remote join",
+      "description": "The homeserver accepts a remote user's join request for a room when that user has no pending join in the room, adding the user to the pending joins.",
+      "section": "Remote join handling"
+    },
+    "module": {
+      "version": "sha256:d2d1b00d984982c4",
+      "title": "Federated join inbound flow",
+      "concern": [
+        "Inbound federated events for a room whose remote join is accepted but not yet persisted locally could be dropped, or acknowledged before a room state decision (REQ-1)."
+      ]
+    },
+    "participant:homeserver": {
+      "version": "sha256:85c188d74b58f24e",
+      "title": "Homeserver",
+      "description": "Admits remote joins, persists the room when a join is accepted, completes joins, delivers released events for room state decisions, and acknowledges handled events."
+    },
+    "participant:remoteServer": {
+      "version": "sha256:dfa9076846e5b101",
+      "title": "Remote server",
+      "description": "Delivers inbound federated events for a room to this homeserver."
+    },
+    "property:handledMeansDecided": {
+      "version": "sha256:fb5efb4a218bccc9",
+      "title": "Handled events always have a room decision",
+      "description": "Every event the homeserver has acknowledged belongs to a room that exists locally, and the event is either accepted or rejected in that room (REQ-1)."
+    },
+    "property:queuedOnlyWhileJoinPending": {
+      "version": "sha256:f20eb6251f5a8210",
+      "title": "Events are queued only while a join is pending",
+      "description": "For every room, queued inbound events exist only while at least one remote join is still pending for that room."
+    },
+    "property:safety": {
+      "version": "sha256:645d163532a41f65",
+      "title": "Inbound federation handling red-line",
+      "description": "The flow always keeps both red-line rules: no event is acknowledged before a room state decision, and events are queued only while a remote join is pending (REQ-1)."
+    },
+    "target:witnessHandledAfterDecision": {
+      "version": "sha256:fb48f4a180f43039",
+      "title": "Inbound event acknowledged after a room decision",
+      "description": "Key business scenario: a released event is submitted to room state, receives an accepted or rejected decision, and is then acknowledged as handled."
+    },
+    "target:witnessQueuedWhileJoinPending": {
+      "version": "sha256:2ae4bddffadaa4a6",
+      "title": "Inbound event queued during a pending join",
+      "description": "Key business scenario: an event arrives while a remote join is pending for the room, so the event is queued rather than released immediately."
+    },
+    "var:fed": {
+      "version": "sha256:169cd19621655a60",
+      "title": "Federation inbound state",
+      "description": "The homeserver's federation inbound queue state: pending joins, queued events, ready events and handled events."
+    },
+    "var:room": {
+      "version": "sha256:beb0cf76a2505ddb",
+      "title": "Room state store",
+      "description": "The homeserver's room state records, used to persist the room and decide submitted events."
+    },
+    "var:toAck": {
+      "version": "sha256:30ecb0c0568c5e3e",
+      "title": "Events awaiting acknowledgement",
+      "description": "Events delivered for a room state decision and not yet acknowledged, tracked as room and event pairs."
+    }
+  }
+}

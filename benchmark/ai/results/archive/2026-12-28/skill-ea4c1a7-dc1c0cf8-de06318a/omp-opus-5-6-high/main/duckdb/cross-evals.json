@@ -1,1 +1,353 @@
-[]
+[
+  {
+    "schemaVersion": 1,
+    "evalId": "opus56-high-20261228__artifact-02__judge-claude-code-opus-5-6-high",
+    "artifactAnonId": "artifact-02",
+    "targetId": "duckdb",
+    "producerRunId": "opus56-high-20261228__duckdb__omp-opus-5-6-high",
+    "producerCandidateId": "omp-opus-5-6-high",
+    "judgeCandidateId": "claude-code-opus-5-6-high",
+    "evaluatedAt": "2027-01-01T19:35:26.054Z",
+    "runDate": "2026-12-28",
+    "skillVersion": {
+      "skillVersionId": "skill-ea4c1a7-dc1c0cf8-de06318a",
+      "capturedAt": "2026-12-28T16:55:46.444Z",
+      "repoCommit": "17a0745cc28e5029b397f98102592401886077a4",
+      "skillsLastCommit": "ea4c1a75921de54bd22ce922dd1a1648168ac13c",
+      "repoSkillsTreeSha": "3ff784e7ec6c9dcf25ded022b128dc5a1493f5b5",
+      "installedSkillsDir": "/home/mouriya/work/ssot-bench/home/.agents/skills",
+      "installedMarkdownHash": "dc1c0cf8098da616f5d628499e9b40575916ac0d585053aa622fc1ffce45350a",
+      "installedMarkdownCount": 41,
+      "programSha256": "de06318a9590546b3c0c6738bc46d144d14cea27ab593f2810878dd099e33423",
+      "repoMatchesInstalled": true,
+      "driftedFiles": [],
+      "fileHashes": {
+        "ssot-align/SKILL.md": "29dbe91f7f5b5892",
+        "ssot-c4/SKILL.md": "5fe25ae1122ddcd1",
+        "ssot-iterate/SKILL.md": "36e2b1a42a1edfd5",
+        "ssot-judge/SKILL.md": "cc3f4e938c98c254",
+        "ssot-migrate/SKILL.md": "a64f7a03ec437b9c",
+        "ssot-present/SKILL.md": "d9dffbdf0894fe70",
+        "ssot-quint/SKILL.md": "4370f4eba08b35ea",
+        "ssot-requirement/SKILL.md": "4f94b0d785476eef",
+        "ssot-vdm/SKILL.md": "496c6a8992e6e6d1",
+        "ssot-vdm/references/vdm/README.md": "728c11ce1deaef2a",
+        "ssot-vdm/references/vdm/external-formats.md": "cc80c117189f5b3e",
+        "ssot-vdm/references/vdm/language-manual.md": "97687e2d1ab9408e",
+        "ssot-vdm/references/vdm/messages.md": "fa5f9a8ce48b6883",
+        "ssot-vdm/references/vdm/operators.md": "c2ffaedc65b17dd2",
+        "ssot-vdm/references/vdm/quickcheck.md": "d84b10c1190c247c",
+        "ssot-vdm/references/vdm/vdmj-user-guide.md": "92aa22919d6eb8f9",
+        "ssot-verify-behavior/SKILL.md": "127cd582ced39de7",
+        "ssot-verify-contract/SKILL.md": "6c632a0803587221",
+        "ssot-verify-structure/SKILL.md": "afb77eeaf7ca5213",
+        "ssot-verify-theory/SKILL.md": "a89d3ad6119ce07a",
+        "ssot-write-behavior/SKILL.md": "03c12452425a9af1",
+        "ssot-write-contract/SKILL.md": "692cf68439eb713f",
+        "ssot-write-deploy/SKILL.md": "8f1c5ebee01357a0",
+        "ssot-write-level/SKILL.md": "fde7a670fa3daa81",
+        "ssot-write-theory/SKILL.md": "04c23b3087a0e87b",
+        "ssot/SKILL.md": "25a3e58e5deba359",
+        "ssot/agents/ssot-hotspot.md": "554a523386ac8a06",
+        "ssot/agents/ssot-presenter.md": "50cbbe8741ba120c",
+        "ssot/agents/ssot-reader.md": "7f8634ce1c31d28d",
+        "ssot/agents/ssot-reviewer.md": "a48b7e51c4c38c75",
+        "ssot/references/cli-reference.md": "f088c672e9d4384c",
+        "ssot/references/example/README.md": "6f4f1e1ef23d1886",
+        "ssot/references/example/design/requirements.md": "789666e7d073ed33",
+        "ssot/references/glossary.md": "63f464befd5cd9b6",
+        "ssot/references/harness-omp.md": "513e7eee5967f2bb",
+        "ssot/references/orchestration.md": "19a6092f309ac6ec",
+        "ssot/references/readings.md": "31e91d4640beb7af",
+        "ssot/references/serve-and-explain.md": "7b399e8db613a131",
+        "ssot/references/setup.md": "098ea781b5071a74",
+        "ssot/references/sources.md": "33f3267911de338f",
+        "ssot/references/theory-rationale.md": "c8a8ca41357ba134"
+      }
+    },
+    "status": "completed",
+    "error": null,
+    "dimensions": {
+      "d2ArchitectureSignal": {
+        "score": 17,
+        "maxScore": 20,
+        "rationale": "主系统准确锚定为 DuckDB。Host Application、Remote Storage、Other Database Systems、Extension Repository 都是外部系统，DuckLake 是可选扩展加两个可选存储，没有 scope inversion。单体引擎按职责粗粒度展开为 Attachment、Transaction、Catalog、Table & Index、Checkpoint & Recovery。parser、planner、optimizer、向量化全部折叠进一个 Query Processing，Parquet 只作为 technology 出现。部署图分出应用机器、受托的湖存储服务和红色虚线的非受信第三方区，信任边界明确。箭头基本都是动词短语。扣分主要在 engineCoreView：约二十条边长距离绕行、重叠、多次交叉，标签与连线难以对应，\"Attaches and detaches databases\" 的连线在图中看起来像断开，非专业读者很难独立读懂。duckdbView 中引擎底部的出线也较拥挤。另外，图例和类型标签是中文，正文是英文，阅读上有割裂。",
+        "evidence": [
+          "design/structure/duckdb.c4：`duckdb = system`；hostApp、remoteStorage、foreignDatabases、extensionRepository 均标 `#external`",
+          "design/structure/duckdb.c4：`query = component 'Query Processing'` 用一个组件折叠了解析、规划与执行",
+          "design/structure/duckdb.c4：`lake = component 'DuckLake Extension'` 与 lakeCatalog、lakeFiles 归入 'Optional lakehouse state' 分组，描述以 'Optional:' 开头",
+          "renders/absencechecked/deployed.png：Third-Party Services 为红色虚线并标“外部非受信区”，Lake Storage Services 注明 'trusted with lake content'",
+          "renders/absencechecked/engineCoreView.png：Transaction Coordination、Checkpoint & Recovery、Schema Catalog、Table & Index Storage 之间连线密集交叉，标签归属不清",
+          "renders/absencechecked/index.png：上下文图干净，可独立阅读"
+        ]
+      },
+      "d3HazardAndRestraint": {
+        "score": 18,
+        "maxScore": 20,
+        "rationale": "三个 behavior 模块都对准该领域真正会丢数据的并发与崩溃问题，并在文件头写出可证伪的 @hazard：组提交 fsync 失败后的可见性与存疑提交；检查点发布、日志轮转和恢复中途再次崩溃；湖版本发布与孤儿文件清理的竞争。安全性质落在客户端可观察的结果上，例如 acknowledgedSurvive、appliedOnce、readersKeepTheirSpace、readableVersionsAreComplete，并配有指向关键窗口的可达性见证。contract 用状态和前后置条件表达，冲突由 lake_conflict`conflicts 计算得出，不是由调用方传入的布尔值。theory 只保留冲突判定和版本生命期两个小型纯模型。各模块都声明精度止于何处，没有 SQL 列、锁或编码泄漏。不足之处：行级写写冲突、唯一索引构建与并发提交、attach/detach 与致命失败的交错只有单步 contract，没有行为探索；lake_publication 中每个事务只带一个文件、只涉及一张表，step 也从不生成 AbsenceCheck，因此两个变体在行为层没有差异；answerCommit 依赖宽限期领域假设来排除晚到提交，这一假设只写在注释里。",
+        "evidence": [
+          "design/behavior/commit_visibility.qnt：observedSurvives、acknowledgedSurvives、refusedNeverReturns、knownStaysVisible，以及 witnessDoubtfulReturns / witnessDoubtfulLost",
+          "design/behavior/checkpoint_recovery.qnt：witnessCrashAfterPublication、witnessRecoveryHalfDone、witnessReaderDelaysReuse",
+          "design/behavior/lake_publication.qnt：beginCleanup 先看存储、chooseOrphans 后读目录，witnessPublishedDuringCleanup 覆盖两步之间的窗口",
+          "design/behavior/lake_publication.qnt：answerCommit 注释 'Domain assumption: once its writer has stopped waiting, a commit takes effect before the file written for it is older than the grace period, or never'",
+          "design/behavior/lake_publication.qnt：step 中 `kind = Set(Change::Activity_Append, Change::Activity_Delete).oneOf()`，不含 AbsenceCheck",
+          "design/contract/duckdb.engine.tableStorage.vdmsl：claimRow 与 publish 明确给出 Conflict 与 DuplicateKey 结果",
+          "gate-report.json：deadActionErrorCount 0、replayErrorCount 0；lake_publication 回放中 attachments、catalog、tableStorage 的结果计数均为 x0"
+        ]
+      },
+      "d4AmbiguityHonesty": {
+        "score": 12,
+        "maxScore": 15,
+        "rationale": "一个真实且有后果的歧义被做成两个可比较的变体：依赖“键不存在”的插入，应当与并发追加冲突，还是视为普通追加。两边各有一条互斥的 law，差异小而清楚。失败能否限制在单个数据库内被诚实地留为 `is not yet specified`。需求按引文片段追踪到承载层，并如实标出 code 与 unformalized，REQ 编号在规则处有实质对应，不是空洞打标。不足在于决策入口不显眼：requirements.md 的 REQ-27 没有标明它有两种解释待定，也没有写出取舍代价或需要谁决定，读者要对比两个文件名才能发现。其他典型权衡没有以候选形式提出，例如单库写限制（REQ-14）只标 unformalized，检查点触发时机和宽限期假设也未列为待决事项。",
+        "evidence": [
+          "design/theory/lake_conflict@absencechecked.vdmsl：'so at most one of two such inserts of one key commits'，law_absenceCheckIsProtected",
+          "design/theory/lake_conflict@absenceignored.vdmsl：'so two such inserts of one key can both commit'，law_absenceCheckIsPlainAppend",
+          "design/contract/duckdb.engine.attachments.vdmsl：`confinable(d) == is not yet specified`",
+          "design/requirements.md：REQ-5、REQ-30、REQ-38 按引文片段拆分到 code、contract、theory、behavior、unformalized",
+          "design/requirements.md：REQ-27 只标 'theory, contract'，未提示存在两个待选解释",
+          "design/requirements.md：REQ-14 'a single transaction can only write to a single attached database' 仅标 unformalized，无说明"
+        ]
+      },
+      "d5StakeholderClarity": {
+        "score": 13,
+        "maxScore": 15,
+        "rationale": "解释层覆盖完整，中英双语，语言平实，并与形式语义一致。例如明确说存疑提交“结果未知”，引擎不会声称它没有发生；清理过程中落地的提交其文件会被保留。Gherkin 使用 sales.db、customer number 42 这类具体例子，并按正常行为、关键场景、数据一致性分类，产品或工程同事能很快看出保护了什么。扣分点：部分不变量场景写成 'this situation is ruled out'，读起来像性质复述，When 步骤也不是真实动作；lake_publication 的两条红线场景用 'any participant takes its next step'，偏抽象；变体的说明带有原始标识 'Design option (absencechecked)'，没有用业务语言直接对比两种选择的代价；checkpoint、block、generation、sync 等存储概念较多，非数据库背景的读者仍需适应。",
+        "evidence": [
+          "design/explain/en/behavior/commit_visibility.json：'The engine never claims that the commit did not happen (REQ-7).'",
+          "gherkin/absencechecked.json，duckdb_engine_attachments：'the name sales is free at once / And the database stays open and sales.db stays reserved until the transaction is done'",
+          "gherkin/absencechecked.json，lake_publication：'A commit is published between the two cleanup checks'",
+          "gherkin/absencechecked.json，duckdb_engine_attachments：'Then this situation is ruled out, because a file is opened only once at a time'，句式较机械",
+          "design/explain/en/theory/lake_conflict@absencechecked.json：'Design option (absencechecked): ...' 暴露内部变体名",
+          "gate-report.json：explainSummary fresh 600、stale 0、missing 0、jargonHits 0；gherkinFeatureCount 26"
+        ]
+      },
+      "d6ProcessDiscipline": {
+        "score": 5,
+        "maxScore": 5,
+        "rationale": "目录分层清晰，design/ 中没有计划、日志或进度类文件。.gen 与两个变体一一对应且无过期。形式文件中的注释限于标题、精度边界和 REQ 对应，没有夹带过程叙述或源码引用。工具链零错误、零警告。仅有极小瑕疵：REQ-40、REQ-41 插在 REQ-19 与 REQ-20 之间，编号顺序不连续；design/ 下残留空的 .gitkeep。提交历史无法在该包内直接查看，只能依据 gate 报告。",
+        "evidence": [
+          "gate-report.json：checkVerdict PASS，checkErrorCount 0，checkWarningCount 0，staleGenErrorCount 0，gitProtected true，gitCommitCount 15",
+          "design/.gen/：contract@absencechecked.qnt、contract@absenceignored.qnt 及对应 structure JSON",
+          "design/contract/duckdb.writeAheadLog.vdmsl：头部注释仅说明职责与精度边界",
+          "design/requirements.md：REQ-40、REQ-41 位于 'Transactions, tables, and indexes' 一节末尾，早于 REQ-20"
+        ]
+      }
+    },
+    "totalJudgeScore": 65,
+    "maxJudgeScore": 75,
+    "majorStrengths": [
+      "危害选择精准：组提交失败后的存疑提交、检查点与日志轮转之间的崩溃窗口、恢复中途再次崩溃、湖文件清理与提交的竞争，都是该领域真正会丢数据的地方。",
+      "安全性质从客户端可观察的角度表达（读到的、被告知成功的、被告知失败的），并配有指向关键窗口的可达性见证，避免了空洞成立。",
+      "架构范围克制：单体核心按职责展开，查询处理与格式等外围折叠，DuckLake 始终标为可选，部署图信任边界清楚。",
+      "依赖“键不存在”的插入这一歧义被做成两个差异极小、结论互斥的变体，便于人工选择。",
+      "双语解释与 Gherkin 场景具体、忠实，能让非形式化背景的同事理解提交、崩溃和清理的承诺。"
+    ],
+    "criticalUserFlaws": [
+      "engineCoreView 连线过密且交叉绕行，标签难以对应到边；最重要的事务核心图反而最难独立阅读。",
+      "待决的设计选择没有在 requirements.md 的 REQ-27 处提示，也没有业务化的代价对比，决策者容易错过。",
+      "行级写写冲突、并发索引构建、分离数据库时的致命失败只有单步规则，没有并发交错的行为验证。",
+      "两个变体的差异没有进入湖发布行为模型，step 不生成依赖“键不存在”的插入，因此看不到选择对端到端结果的影响。",
+      "湖清理的安全性依赖“晚到提交不会超过宽限期”的假设，该假设只在行为文件注释中说明，未作为需求或待确认事项提出。"
+    ],
+    "executiveVerdict": "这是一份高质量的设计规格：范围正确、形式化克制，抓住了 DuckDB 与 DuckLake 在持久性、恢复和文件清理上的核心风险，并以平实语言传达给非形式化读者。主要改进空间在于理清事务核心组件图的连线、把待决选择及其代价放到需求入口处，以及为行冲突和附加数据库失败补充并发行为验证。建议采用，并在评审前先由负责人确认“键不存在”插入的冲突语义和清理宽限期假设。",
+    "telemetry": {
+      "sessionId": "039af23d-aecc-45b8-b237-fd12e6868cab",
+      "wallMs": 65828,
+      "startupMs": 0,
+      "turns": 21,
+      "toolCallsCount": 15,
+      "llmCalls": 5,
+      "httpErrors": 0,
+      "inputTokens": 10,
+      "outputTokens": 7533,
+      "cacheReadTokens": 332533,
+      "cacheCreationTokens": 116274,
+      "reasoningTokens": 708,
+      "costUsd": 1.1473986,
+      "avgTtftMs": 2362,
+      "observedModels": [
+        "claude-opus-5-6"
+      ],
+      "observedEfforts": [
+        "high"
+      ],
+      "subagentInvocations": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "evalId": "opus56-high-20261228__artifact-02__judge-omp-opus-5-6-high",
+    "artifactAnonId": "artifact-02",
+    "targetId": "duckdb",
+    "producerRunId": "opus56-high-20261228__duckdb__omp-opus-5-6-high",
+    "producerCandidateId": "omp-opus-5-6-high",
+    "judgeCandidateId": "omp-opus-5-6-high",
+    "evaluatedAt": "2027-01-01T19:35:43.530Z",
+    "runDate": "2026-12-28",
+    "skillVersion": {
+      "skillVersionId": "skill-ea4c1a7-dc1c0cf8-de06318a",
+      "capturedAt": "2026-12-28T16:55:46.444Z",
+      "repoCommit": "17a0745cc28e5029b397f98102592401886077a4",
+      "skillsLastCommit": "ea4c1a75921de54bd22ce922dd1a1648168ac13c",
+      "repoSkillsTreeSha": "3ff784e7ec6c9dcf25ded022b128dc5a1493f5b5",
+      "installedSkillsDir": "/home/mouriya/work/ssot-bench/home/.agents/skills",
+      "installedMarkdownHash": "dc1c0cf8098da616f5d628499e9b40575916ac0d585053aa622fc1ffce45350a",
+      "installedMarkdownCount": 41,
+      "programSha256": "de06318a9590546b3c0c6738bc46d144d14cea27ab593f2810878dd099e33423",
+      "repoMatchesInstalled": true,
+      "driftedFiles": [],
+      "fileHashes": {
+        "ssot-align/SKILL.md": "29dbe91f7f5b5892",
+        "ssot-c4/SKILL.md": "5fe25ae1122ddcd1",
+        "ssot-iterate/SKILL.md": "36e2b1a42a1edfd5",
+        "ssot-judge/SKILL.md": "cc3f4e938c98c254",
+        "ssot-migrate/SKILL.md": "a64f7a03ec437b9c",
+        "ssot-present/SKILL.md": "d9dffbdf0894fe70",
+        "ssot-quint/SKILL.md": "4370f4eba08b35ea",
+        "ssot-requirement/SKILL.md": "4f94b0d785476eef",
+        "ssot-vdm/SKILL.md": "496c6a8992e6e6d1",
+        "ssot-vdm/references/vdm/README.md": "728c11ce1deaef2a",
+        "ssot-vdm/references/vdm/external-formats.md": "cc80c117189f5b3e",
+        "ssot-vdm/references/vdm/language-manual.md": "97687e2d1ab9408e",
+        "ssot-vdm/references/vdm/messages.md": "fa5f9a8ce48b6883",
+        "ssot-vdm/references/vdm/operators.md": "c2ffaedc65b17dd2",
+        "ssot-vdm/references/vdm/quickcheck.md": "d84b10c1190c247c",
+        "ssot-vdm/references/vdm/vdmj-user-guide.md": "92aa22919d6eb8f9",
+        "ssot-verify-behavior/SKILL.md": "127cd582ced39de7",
+        "ssot-verify-contract/SKILL.md": "6c632a0803587221",
+        "ssot-verify-structure/SKILL.md": "afb77eeaf7ca5213",
+        "ssot-verify-theory/SKILL.md": "a89d3ad6119ce07a",
+        "ssot-write-behavior/SKILL.md": "03c12452425a9af1",
+        "ssot-write-contract/SKILL.md": "692cf68439eb713f",
+        "ssot-write-deploy/SKILL.md": "8f1c5ebee01357a0",
+        "ssot-write-level/SKILL.md": "fde7a670fa3daa81",
+        "ssot-write-theory/SKILL.md": "04c23b3087a0e87b",
+        "ssot/SKILL.md": "25a3e58e5deba359",
+        "ssot/agents/ssot-hotspot.md": "554a523386ac8a06",
+        "ssot/agents/ssot-presenter.md": "50cbbe8741ba120c",
+        "ssot/agents/ssot-reader.md": "7f8634ce1c31d28d",
+        "ssot/agents/ssot-reviewer.md": "a48b7e51c4c38c75",
+        "ssot/references/cli-reference.md": "f088c672e9d4384c",
+        "ssot/references/example/README.md": "6f4f1e1ef23d1886",
+        "ssot/references/example/design/requirements.md": "789666e7d073ed33",
+        "ssot/references/glossary.md": "63f464befd5cd9b6",
+        "ssot/references/harness-omp.md": "513e7eee5967f2bb",
+        "ssot/references/orchestration.md": "19a6092f309ac6ec",
+        "ssot/references/readings.md": "31e91d4640beb7af",
+        "ssot/references/serve-and-explain.md": "7b399e8db613a131",
+        "ssot/references/setup.md": "098ea781b5071a74",
+        "ssot/references/sources.md": "33f3267911de338f",
+        "ssot/references/theory-rationale.md": "c8a8ca41357ba134"
+      }
+    },
+    "status": "completed",
+    "error": null,
+    "dimensions": {
+      "d2ArchitectureSignal": {
+        "score": 17,
+        "maxScore": 20,
+        "rationale": "DuckDB is the primary system, and the embedding program is correctly shown as an external Host Application, so there is no scope inversion. The engine monolith opens into eight components with real responsibilities: query, attachment, transactions, catalog, table/index storage, recovery, extensions and DuckLake. Parser, planner, optimizer and vectorized execution collapse into one 'Query Processing' box. Parquet and CSV codecs and language bindings do not appear as components. Native durable state and optional lakehouse state are separate groups. The deployment view has a trusted application machine, owner-trusted lake services and a red untrusted third-party zone. Arrow labels are mostly concrete verbs. Points are lost for legibility. engineCoreView is a very tall render with about 20 criss-crossing, often bidirectional edges, long detours and labels detached from their lines. The 'Attaches and detaches databases' edge has a stray stub that ends in empty space. The renders also mix Chinese element-type labels and legends with English content. 'Uses' and 'Loads' are weak labels.",
+        "evidence": [
+          "design/structure/duckdb.c4: `hostApp = system 'Host Application' { #external ... }` and `duckdb = system 'DuckDB'` with the container `engine` ('In-process library')",
+          "design/structure/duckdb.c4: component `query` 'Plans and runs SQL over native tables, data files, and other databases' collapses the parser/planner/optimizer noise",
+          "renders/absencechecked/deployed.png (view `deployed`): 'Third-Party Services' drawn as a dashed red untrusted zone, separate from 'Lake Storage Services' and 'Application Machine'",
+          "renders/absencechecked/duckdbView.png: 'Native durable state' and 'Optional lakehouse state' groups keep the lakehouse visibly optional",
+          "renders/absencechecked/engineCoreView.png (view `engineCoreView`): 1864x5374 render with dense crossing edges around Checkpoint & Recovery, Schema Catalog and Table & Index Storage, and a dangling line near 'Attaches and detaches databases'",
+          "renders/absencechecked/index.png: generic 'Uses' label, and Chinese type labels and legend beside English titles"
+        ]
+      },
+      "d3HazardAndRestraint": {
+        "score": 18,
+        "maxScore": 20,
+        "rationale": "The formal layer targets the hard parts of this domain. Covered hazards include visibility before durability, failed shared sync with in-doubt commits, and crashes at each checkpoint/log-rotation stage, including a half-finished recovery. It also covers block reuse under older readers, row write conflicts, index/table agreement, attachment identity after detach, and lake file loss through lost replies or overlapping cleanup. Layering is clean: pure conflict and lifetime laws sit in theory, state transitions in contract, and interleavings and crashes in behavior. Outcomes are derived from state (`clashes`, `distinctKeys`, `belongsTo`) rather than from caller-supplied booleans. Safety properties compare independent observations, such as what clients read versus what is durable, and named witnesses are paired with them. Several gaps remain. The lake behavior only generates Append, Delete and compaction changes, so the AbsenceCheck choice that separates the two variants is never exercised dynamically. REQ-27's safe server-side retry is not modelled. Orphan cleanup by a second engine instance rests on a grace-period assumption. No behavior exercises row conflicts, index builds or attachment failure under concurrency. Row-version cleanup (vacuum) is absent.",
+        "evidence": [
+          "design/behavior/checkpoint_recovery.qnt: safety = alwaysOpens, acknowledgedSurvive, appliedOnce, oneOwnerPerBlock, recordedSpaceHeld, readersKeepTheirSpace; witnesses witnessCrashAfterPublication and witnessRecoveryHalfDone",
+          "design/behavior/commit_visibility.qnt: `observedSurvives`, `acknowledgedSurvives`, `refusedNeverReturns`, `knownStaysVisible`, with witnessSharedSyncFails and witnessDoubtfulReturns",
+          "design/contract/duckdb.engine.tableStorage.vdmsl: `claimRow` covers open and committed conflicts; `lookup` must equal a full scan at the snapshot",
+          "design/contract/duckdb.writeAheadLog.vdmsl: `belongsTo`, `replay`, and `reopen` built on `isCut`, so only an unsynced tail may be lost",
+          "design/behavior/lake_publication.qnt: `changeOf` and `step` use only Activity_Append, Activity_Delete and compaction; `Activity_AbsenceCheck` never appears",
+          "design/behavior/lake_publication.qnt `answerCommit`: 'Domain assumption: once its writer has stopped waiting, a commit takes effect before the file ... is older than the grace period, or never'",
+          "gate-report.json: checkVerdict PASS, deadActionErrorCount 0, replayErrorCount 0; the QuickCheck summary reports partial=5 and notRun=2"
+        ]
+      },
+      "d4AmbiguityHonesty": {
+        "score": 12,
+        "maxScore": 15,
+        "rationale": "Traceability is granular and candid. The 41 requirements are mapped clause by clause, with explicit `code` and `unformalized` allocations instead of blanket tags. Every contract header except DuckLake Data Files and Transaction Coordination lists unspecified details, and those two still state where their precision stops. `confinable` is deliberately left undefined and explained as open. The single variant pair is a genuine product decision: may two concurrent 'insert if missing' transactions both succeed? Both consequences are spelled out. The score stops short of excellent because only one decision is surfaced, and only for the lake. Comparable native-engine ambiguities are fixed by the chosen requirement or left out without being offered as choices. Examples are fail-stop after a failed sync, snapshot isolation versus write skew, row-version cleanup and multi-process file access. REQ-14, the single-writable-database rule, is marked unformalized with no reason. REQ-27 is allocated to theory and contract although its 'retries the commit when that is safe' clause has no carrier. No text says which variant matches current behavior or which is preferred.",
+        "evidence": [
+          "design/theory/lake_conflict@absencechecked.vdmsl `law_absenceCheckIsProtected` versus design/theory/lake_conflict@absenceignored.vdmsl `law_absenceCheckIsPlainAppend`",
+          "design/requirements.md REQ-5: own writes -> `code`, earlier durable commits -> `contract`; REQ-30 and REQ-38 are also split by clause",
+          "design/requirements.md REQ-14: 'a single transaction can only write to a single attached database' -> `all: unformalized`, with no explanation",
+          "design/requirements.md REQ-27: the retry clause is mapped to `theory, contract`, but `publish` in design/contract/duckdb.lakeCatalog.vdmsl only returns Version or Conflict",
+          "design/contract/duckdb.engine.attachments.vdmsl: `confinable(d) == is not yet specified`, explained in design/explain/en/contract/duckdb_engine_attachments.json as 'How this is decided is left open'",
+          "design/contract/duckdb.engine.tableStorage.vdmsl header: 'other columns, NULL keys, and index structure stay unspecified'"
+        ]
+      },
+      "d5StakeholderClarity": {
+        "score": 13,
+        "maxScore": 15,
+        "rationale": "The overlays are complete in Chinese and English, and the sampled entries read as plain product language while matching the formal rules. Scenarios use concrete situations such as customer number 42, sales.db, 'the engine stops waiting before the reply arrives' and 'a commit in doubt is back after a restart'. Two of the three behavior summaries state the limits of automated exploration, and the lake cleanup assumption is disclosed to readers. The design option is explained through its user-visible result. Remaining friction is moderate. Some invariant scenarios use stiff wording such as 'this situation is ruled out, because...'. Terms like 'position 8', blocks, sync and snapshot assume database knowledge. Option names such as 'absencechecked' are opaque. REQ numbers interrupt many sentences. There is also no short overview to guide a product reader through hundreds of entries and 13 feature files per variant.",
+        "evidence": [
+          "design/explain/en/behavior/lake_publication.json `action:giveUpWaiting`: 'it is unknown whether the commit was published. The engine keeps the file and does not send the commit again'",
+          "design/explain/en/behavior/commit_visibility.json: the scenarios 'A commit in doubt is back after a restart' and 'A commit in doubt is gone after a restart' make uncertainty understandable",
+          "design/explain/en/theory/lake_conflict@absenceignored.json: 'two concurrent inserts of the same missing key can both commit'",
+          "design/explain/en/behavior/commit_visibility.json module summary: 'Automated exploration covers up to 3 transactions, 4 commits, and 3 crashes'",
+          "design/explain/en/contract/duckdb_engine_tableStorage.json: stiff phrasing 'this situation is ruled out, because the unique index promises at most one current row per key'",
+          "gate-report.json explainSummary: fresh 600, stale 0, missing 0, orphaned 0, jargonHits 0; gherkin/absencechecked.json lists 13 features, those inspected marked authored and fresh"
+        ]
+      },
+      "d6ProcessDiscipline": {
+        "score": 5,
+        "maxScore": 5,
+        "rationale": "The bundle is clean. Formal files hold concise domain comments and requirement references, with no source paths, SQL columns, locks or status codes. The design folder contains only the expected layers, requirements, overlays and generated outputs, with no plans, logs or status notes. Generation, checks, explanations and Gherkin all converge without errors or warnings. The only blemishes are cosmetic: REQ-40 and REQ-41 are numbered out of order, and a harmless `.gitkeep` remains.",
+        "evidence": [
+          "gate-report.json: genPassed true, checkErrorCount 0, checkWarningCount 0, staleGenErrorCount 0, statusKind 'none', gitCommitCount 15",
+          "design/ listing: only structure, theory, contract, behavior, explain, .gen, requirements.md and .gitkeep",
+          "design/contract/duckdb.writeAheadLog.vdmsl header: 'record framing, checksums, and which caller triggers a sync stay unspecified' keeps implementation detail out",
+          "design/requirements.md: REQ-40 and REQ-41 appear between REQ-19 and REQ-20"
+        ]
+      }
+    },
+    "totalJudgeScore": 65,
+    "maxJudgeScore": 75,
+    "majorStrengths": [
+      "Crash safety is treated as a real design problem: checkpoint, log rotation, failed sync and interrupted recovery are explored with explicit guarantees about what clients read or were told.",
+      "The lake publication model captures subtle, costly failures, including lost replies, commits that outlive a crashed writer, and cleanup racing with publication, and ties each to a plain-language scenario.",
+      "Scoping is restrained: query execution and file formats stay collapsed, while transactions, catalog, storage, log, checkpoint, attachment and lake state receive focused rules.",
+      "Requirement tracing is done clause by clause and openly marks what is left to code or not formalized.",
+      "The bilingual overlays explain consequences rather than restating formulas, and two of the three behavior summaries disclose the limits of automated exploration."
+    ],
+    "criticalUserFlaws": [
+      "Only one decision is presented as alternatives. Native-engine trade-offs such as isolation anomalies, row-version cleanup, multi-process access and failed-sync policy are not offered for human choice.",
+      "The one surfaced lake decision is never exercised in the lake publication behavior, which generates no insert that relied on a missing key.",
+      "The transactional core diagram is hard to follow without zooming because of its extreme height, crossing edges, detached labels and a dangling connector.",
+      "The safe-retry clause of REQ-27 is marked as covered but has no corresponding rule, and the single-writable-database rule in REQ-14 is left unformalized without a reason.",
+      "Protection against cleanup by another engine instance depends on a grace-period assumption, and a product owner could miss that operational risk because it appears only in one action description.",
+      "Opaque option names and the absence of a short guided overview make the large explanation set slow for a non-specialist to enter."
+    ],
+    "executiveVerdict": "This is a strong, disciplined design bundle that identifies DuckDB's and DuckLake's most consequential correctness risks and explains them in language most engineers and technical product owners can use. Its crash-recovery, commit-visibility and lake-cleanup models are the standout parts. It falls short of outstanding because it surfaces only one human decision, does not exercise that decision dynamically, leaves a few requirement clauses under-explained, and presents the core component view in a cluttered diagram. It is suitable as a design baseline once the native-engine trade-offs are made explicit and the core diagram is simplified.",
+    "telemetry": {
+      "sessionId": "01a2d2bf-1abd-7543-b144-e52070843c7c",
+      "wallMs": 83372,
+      "startupMs": 4,
+      "turns": 5,
+      "toolCallsCount": 47,
+      "llmCalls": 5,
+      "httpErrors": 0,
+      "inputTokens": 10,
+      "outputTokens": 8915,
+      "cacheReadTokens": 292095,
+      "cacheCreationTokens": 143287,
+      "reasoningTokens": 0,
+      "costUsd": 0.953194,
+      "avgTtftMs": 2266.8,
+      "observedModels": [
+        "claude-opus-5-6"
+      ],
+      "observedEfforts": [
+        "high"
+      ],
+      "subagentInvocations": 0
+    }
+  }
+]

@@ -1,0 +1,267 @@
+{
+  "generatedBy": "ssot gen",
+  "elements": [
+    {
+      "fqn": "duckdb",
+      "kind": "system",
+      "parent": null,
+      "children": [
+        "duckdb.databaseFile",
+        "duckdb.engine",
+        "duckdb.lakehouseCatalog",
+        "duckdb.lakehouseData"
+      ],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "duckdb.databaseFile",
+      "kind": "store",
+      "parent": "duckdb",
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "duckdb.engine",
+      "kind": "container",
+      "parent": "duckdb",
+      "children": [
+        "duckdb.engine.catalog",
+        "duckdb.engine.lakehouse",
+        "duckdb.engine.query",
+        "duckdb.engine.storage",
+        "duckdb.engine.transaction"
+      ],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "duckdb.engine.catalog",
+      "kind": "component",
+      "parent": "duckdb.engine",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": "Core engine",
+      "business": false,
+      "contract": {
+        "module": "duckdb_engine_catalog"
+      }
+    },
+    {
+      "fqn": "duckdb.engine.lakehouse",
+      "kind": "component",
+      "parent": "duckdb.engine",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": "Optional extension",
+      "business": false,
+      "contract": {
+        "module": "duckdb_engine_lakehouse"
+      }
+    },
+    {
+      "fqn": "duckdb.engine.query",
+      "kind": "component",
+      "parent": "duckdb.engine",
+      "children": [],
+      "tags": [],
+      "group": "Core engine",
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "duckdb.engine.storage",
+      "kind": "component",
+      "parent": "duckdb.engine",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": "Core engine",
+      "business": false,
+      "contract": {
+        "module": "duckdb_engine_storage"
+      }
+    },
+    {
+      "fqn": "duckdb.engine.transaction",
+      "kind": "component",
+      "parent": "duckdb.engine",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": "Core engine",
+      "business": false,
+      "contract": {
+        "module": "duckdb_engine_transaction"
+      }
+    },
+    {
+      "fqn": "duckdb.lakehouseCatalog",
+      "kind": "store",
+      "parent": "duckdb",
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "duckdb.lakehouseData",
+      "kind": "store",
+      "parent": "duckdb",
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "user",
+      "kind": "actor",
+      "parent": null,
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    }
+  ],
+  "relations": [
+    {
+      "source": "duckdb.engine",
+      "target": "duckdb.databaseFile",
+      "title": "读写数据库状态、检查点与恢复日志"
+    },
+    {
+      "source": "duckdb.engine",
+      "target": "duckdb.lakehouseCatalog",
+      "title": "读写湖仓元数据快照与文件清单"
+    },
+    {
+      "source": "duckdb.engine",
+      "target": "duckdb.lakehouseData",
+      "title": "读写湖仓数据文件"
+    },
+    {
+      "source": "duckdb.engine.catalog",
+      "target": "duckdb.engine.storage",
+      "title": "随检查点持久化目录元数据"
+    },
+    {
+      "source": "duckdb.engine.lakehouse",
+      "target": "duckdb.lakehouseCatalog",
+      "title": "发布并读取湖仓元数据快照"
+    },
+    {
+      "source": "duckdb.engine.lakehouse",
+      "target": "duckdb.lakehouseData",
+      "title": "读写与回收湖仓数据文件"
+    },
+    {
+      "source": "duckdb.engine.query",
+      "target": "duckdb.engine.catalog",
+      "title": "绑定并查询元数据"
+    },
+    {
+      "source": "duckdb.engine.query",
+      "target": "duckdb.engine.lakehouse",
+      "title": "读写附加的湖仓表"
+    },
+    {
+      "source": "duckdb.engine.query",
+      "target": "duckdb.engine.storage",
+      "title": "读取与写入表数据"
+    },
+    {
+      "source": "duckdb.engine.query",
+      "target": "duckdb.engine.transaction",
+      "title": "开启事务并获取一致快照"
+    },
+    {
+      "source": "duckdb.engine.storage",
+      "target": "duckdb.databaseFile",
+      "title": "持久化检查点与写前日志"
+    },
+    {
+      "source": "duckdb.engine.transaction",
+      "target": "duckdb.engine.catalog",
+      "title": "登记并提交或回滚目录变更"
+    },
+    {
+      "source": "duckdb.engine.transaction",
+      "target": "duckdb.engine.lakehouse",
+      "title": "协调附加湖仓事务的提交与回滚"
+    },
+    {
+      "source": "duckdb.engine.transaction",
+      "target": "duckdb.engine.storage",
+      "title": "提交或回滚表数据与写前日志"
+    },
+    {
+      "source": "user",
+      "target": "duckdb",
+      "title": "执行 SQL 并管理数据库"
+    },
+    {
+      "source": "user",
+      "target": "duckdb.engine",
+      "title": "通过嵌入 API 或 SQL 接口使用数据库"
+    },
+    {
+      "source": "user",
+      "target": "duckdb.engine.query",
+      "title": "提交 SQL 查询与事务请求"
+    }
+  ],
+  "views": [
+    {
+      "id": "duckdbView",
+      "of": "duckdb",
+      "nodes": [
+        "duckdb",
+        "duckdb.databaseFile",
+        "duckdb.engine",
+        "duckdb.lakehouseCatalog",
+        "duckdb.lakehouseData",
+        "user"
+      ]
+    },
+    {
+      "id": "engineView",
+      "of": "duckdb.engine",
+      "nodes": [
+        "duckdb.databaseFile",
+        "duckdb.engine",
+        "duckdb.engine.catalog",
+        "duckdb.engine.lakehouse",
+        "duckdb.engine.query",
+        "duckdb.engine.storage",
+        "duckdb.engine.transaction",
+        "duckdb.lakehouseCatalog",
+        "duckdb.lakehouseData",
+        "user"
+      ]
+    },
+    {
+      "id": "index",
+      "of": null,
+      "nodes": [
+        "duckdb",
+        "user"
+      ]
+    }
+  ]
+}

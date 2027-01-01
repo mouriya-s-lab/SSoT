@@ -1,0 +1,170 @@
+{
+  "schemaVersion": 1,
+  "evalId": "sonnet56-low-clean-20261226__artifact-07__judge-autolith-sonnet-5-6-low",
+  "artifactAnonId": "artifact-07",
+  "targetId": "element-im",
+  "producerRunId": "sonnet56-low-clean-20261226__element-im__claude-code-sonnet-5-6-low",
+  "producerCandidateId": "claude-code-sonnet-5-6-low",
+  "judgeCandidateId": "autolith-sonnet-5-6-low",
+  "evaluatedAt": "2027-01-01T20:00:37.177Z",
+  "runDate": "2026-12-26",
+  "skillVersion": {
+    "skillVersionId": "skill-8a681aa-9584dbb5-6759673e",
+    "capturedAt": "2026-12-26T06:04:52.937Z",
+    "repoCommit": "403189ead74b4060080b86bc4e936cc8d7165887",
+    "skillsLastCommit": "8a681aa47c5924a32771404b2da93bfed252e851",
+    "repoSkillsTreeSha": "7c17a537f2bb73ca8aa48dce0329922cd1d4e441",
+    "installedSkillsDir": "/home/mouriya/work/ssot-bench/home/.agents/skills",
+    "installedMarkdownHash": "9584dbb5117f12d35c99a5eae106e0b2c626857c17223e41a9eab4ea93adcd0d",
+    "installedMarkdownCount": 41,
+    "programSha256": "6759673e841b12501d29eb9f530316992ff5aa255e0c9e507555059081ffd9fb",
+    "repoMatchesInstalled": true,
+    "driftedFiles": [],
+    "fileHashes": {
+      "ssot-align/SKILL.md": "a4f8fcbf85828703",
+      "ssot-c4/SKILL.md": "706ebe15d24e01d5",
+      "ssot-iterate/SKILL.md": "c41da42f905e637a",
+      "ssot-judge/SKILL.md": "61ccc3bfd12bd8cb",
+      "ssot-migrate/SKILL.md": "1717bca5841cd134",
+      "ssot-present/SKILL.md": "36db276b49b13d64",
+      "ssot-quint/SKILL.md": "5d3695e939ae7f7e",
+      "ssot-requirement/SKILL.md": "3e39e09f98cfce5a",
+      "ssot-vdm/SKILL.md": "03addad873d08e52",
+      "ssot-vdm/references/vdm/README.md": "728c11ce1deaef2a",
+      "ssot-vdm/references/vdm/external-formats.md": "cc80c117189f5b3e",
+      "ssot-vdm/references/vdm/language-manual.md": "97687e2d1ab9408e",
+      "ssot-vdm/references/vdm/messages.md": "865131eecbd96e7d",
+      "ssot-vdm/references/vdm/operators.md": "c2ffaedc65b17dd2",
+      "ssot-vdm/references/vdm/quickcheck.md": "d84b10c1190c247c",
+      "ssot-vdm/references/vdm/vdmj-user-guide.md": "859bfdc7de58e41c",
+      "ssot-verify-behavior/SKILL.md": "47d04399392c66d2",
+      "ssot-verify-contract/SKILL.md": "7138125bae072141",
+      "ssot-verify-structure/SKILL.md": "5d6c6fe49af2fcfb",
+      "ssot-verify-theory/SKILL.md": "6ee001d13c2e2013",
+      "ssot-write-behavior/SKILL.md": "9189be2d90e23485",
+      "ssot-write-contract/SKILL.md": "3aafedf795e690ca",
+      "ssot-write-deploy/SKILL.md": "f3749d2115e71d19",
+      "ssot-write-level/SKILL.md": "0bea4be1dfed55d3",
+      "ssot-write-theory/SKILL.md": "ce37b3c04c1f3abb",
+      "ssot/SKILL.md": "a6fe1d024c7feb21",
+      "ssot/agents/ssot-hotspot.md": "b44aa613bdbe45df",
+      "ssot/agents/ssot-presenter.md": "75057cfafd70625e",
+      "ssot/agents/ssot-reader.md": "8bc4bfdb2c9d267c",
+      "ssot/agents/ssot-reviewer.md": "4048d6a91583c253",
+      "ssot/references/cli-reference.md": "dcb1cd38b88b68cf",
+      "ssot/references/example/README.md": "37a6236856371d2d",
+      "ssot/references/example/design/requirements.md": "c81583273c2315b2",
+      "ssot/references/glossary.md": "551ed63e2ebbed0f",
+      "ssot/references/harness-omp.md": "b01bd76ed2fbff4c",
+      "ssot/references/orchestration.md": "631e06de301a2148",
+      "ssot/references/readings.md": "dbe43813ca902f90",
+      "ssot/references/serve-and-explain.md": "38047c1e71d37133",
+      "ssot/references/setup.md": "cab1a1ee61d7e99b",
+      "ssot/references/sources.md": "ea19395a85657622",
+      "ssot/references/theory-rationale.md": "93e4f8785fa1fd2f"
+    }
+  },
+  "status": "completed",
+  "error": null,
+  "dimensions": {
+    "d2ArchitectureSignal": {
+      "score": 15,
+      "maxScore": 20,
+      "rationale": "Element IM is correctly anchored as the system, with users, the administrator and remote homeservers outside it. The homeserver is split along real responsibilities (federation ingress and egress, admission, membership, key directory, backup, sync), and the client separates trust from crypto. The deployment view makes the untrusted homeserver explicit. There is some clutter: Widget host and Media repository are expanded although peripheral. The homeserver view is a large canvas with long crossing connectors and small text. The deployment view hides a zone description behind a node and labels the system's own homeserver host with an 'external untrusted zone' badge. Chinese legend and type labels are mixed into an English design.",
+      "evidence": [
+        "design/structure/im.c4: fedIngress, membership, admission, keys, backup, delivery, fedEgress components; trust and crypto separated in the client",
+        "AnyImprovement/deployed.png: 'Homeserver host' is marked untrusted ('Not trusted with message content or to vouch for device identity') and carries the badge '外部非受信区'",
+        "AnyImprovement/deployed.png: 'Servers run by other parties' is covered by the 'Remote homeservers' box",
+        "AnyImprovement/homeserverView.png: the media connector loops across the whole container boundary and many dashed and solid edges cross",
+        "AnyImprovement/clientView.png: 'Widget host' is expanded as a component"
+      ]
+    },
+    "d3HazardAndRestraint": {
+      "score": 11,
+      "maxScore": 20,
+      "rationale": "Several real hazards are modeled compactly: a server-served key never replaces a verified one, recipient selection, no kept event depending on a rejected one, out-of-band invites granting nothing in shared rooms, remote join templates unable to redirect a join, backup replacement preference, and crash after acknowledgement. Restraint is good and there is no SQL or HTTP leakage. The central loci are thin or missing. Room state resolution is not modeled, although the admission component claims to resolve conflicting state. Olm and Megolm sessions, key sharing and history visibility have no model. Admission leaves the verdict almost entirely open. Federation authentication takes pre-checked inputs (hash match flag, signer set, third-party proof 'checked elsewhere'). Key registration and lookup are close to CRUD. There is a single behavior module covering crash recovery only, and it models no federation divergence or trust race.",
+      "evidence": [
+        "design/requirements.md: 'decentralized room state resolution': unformalized",
+        "design/structure/im.c4: admission 'resolves conflicting room state'; keys 'hands out one-time keys', which im_homeserver_keys does not model",
+        "im.homeserver.admission.vdmsl: 'Which of the three verdicts any other event gets is left to the room's authorisation rules'",
+        "im.homeserver.fedIngress.vdmsl: hashMatches : HashCheck; 'The invite's own proof is checked elsewhere'",
+        "gate-report.json: behavior outcomes for saveCopy, queryDevice and join are all x0; only admission is exercised",
+        "behavior/inboundDelivery.qnt: the only behavior; its safety property covers acknowledged events being held and queued"
+      ]
+    },
+    "d4AmbiguityHonesty": {
+      "score": 7,
+      "maxScore": 15,
+      "rationale": "The backup replacement rule is surfaced well as two named variants with plain descriptions, and some looseness is stated openly (announcement before keys, join decided by the inviting server). Traceability is weak. There are only three requirements, and REQ-1 is essentially the task description. REQ-3 says rooms are created with encryption disabled and encryption cannot be enabled. This directly contradicts a design built around end-to-end encrypted rooms, and it is marked 'unformalized' with no conflict raised for a human. REQ-2, the federation whitelist, is tagged 'structure, code', but no structural element or contract expresses a whitelist. Typical legacy trade-offs (history key sharing, backfill, retention, sharing keys after an identity change) are not raised.",
+      "evidence": [
+        "design/requirements.md: REQ-3 'all rooms will be created with encryption disabled...' - all: unformalized",
+        "design/structure/im.c4: Element IM is 'Federated instant messaging with end-to-end encrypted rooms'",
+        "design/requirements.md: REQ-2 'Restrict federation to the given whitelist of domains' - all: structure, code",
+        "contract/im.homeserver.backup@AnyImprovement.vdmsl and @VerifiedFirst.vdmsl: 'Candidate reading' comments",
+        "im.client.trust.vdmsl: under EveryUnblocked a device of a user whose identity changed still receives keys, and this is not posed as a decision"
+      ]
+    },
+    "d5StakeholderClarity": {
+      "score": 11,
+      "maxScore": 15,
+      "rationale": "The explain and Gherkin layer is mostly plain, concrete and faithful. Trust, invitation, backup and crash-recovery rules are easy to follow, and the AnyImprovement scenario showing an unverified copy displacing a verified one makes that risk tangible. Some wording is stiff or generated-sounding, some scenarios describe input validation rather than user protection, and nothing tells a product reader that state resolution and encryption policy are not covered.",
+      "evidence": [
+        "explain im_homeserver_backup@AnyImprovement: 'Earlier start displaces a verified copy'",
+        "explain im_client_trust: 'A served key never replaces a verified one'",
+        "explain im_homeserver_keys and membership: 'Allowed outcome 1 or 2, chosen by the implementation'",
+        "explain im_homeserver_admission: rule title 'Kept events rest on kept events'",
+        "explain im_homeserver_fedIngress: 'A failed content check leaves the redacted form' is hard to interpret without protocol knowledge"
+      ]
+    },
+    "d6ProcessDiscipline": {
+      "score": 4,
+      "maxScore": 5,
+      "rationale": "Layering is clean, there are no process-state files in design, generation and checks pass with no errors or warnings, and explain entries are fresh. Minor slips: requirement IDs and explanatory prose appear in contract comments, and the explain overlays exist both at the root and under explain/en with identical file sizes.",
+      "evidence": [
+        "gate-report.json: checkVerdict PASS, 0 errors, 0 warnings, stale 0, missing 0, jargonHits 0, 8 commits",
+        "im.client.trust.vdmsl: '-- REQ-1: a key served by the homeserver never replaces a verified one'",
+        "design/explain/contract/ and design/explain/en/contract/ hold same-sized duplicates"
+      ]
+    }
+  },
+  "totalJudgeScore": 48,
+  "maxJudgeScore": 75,
+  "majorStrengths": [
+    "Clear system scoping with an explicit untrusted-homeserver deployment view",
+    "Small, readable contracts focused on decisions, without storage or transport detail",
+    "The backup replacement trade-off is offered as two variants with understandable scenarios",
+    "Crash-after-acknowledgement is modeled with witnesses showing that recovery and judging are reached",
+    "Mostly plain-language scenarios that match the contracts reviewed"
+  ],
+  "criticalUserFlaws": [
+    "REQ-3 (encryption disabled everywhere) contradicts the end-to-end encrypted design and is never flagged for a human decision",
+    "Decentralized room state resolution, a core requirement, is not formalized, while the diagram says the admission component resolves conflicting state",
+    "The REQ-2 federation whitelist is claimed as covered by structure but does not appear in any element or rule",
+    "Encrypted session handling, key sharing and history access are not modeled or raised as open questions",
+    "The homeserver component diagram is hard to read at a glance, and the deployment view has obscured text"
+  ],
+  "executiveVerdict": "A tidy, restrained and largely readable design with a sound structure and several useful trust and membership rules. It is weaker on the hardest parts of this domain, state resolution and encrypted key distribution, and it misses a glaring conflict in its own requirements. Total: 48/75.",
+  "telemetry": {
+    "sessionId": "R1kARwn",
+    "wallMs": 79318,
+    "startupMs": 1207,
+    "turns": 6,
+    "toolCallsCount": 19,
+    "llmCalls": 6,
+    "httpErrors": 0,
+    "inputTokens": 24,
+    "outputTokens": 7600,
+    "cacheReadTokens": 326300,
+    "cacheCreationTokens": 81515,
+    "reasoningTokens": 0,
+    "costUsd": 0.312467,
+    "avgTtftMs": 3767,
+    "observedModels": [
+      "anthropic/claude-sonnet-5-6"
+    ],
+    "observedEfforts": [
+      "low"
+    ],
+    "subagentInvocations": 0
+  }
+}

@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "device_trust",
+  "items": {
+    "fn:anchorsIncluded": {
+      "version": "sha256:b0628832950ec086",
+      "title": "Does one anchor set cover another",
+      "description": "Check whether every confirmed master key and every approved signing-key mapping of the first anchor set is present in the second."
+    },
+    "fn:effectiveTrustedDeviceKeys": {
+      "version": "sha256:06f4bd26ab2f524b",
+      "title": "Device keys trusted under current anchors",
+      "description": "Collect the device key of every published device whose record satisfies the trust rules under the given trust anchors."
+    },
+    "fn:effectiveTrustedDevices": {
+      "version": "sha256:8e66fb4382958e88",
+      "title": "Devices trusted under current anchors",
+      "description": "Collect every published device whose record satisfies the trust rules under the given trust anchors."
+    },
+    "fn:isTrustedDevice": {
+      "version": "sha256:509b6c294d792e54",
+      "title": "Is this device trusted",
+      "description": "A device record is trusted when its master key is a confirmed trust anchor and its signing key is approved under that master key."
+    },
+    "fn:law_trustMonotoneUnderAnchors": {
+      "version": "sha256:49e7801f26f314ac",
+      "title": "Adding trust anchors never removes trust",
+      "description": "If one anchor set contains every trusted master key and approved signer of another, every device trusted under the smaller set stays trusted under the larger set (REQ-8)."
+    },
+    "fn:law_unverifiedMasterGrantsNoTrust": {
+      "version": "sha256:d632fa99628c0668",
+      "title": "No trust before a master key is confirmed",
+      "description": "When a published device's master key is not among the user-confirmed trust anchors, that device is never trusted (REQ-8)."
+    },
+    "fn:signersFor": {
+      "version": "sha256:a237b9f1a66d5c5f",
+      "title": "Approved signing keys for a master key",
+      "description": "Return the signing keys a user approved under a given master key, or none when the master key has no approved signing keys."
+    },
+    "module": {
+      "version": "sha256:760f9ea82223f57e",
+      "title": "Device trust rules",
+      "summary": "Shared business rules for deciding which devices and device keys are trusted from user-confirmed trust anchors and published device records, even when the homeserver storing those records cannot attest their authenticity (REQ-8)."
+    },
+    "type:DeviceRecord": {
+      "version": "sha256:a8b51915094c1e8a",
+      "title": "Device record",
+      "description": "Published identity and encryption key material for one device: its master key, signing key and device key."
+    },
+    "type:TrustAnchors": {
+      "version": "sha256:273470c734eec4fb",
+      "title": "Trust anchors",
+      "description": "The master keys a user has confirmed, together with the signing keys approved under each master key."
+    }
+  }
+}

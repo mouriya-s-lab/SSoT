@@ -113,6 +113,7 @@ interface InspectorText {
   readonly referencesRules: string;
   readonly referencedByModules: string;
   readonly ruleReference: string;
+  readonly oldVersion: string;
   readonly layersLegend: string;
   readonly sampleMatchedPre: string;
   readonly sampleExcludedMid: string;
@@ -276,6 +277,7 @@ const TEXT: { readonly [L in Locale]: InspectorText } = {
     referencesRules: uiTerms("zh").common.referencesRules,
     referencedByModules: uiTerms("zh").common.referencedByModules,
     ruleReference: uiTerms("zh").common.ruleReference,
+    oldVersion: "修改前",
     layersLegend: uiTerms("zh").common.layersLegend,
     sampleMatchedPre: "：命中 ",
     sampleExcludedMid: " 次 / 排除 ",
@@ -437,6 +439,7 @@ const TEXT: { readonly [L in Locale]: InspectorText } = {
     referencesRules: uiTerms("en").common.referencesRules,
     referencedByModules: uiTerms("en").common.referencedByModules,
     ruleReference: uiTerms("en").common.ruleReference,
+    oldVersion: "Before",
     layersLegend: uiTerms("en").common.layersLegend,
     sampleMatchedPre: ": ",
     sampleExcludedMid: " matched / ",
@@ -1011,28 +1014,27 @@ function createInspectorController(ctx) {
     return Array.from(set);
   }
 
+  function isOldPatch(item) {
+    return Boolean(item && (item.patch === "removed" || item.patch === "before"));
+  }
+
+  function findSceneItem(items, nodeId) {
+    return items.find(function (n) { return n.id === nodeId; }) ||
+      items.find(function (n) { return n.elementFqn === nodeId && !isOldPatch(n); }) ||
+      null;
+  }
+
   function resolveNodeContext(nodeId) {
     var diagram = ctx.state.current;
     var scene = diagram && diagram.scene ? diagram.scene : null;
     var sceneNode = null;
     var sceneFrame = null;
     if (scene) {
-      for (var i = 0; i < scene.nodes.length; i++) {
-        if (scene.nodes[i].id === nodeId || scene.nodes[i].elementFqn === nodeId) {
-          sceneNode = scene.nodes[i];
-          break;
-        }
-      }
-      if (!sceneNode) {
-        for (var j = 0; j < scene.frames.length; j++) {
-          if (scene.frames[j].id === nodeId || scene.frames[j].elementFqn === nodeId) {
-            sceneFrame = scene.frames[j];
-            break;
-          }
-        }
-      }
+      sceneNode = findSceneItem(scene.nodes, nodeId);
+      if (!sceneNode) sceneFrame = findSceneItem(scene.frames, nodeId);
     }
-    var wb = ctx.wb;
+    var old = isOldPatch(sceneNode || sceneFrame);
+    var wb = old ? null : ctx.wb;
     var fqn = (sceneNode && sceneNode.elementFqn) || (sceneFrame && sceneFrame.elementFqn) || nodeId;
     var element = wb && wb.elements ? (wb.elements[fqn] || wb.elements[nodeId] || null) : null;
     if (!element && wb && wb.contracts && wb.contracts[nodeId]) {
@@ -1042,7 +1044,7 @@ function createInspectorController(ctx) {
         fqn = element.fqn;
       }
     }
-    var contractModule = (element && element.contractModule) ||
+    var contractModule = old ? null : (element && element.contractModule) ||
       (sceneNode && sceneNode.contractModule) ||
       (wb && wb.contracts && wb.contracts[nodeId] ? nodeId : null);
     var contract = contractModule && wb && wb.contracts ? (wb.contracts[contractModule] || null) : null;
@@ -1100,6 +1102,7 @@ function createInspectorController(ctx) {
     var homeViewId = isOutside && element.homeViewId !== diagram.id && ctx.byId.has(element.homeViewId) ? element.homeViewId : null;
 
     return {
+      old: old,
       nodeId: nodeId,
       fqn: isTheory ? null : (element ? element.fqn : fqn),
       element: element,
@@ -1122,6 +1125,7 @@ function createInspectorController(ctx) {
   }
 
   function elementDiagnostics(nodeCtx) {
+    if (nodeCtx.old) return [];
     var all = (ctx.site && ctx.site.diagnostics) || [];
     return all.filter(function (d) {
       if (nodeCtx.fqn && d.elementFqn === nodeCtx.fqn) return true;
@@ -1156,7 +1160,25 @@ function createInspectorController(ctx) {
     }).join("");
   }
 
+  function renderOldOverview(nodeCtx) {
+    var item = nodeCtx.sceneNode || nodeCtx.sceneFrame;
+    var tags = item.tags || [];
+    return '<section class="insp-sec" id="insp-overview">' +
+        (nodeCtx.description
+          ? '<p class="insp-desc">' + esc(nodeCtx.description) + '</p>'
+          : '<p class="insp-desc muted">${sq(t.noDescription)}</p>') +
+        '<div class="insp-meta-grid">' +
+          '<div class="insp-meta-cell"><span class="insp-meta-k">${sq(t.metaKind)}</span><div class="insp-meta-v">' + esc(nodeCtx.kindLabel) + '</div></div>' +
+          '<div class="insp-meta-cell"><span class="insp-meta-k">${sq(t.metaTech)}</span><div class="insp-meta-v">' + esc(nodeCtx.technology || "${dq(t.notSpecified)}") + '</div></div>' +
+          (item.groupName ? '<div class="insp-meta-cell full"><span class="insp-meta-k">${sq(t.metaGroup)}</span><div class="insp-meta-v">' + esc(item.groupName) + '</div></div>' : "") +
+          '<div class="insp-meta-cell full"><span class="insp-meta-k">${sq(t.metaId)}</span><div class="insp-meta-v"><span class="code-id">' + splitIdWbr(item.elementFqn || item.id.replace(/~before$/, "")) + '</span></div></div>' +
+          (tags.length > 0 ? '<div class="insp-meta-cell full"><div class="tag-row">' + tags.map(function (tag) { return '<span class="insp-chip">#' + esc(tag) + '</span>'; }).join("") + '</div></div>' : "") +
+        '</div>' +
+      '</section>';
+  }
+
   function renderOverviewTab(nodeCtx, diags) {
+    if (nodeCtx.old) return renderOldOverview(nodeCtx);
     if (nodeCtx.isTheory && nodeCtx.contract) {
       var th = nodeCtx.contract;
       var poInfo = poSummaryInfo(collectContractPOs(th));
@@ -1360,7 +1382,40 @@ function createInspectorController(ctx) {
     return -1;
   }
 
+  function collectOldConnections(nodeCtx) {
+    var scene = ctx.state.current.scene;
+    var id = (nodeCtx.sceneNode || nodeCtx.sceneFrame).id;
+    var ids = [id, id.replace(/~before$/, "")];
+    var outDirect = [];
+    var inDirect = [];
+    scene.edges.forEach(function (e) {
+      if (e.patch === "added" || e.patch === "after") return;
+      var dir = ids.indexOf(e.source) >= 0 ? "out" : ids.indexOf(e.target) >= 0 ? "in" : null;
+      if (!dir) return;
+      var otherId = dir === "out" ? e.target : e.source;
+      var otherOldId = otherId + "~before";
+      var other = findSceneItem(scene.nodes, otherOldId) || findSceneItem(scene.frames, otherOldId) ||
+        findSceneItem(scene.nodes, otherId) || findSceneItem(scene.frames, otherId);
+      (dir === "out" ? outDirect : inDirect).push({
+        relId: null,
+        dir: dir,
+        source: e.source,
+        target: e.target,
+        otherFqn: otherId,
+        otherTitle: other ? other.title : otherId,
+        otherKind: other ? other.kindLabel : "",
+        label: e.label || "",
+        description: "",
+        kind: null,
+        tags: [],
+        edgeIndex: e.index
+      });
+    });
+    return { outDirect: outDirect, inDirect: inDirect, outLower: [], inLower: [], total: outDirect.length + inDirect.length };
+  }
+
   function collectConnections(nodeCtx) {
+    if (nodeCtx.old) return collectOldConnections(nodeCtx);
     var wb = ctx.wb;
     var el = nodeCtx.element;
     var outDirect = [];
@@ -1838,7 +1893,7 @@ function createInspectorController(ctx) {
         '<span class="insp-icon">' + (nodeCtx.iconSvg || kindIcon(nodeCtx.kind)) + '</span>' +
         '<div class="insp-title-wrap">' +
           '<h2 class="insp-title">' + esc(nodeCtx.title) + '</h2>' +
-          '<div class="insp-sub"><span>' + esc(nodeCtx.kindLabel) + '</span>' +
+          '<div class="insp-sub">' + (nodeCtx.old ? '<span class="insp-chip">${sq(t.oldVersion)}</span>' : "") + '<span>' + esc(nodeCtx.kindLabel) + '</span>' +
             (nodeCtx.technology ? '<span class="insp-sub-sep">·</span><span class="insp-sub-tech">' + esc(nodeCtx.technology) + '</span>' : "") +
           '</div>' +
         '</div>' +
@@ -1917,11 +1972,14 @@ function createInspectorController(ctx) {
     var targetId = (sceneEdge && sceneEdge.target) || (rawEdge && rawEdge.target) || "";
     var edgeLabel = (sceneEdge && sceneEdge.label) || (rawEdge && rawEdge.label) || "";
 
-    var wb = ctx.wb;
+    var old = isOldPatch(sceneEdge);
+    var wb = old ? null : ctx.wb;
     var srcEl = wb && wb.elements ? wb.elements[sourceId] : null;
     var tgtEl = wb && wb.elements ? wb.elements[targetId] : null;
-    var srcTitle = (srcEl && srcEl.title) || (diagram && diagram.nodeLabels && diagram.nodeLabels[sourceId]) || sourceId;
-    var tgtTitle = (tgtEl && tgtEl.title) || (diagram && diagram.nodeLabels && diagram.nodeLabels[targetId]) || targetId;
+    var srcItem = scene ? findSceneItem(scene.nodes, sourceId) || findSceneItem(scene.frames, sourceId) : null;
+    var tgtItem = scene ? findSceneItem(scene.nodes, targetId) || findSceneItem(scene.frames, targetId) : null;
+    var srcTitle = (srcEl && srcEl.title) || (old && srcItem && srcItem.title) || (diagram && diagram.nodeLabels && diagram.nodeLabels[sourceId]) || sourceId;
+    var tgtTitle = (tgtEl && tgtEl.title) || (old && tgtItem && tgtItem.title) || (diagram && diagram.nodeLabels && diagram.nodeLabels[targetId]) || targetId;
 
     var rels = [];
     if (wb && wb.relations) {
@@ -1951,6 +2009,7 @@ function createInspectorController(ctx) {
         ? "${dq(t.lowerSummary)}"
         : (sceneEdge && sceneEdge.dashed ? "${dq(t.asyncConn)}" : "${dq(t.archConn)}");
     if (!isLayers && rels.length > 1) headSub += " · ${dq(t.relCountPre)}" + rels.length + "${dq(t.relCountPost)}";
+    if (old) headSub = "${dq(t.oldVersion)} · " + headSub;
 
     headEl.classList.add("insp-head-no-tabs");
     headEl.classList.remove("insp-head-has-actions");
@@ -2045,11 +2104,11 @@ function createInspectorController(ctx) {
         '</section>'
       : "";
 
-    var diags = ((ctx.site && ctx.site.diagnostics) || []).filter(function (d) {
+    var diags = old ? [] : ((ctx.site && ctx.site.diagnostics) || []).filter(function (d) {
       return d.subject && d.subject.indexOf(sourceId) >= 0 && d.subject.indexOf(targetId) >= 0;
     });
 
-    var relSectionHtml = sameSingleRel || (isLayers && rels.length === 0)
+    var relSectionHtml = old || sameSingleRel || (isLayers && rels.length === 0)
       ? ""
       : '<section class="insp-sec" id="insp-relations">' +
           '<div class="insp-sec-head"><h3 class="insp-sec-title">${sq(t.archRels)}${sq(t.lp)}' + rels.length + '${sq(t.rp)}</h3></div>' +
@@ -2068,13 +2127,13 @@ function createInspectorController(ctx) {
       '</section>' +
       relSectionHtml +
       wiringSec +
-      '<section class="insp-sec" id="insp-diag">' +
+      (old ? "" : '<section class="insp-sec" id="insp-diag">' +
         '<div class="insp-sec-head">' +
           '<h3 class="insp-sec-title">${sq(t.relatedDiag)}${sq(t.lp)}' + diags.length + '${sq(t.rp)}</h3>' +
           '<button type="button" class="insp-link-btn" data-insp-all-diag="1">${sq(t.allDiag)}' + icon("arrowRight", 12) + '</button>' +
         '</div>' +
         renderDiagItems(diags) +
-      '</section>';
+      '</section>');
   }
 
   function isMobileSheet() {
@@ -2510,11 +2569,8 @@ function createInspectorController(ctx) {
         var fqn = locateBtn.dataset.inspLocate;
         if (!fqn) return;
         var cur = ctx.state && ctx.state.current;
-        var onScene = cur && cur.scene && cur.scene.nodes && cur.scene.nodes.some(function (n) {
-          return n.id === fqn || n.elementFqn === fqn;
-        });
-        if (onScene && typeof ctx.selectNode === "function") {
-          var matched = cur.scene.nodes.find(function (n) { return n.id === fqn || n.elementFqn === fqn; });
+        var matched = cur && cur.scene && cur.scene.nodes ? findSceneItem(cur.scene.nodes, fqn) : null;
+        if (matched && typeof ctx.selectNode === "function") {
           ctx.selectNode(matched.id, true, true);
         } else if (typeof ctx.locateElement === "function") {
           ctx.locateElement(fqn);

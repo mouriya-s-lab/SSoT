@@ -1297,4 +1297,59 @@ describe("new harness parsers, proxy effort injection, and sonnet 5.6 matrix", (
       expect(ds.harness.gatewayUrl).toBe("http://127.0.0.1:4000");
     }
   });
+
+  test("proxy deduplicates OpenAI /v1/responses cached_tokens from input_tokens and prices deepseek-v4.1-flash accurately", async () => {
+    const tempDir = mkdtempSync(join(tmpdir(), "ssot-proxy-openai-cache-"));
+    const tokenFile = join(tempDir, "gateway.token");
+    const wireLogPath = join(tempDir, "wire.jsonl");
+    writeFileSync(tokenFile, "secret-token\n", "utf8");
+
+    const upstream = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      async fetch() {
+        const sse = [
+          "event: response.completed",
+          'data: {"type":"response.completed","response":{"model":"deepseek/deepseek-v4.1-flash","usage":{"input_tokens":20392,"output_tokens":224,"input_tokens_details":{"cached_tokens":18304},"output_tokens_details":{"reasoning_tokens":0}}}}',
+          "",
+        ].join("\n");
+        return new Response(sse, {
+          status: 200,
+          headers: { "content-type": "text/event-stream" },
+        });
+      },
+    });
+
+    const proxy = await startGatewayMeterProxy({
+      upstreamUrl: `http://127.0.0.1:${upstream.port}`,
+      tokenFile,
+      wireLogPath,
+    });
+
+    try {
+      const res = await fetch(`${proxy.url}/v1/responses`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          model: "deepseek/deepseek-v4.1-flash",
+          reasoning: { effort: "low" },
+          input: "hello",
+        }),
+      });
+      expect(res.status).toBe(200);
+      await res.text();
+      await proxy.stop();
+
+      const summary = proxy.summary();
+      expect(summary.inputTokens).toBe(2088);
+      expect(summary.cacheReadTokens).toBe(18304);
+      expect(summary.outputTokens).toBe(224);
+      const expectedCost = Math.round(((2088 * 0.3 + 224 * 1.2 + 18304 * 0.03) / 1_000_000) * 1_000_000) / 1_000_000;
+      expect(summary.costUsd).toBe(expectedCost);
+    } finally {
+      await proxy.stop();
+      upstream.stop(true);
+      rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
 });

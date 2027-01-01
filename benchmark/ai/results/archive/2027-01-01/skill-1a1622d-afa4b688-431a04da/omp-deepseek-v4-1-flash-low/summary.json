@@ -102,7 +102,7 @@
   "modelId": "commandcode/deepseek/deepseek-v4.1-flash",
   "effort": "low",
   "archiveRelPath": "archive/2027-01-01/skill-1a1622d-afa4b688-431a04da/omp-deepseek-v4-1-flash-low",
-  "archivedAt": "2027-01-01T21:59:15.552Z",
+  "archivedAt": "2027-01-01T22:23:55.109Z",
   "mainTargets": {
     "duckdb": {
       "runId": "deepseek-v41flash-low-20270102__duckdb__omp-deepseek-v4-1-flash-low",
@@ -130,7 +130,7 @@
         "gitCommitCount": 5
       },
       "wallMs": 5782219,
-      "costUsd": 31.613915,
+      "costUsd": 5.159469,
       "designRelPath": "archive/2027-01-01/skill-1a1622d-afa4b688-431a04da/omp-deepseek-v4-1-flash-low/main/duckdb/design"
     },
     "element-im": {
@@ -159,7 +159,7 @@
         "gitCommitCount": 3
       },
       "wallMs": 5489350,
-      "costUsd": 21.51032,
+      "costUsd": 3.02087,
       "designRelPath": "archive/2027-01-01/skill-1a1622d-afa4b688-431a04da/omp-deepseek-v4-1-flash-low/main/element-im/design"
     }
   },

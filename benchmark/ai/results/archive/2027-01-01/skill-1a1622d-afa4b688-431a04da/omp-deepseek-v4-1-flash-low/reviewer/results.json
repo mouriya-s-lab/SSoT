@@ -125,12 +125,12 @@
       "toolCallsCount": 6,
       "llmCalls": 2,
       "httpErrors": 0,
-      "inputTokens": 52546,
+      "inputTokens": 14914,
       "outputTokens": 19849,
       "cacheReadTokens": 37632,
       "cacheCreationTokens": 0,
       "reasoningTokens": 0,
-      "costUsd": 0.040711,
+      "costUsd": 0.029422,
       "avgTtftMs": 680.6,
       "observedModels": [
         "deepseek/deepseek-v4.1-flash"
@@ -260,12 +260,12 @@
       "toolCallsCount": 8,
       "llmCalls": 3,
       "httpErrors": 0,
-      "inputTokens": 114350,
+      "inputTokens": 76334,
       "outputTokens": 47045,
       "cacheReadTokens": 38016,
       "cacheCreationTokens": 0,
       "reasoningTokens": 0,
-      "costUsd": 0.0919,
+      "costUsd": 0.080495,
       "avgTtftMs": 1123.5,
       "observedModels": [
         "deepseek/deepseek-v4.1-flash"
@@ -404,12 +404,12 @@
       "toolCallsCount": 24,
       "llmCalls": 13,
       "httpErrors": 0,
-      "inputTokens": 636348,
+      "inputTokens": 31164,
       "outputTokens": 26137,
       "cacheReadTokens": 605184,
       "cacheCreationTokens": 0,
       "reasoningTokens": 0,
-      "costUsd": 0.240426,
+      "costUsd": 0.058869,
       "avgTtftMs": 961.4,
       "observedModels": [
         "deepseek/deepseek-v4.1-flash"
@@ -539,12 +539,12 @@
       "toolCallsCount": 34,
       "llmCalls": 21,
       "httpErrors": 0,
-      "inputTokens": 1383167,
+      "inputTokens": 31999,
       "outputTokens": 54148,
       "cacheReadTokens": 1351168,
       "cacheCreationTokens": 0,
       "reasoningTokens": 0,
-      "costUsd": 0.520462,
+      "costUsd": 0.115112,
       "avgTtftMs": 1132.3,
       "observedModels": [
         "deepseek/deepseek-v4.1-flash"

@@ -126,12 +126,12 @@
     "toolCallsCount": 24,
     "llmCalls": 13,
     "httpErrors": 0,
-    "inputTokens": 636348,
+    "inputTokens": 31164,
     "outputTokens": 26137,
     "cacheReadTokens": 605184,
     "cacheCreationTokens": 0,
     "reasoningTokens": 0,
-    "costUsd": 0.240426,
+    "costUsd": 0.058869,
     "avgTtftMs": 961.4,
     "observedModels": [
       "deepseek/deepseek-v4.1-flash"

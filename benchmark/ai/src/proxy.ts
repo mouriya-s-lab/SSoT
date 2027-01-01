@@ -39,11 +39,13 @@ interface ParsedOutboundMeta {
 
 interface UsageAccumulator {
   model: string | null;
+  rawInputTokens: number;
   inputTokens: number;
   outputTokens: number;
   cacheReadTokens: number;
   cacheCreationTokens: number;
   reasoningTokens: number;
+  cacheReadIncludedInInput: boolean;
   costUsd: number | null;
 }
 
@@ -123,8 +125,8 @@ function mergeUsageObject(acc: UsageAccumulator, usage: Record<string, unknown> 
     readFiniteNumber(usage, "input_tokens") ??
     readFiniteNumber(usage, "prompt_tokens") ??
     readFiniteNumber(usage, "promptTokenCount");
-  if (input !== null && input > acc.inputTokens) {
-    acc.inputTokens = input;
+  if (input !== null && input > acc.rawInputTokens) {
+    acc.rawInputTokens = input;
   }
 
   const output =
@@ -137,15 +139,24 @@ function mergeUsageObject(acc: UsageAccumulator, usage: Record<string, unknown> 
 
   const promptDetails = asRecord(usage["prompt_tokens_details"]);
   const inputDetails = asRecord(usage["input_tokens_details"]);
-  const cacheRead =
+  const explicitCacheRead =
     readFiniteNumber(usage, "cache_read_input_tokens") ??
-    readFiniteNumber(usage, "cache_read_tokens") ??
+    readFiniteNumber(usage, "cache_read_tokens");
+  const inclusiveCacheRead =
     readFiniteNumber(promptDetails, "cached_tokens") ??
     readFiniteNumber(inputDetails, "cached_tokens") ??
     readFiniteNumber(usage, "cachedContentTokenCount");
+  if (explicitCacheRead === null && inclusiveCacheRead !== null) {
+    acc.cacheReadIncludedInInput = true;
+  }
+  const cacheRead = explicitCacheRead ?? inclusiveCacheRead;
   if (cacheRead !== null && cacheRead > acc.cacheReadTokens) {
     acc.cacheReadTokens = cacheRead;
   }
+
+  acc.inputTokens = acc.cacheReadIncludedInInput
+    ? Math.max(0, acc.rawInputTokens - acc.cacheReadTokens)
+    : acc.rawInputTokens;
 
   const cacheCreation =
     readFiniteNumber(usage, "cache_creation_input_tokens") ??
@@ -309,11 +320,13 @@ function parseCostHeader(headers: Headers): number | null {
 function createResponseParser(initialModel: string | null, headerCost: number | null) {
   const acc: UsageAccumulator = {
     model: initialModel,
+    rawInputTokens: 0,
     inputTokens: 0,
     outputTokens: 0,
     cacheReadTokens: 0,
     cacheCreationTokens: 0,
     reasoningTokens: 0,
+    cacheReadIncludedInInput: false,
     costUsd: headerCost,
   };
   let sawSse = false;

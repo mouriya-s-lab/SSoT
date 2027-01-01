@@ -266,7 +266,9 @@ function computeFallbackCostUsd(
     ? { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 }
     : lower.includes("claude-sonnet-5-6")
       ? { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 }
-      : null;
+      : lower.includes("deepseek-v4.1-flash") || lower.includes("deepseek-v4-1-flash")
+        ? { input: 0.3, output: 1.2, cacheRead: 0.03, cacheWrite: 0.3 }
+        : null;
   if (!rates) {
     return null;
   }

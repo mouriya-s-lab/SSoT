@@ -34,6 +34,12 @@ function inferHarnessFromCandidateId(candidateId: string): HarnessKind {
 }
 
 function inferModelFromCandidateId(candidateId: string): string {
+  if (
+    candidateId.includes("deepseek-v4-1-flash") ||
+    candidateId.includes("deepseek-v4.1-flash")
+  ) {
+    return "commandcode/deepseek/deepseek-v4.1-flash";
+  }
   if (candidateId.includes("sonnet-5-6")) return "anthropic/claude-sonnet-5-6";
   if (candidateId.includes("opus-5-6") || candidateId.includes("opus")) {
     return "anthropic/claude-opus-5-6";

@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "name": "ssot-bench-deepseek-v41flash",
+  "description": "Single-harness SSoT empirical evaluation of DeepSeek V4.1 Flash (effort low) on omp, paired with Sonnet 5.6 (Low) and Opus 5.6 (High) peer judges for blind cross-evaluation.",
+  "defaults": {
+    "mainTimeoutSec": 7200,
+    "judgeTimeoutSec": 900,
+    "roleTimeoutSec": 900,
+    "ssotCheckDeadlineSec": 180
+  },
+  "candidates": [
+    {
+      "id": "omp-deepseek-v4-1-flash-low",
+      "label": "DeepSeek V4.1 Flash (Low) @ omp",
+      "modelFamily": "deepseek-v4.1-flash",
+      "effort": "low",
+      "enabled": true,
+      "notes": "Single-harness DeepSeek V4.1 Flash empirical evaluation routed through local metering proxy to omp auth-gateway (127.0.0.1:4000) with all roles pinned to commandcode/deepseek/deepseek-v4.1-flash:low.",
+      "harness": {
+        "kind": "omp",
+        "ompBin": "omp",
+        "gatewayUrl": "http://127.0.0.1:4000",
+        "gatewayTokenFile": "~/.omp/auth-gateway.token",
+        "modelId": "commandcode/deepseek/deepseek-v4.1-flash",
+        "effort": "low"
+      }
+    },
+    {
+      "id": "omp-sonnet-5-6-low",
+      "label": "Claude Sonnet 5.6 (Low) @ omp",
+      "modelFamily": "claude-sonnet-5-6",
+      "effort": "low",
+      "enabled": true,
+      "notes": "Peer blind judge reference at mid-tier effort=low.",
+      "harness": {
+        "kind": "omp",
+        "ompBin": "omp",
+        "gatewayUrl": "http://127.0.0.1:4000",
+        "gatewayTokenFile": "~/.omp/auth-gateway.token",
+        "modelId": "anthropic/claude-sonnet-5-6",
+        "effort": "low"
+      }
+    },
+    {
+      "id": "omp-opus-5-6-high",
+      "label": "Claude Opus 5.6 (High) @ omp",
+      "modelFamily": "claude-opus-5-6",
+      "effort": "high",
+      "enabled": true,
+      "notes": "Peer blind judge reference at SOTA baseline effort=high.",
+      "harness": {
+        "kind": "omp",
+        "ompBin": "omp",
+        "gatewayUrl": "http://127.0.0.1:4000",
+        "gatewayTokenFile": "~/.omp/auth-gateway.token",
+        "modelId": "anthropic/claude-opus-5-6",
+        "effort": "high"
+      }
+    }
+  ],
+  "targets": ["duckdb", "element-im"]
+}

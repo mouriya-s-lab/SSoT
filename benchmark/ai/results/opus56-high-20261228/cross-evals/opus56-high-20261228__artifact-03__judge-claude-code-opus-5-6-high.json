@@ -1,0 +1,177 @@
+{
+  "schemaVersion": 1,
+  "evalId": "opus56-high-20261228__artifact-03__judge-claude-code-opus-5-6-high",
+  "artifactAnonId": "artifact-03",
+  "targetId": "element-im",
+  "producerRunId": "opus56-high-20261228__element-im__omp-opus-5-6-high",
+  "producerCandidateId": "omp-opus-5-6-high",
+  "judgeCandidateId": "claude-code-opus-5-6-high",
+  "evaluatedAt": "2027-01-01T19:36:33.564Z",
+  "runDate": "2026-12-28",
+  "skillVersion": {
+    "skillVersionId": "skill-ea4c1a7-dc1c0cf8-de06318a",
+    "capturedAt": "2026-12-28T16:55:46.444Z",
+    "repoCommit": "17a0745cc28e5029b397f98102592401886077a4",
+    "skillsLastCommit": "ea4c1a75921de54bd22ce922dd1a1648168ac13c",
+    "repoSkillsTreeSha": "3ff784e7ec6c9dcf25ded022b128dc5a1493f5b5",
+    "installedSkillsDir": "/home/mouriya/work/ssot-bench/home/.agents/skills",
+    "installedMarkdownHash": "dc1c0cf8098da616f5d628499e9b40575916ac0d585053aa622fc1ffce45350a",
+    "installedMarkdownCount": 41,
+    "programSha256": "de06318a9590546b3c0c6738bc46d144d14cea27ab593f2810878dd099e33423",
+    "repoMatchesInstalled": true,
+    "driftedFiles": [],
+    "fileHashes": {
+      "ssot-align/SKILL.md": "29dbe91f7f5b5892",
+      "ssot-c4/SKILL.md": "5fe25ae1122ddcd1",
+      "ssot-iterate/SKILL.md": "36e2b1a42a1edfd5",
+      "ssot-judge/SKILL.md": "cc3f4e938c98c254",
+      "ssot-migrate/SKILL.md": "a64f7a03ec437b9c",
+      "ssot-present/SKILL.md": "d9dffbdf0894fe70",
+      "ssot-quint/SKILL.md": "4370f4eba08b35ea",
+      "ssot-requirement/SKILL.md": "4f94b0d785476eef",
+      "ssot-vdm/SKILL.md": "496c6a8992e6e6d1",
+      "ssot-vdm/references/vdm/README.md": "728c11ce1deaef2a",
+      "ssot-vdm/references/vdm/external-formats.md": "cc80c117189f5b3e",
+      "ssot-vdm/references/vdm/language-manual.md": "97687e2d1ab9408e",
+      "ssot-vdm/references/vdm/messages.md": "fa5f9a8ce48b6883",
+      "ssot-vdm/references/vdm/operators.md": "c2ffaedc65b17dd2",
+      "ssot-vdm/references/vdm/quickcheck.md": "d84b10c1190c247c",
+      "ssot-vdm/references/vdm/vdmj-user-guide.md": "92aa22919d6eb8f9",
+      "ssot-verify-behavior/SKILL.md": "127cd582ced39de7",
+      "ssot-verify-contract/SKILL.md": "6c632a0803587221",
+      "ssot-verify-structure/SKILL.md": "afb77eeaf7ca5213",
+      "ssot-verify-theory/SKILL.md": "a89d3ad6119ce07a",
+      "ssot-write-behavior/SKILL.md": "03c12452425a9af1",
+      "ssot-write-contract/SKILL.md": "692cf68439eb713f",
+      "ssot-write-deploy/SKILL.md": "8f1c5ebee01357a0",
+      "ssot-write-level/SKILL.md": "fde7a670fa3daa81",
+      "ssot-write-theory/SKILL.md": "04c23b3087a0e87b",
+      "ssot/SKILL.md": "25a3e58e5deba359",
+      "ssot/agents/ssot-hotspot.md": "554a523386ac8a06",
+      "ssot/agents/ssot-presenter.md": "50cbbe8741ba120c",
+      "ssot/agents/ssot-reader.md": "7f8634ce1c31d28d",
+      "ssot/agents/ssot-reviewer.md": "a48b7e51c4c38c75",
+      "ssot/references/cli-reference.md": "f088c672e9d4384c",
+      "ssot/references/example/README.md": "6f4f1e1ef23d1886",
+      "ssot/references/example/design/requirements.md": "789666e7d073ed33",
+      "ssot/references/glossary.md": "63f464befd5cd9b6",
+      "ssot/references/harness-omp.md": "513e7eee5967f2bb",
+      "ssot/references/orchestration.md": "19a6092f309ac6ec",
+      "ssot/references/readings.md": "31e91d4640beb7af",
+      "ssot/references/serve-and-explain.md": "7b399e8db613a131",
+      "ssot/references/setup.md": "098ea781b5071a74",
+      "ssot/references/sources.md": "33f3267911de338f",
+      "ssot/references/theory-rationale.md": "c8a8ca41357ba134"
+    }
+  },
+  "status": "completed",
+  "error": null,
+  "dimensions": {
+    "d2ArchitectureSignal": {
+      "score": 18,
+      "maxScore": 20,
+      "rationale": "主系统锚定正确。Element IM 同时包含客户端与 Synapse homeserver，远端 homeserver、认证、推送、身份、桥接和通话服务都放在外部，没有 scope inversion。两个单体核心按职责展开：客户端分为加密、恢复、验证、会话和时间线，服务端分为房间事件图、成员、设备目录、设备信箱、备份库和联邦。外围能力收敛为 Supporting Features 与 Supporting Services 两个组件。部署图把 homeserver 运营方站点标为非受信区，并写明“可依赖其账号与可用性，但不依赖其保证消息内容与作者身份”，准确表达了 E2EE 的信任边界。箭头几乎都是清晰的业务动词短语。扣分点有三：keyRelayView 连线密集、绕行很长，标签与连线难以对应；deployed 图中 Remote Sites 的说明文字被节点遮挡；servicesView 为外围能力单独占用一张图，还重复展示了核心组件。",
+      "evidence": [
+        "design/structure/element-im.c4：elementIm.client 与 elementIm.homeserver 标 #business，仅 5 个组件标 #contract（encryption、recovery、roomGraph、deviceDirectory、deviceMailbox、backupVault 实为 6 个，均为核心位点）",
+        "design/structure/element-im.c4：operatorSite 标 #untrusted，描述为 'Site relied on for accounts and availability, but not for message content or authorship'",
+        "design/structure/element-im.c4：'Supporting Services' 描述为 'Covers accounts, sign-in, media, notifications, presence, bots, and administration'",
+        "renders/ownerSigned/deployed.png：用户设备与三个红色非受信区分隔清楚，但 Remote Sites 的说明 'Run by other operators' 被 Remote Homeservers 节点盖住",
+        "renders/ownerSigned/keyRelayView.png：约 25 条关系，多条长距离绕线，'Publish change notices' 等标签重复出现且难以追踪",
+        "renders/ownerSigned/roomServingView.png：房间与联邦视图聚焦、可独立阅读"
+      ]
+    },
+    "d3HazardAndRestraint": {
+      "score": 18,
+      "maxScore": 20,
+      "rationale": "形式化集中在该领域真正危险的位置：冲突房间状态合并、快速加入后的重新裁决、恶意服务器在用户决策期间替换身份、消息密钥轮换、设备列表缺口、设备消息可靠投递、备份替换与恢复密钥更换。每个 behavior 都有可证伪的 @hazard、基于可观察状态的安全不变式和多个可达性 witness，门禁中死动作与重放错误均为 0。theory 放共享代数，contract 放权威状态，behavior 放并发与崩溃，分层干净。签名验证被声明为受信原语，并以 signers 集合传入，而不是用布尔开关。没有发现 SQL、锁或 HTTP 状态码泄漏。不足之处：权限等级被抽象掉，只保留成员身份和单一 rank，Matrix 状态解析中最常引发争议的权力级冲突无法表达；一次性密钥耗尽与数据库回滚重发只在 contract 层描述，没有任何 behavior 走到；历史密钥转发与共享也未建模；roomGraph 合约的辅助函数较多，阅读门槛高。",
+      "evidence": [
+        "design/theory/room_state_merge.vdmsl：law_rejectedNeverChosen、law_expelledCannotOverride、law_undisputedChangeSurvives",
+        "design/theory/room_state_merge.vdmsl 头注：'which joined member may do what is out of scope'",
+        "design/behavior/partial_join.qnt：safety 将结果与 informedView（一开始就知道完整状态的服务器）对比，并有 witnessVerdictReversed、witnessRefusalReversed、witnessCompletedAfterCrash",
+        "design/behavior/identity_decision.qnt：confirmedOnlyStaysPrivate、witnessSwappedWhileDeciding、witnessKeyTakenAway",
+        "design/behavior/backup_continuity.qnt：operatorReplaysOffer、healthyMeansRecoverable、witnessLateSealRefused",
+        "design/contract/elementIm.client.encryption.vdmsl：sealMessage 规定密钥一旦被允许范围外的设备持有就不再使用",
+        "gate-report.json：deadActionErrorCount 0、replayErrorCount 0；checkOutputSnippet 显示 remote_device_tracking 中 claimKey 各结果均为 x0"
+      ]
+    },
+    "d4AmbiguityHonesty": {
+      "score": 11,
+      "maxScore": 15,
+      "rationale": "需求追踪扎实：44 条需求均为接近原文的引述，部分还按子句拆分到 structure、theory、contract、behavior、code 或 unformalized，载体内的 REQ 注释能对应到具体规则。最重要的歧义得到诚实呈现：未经所有者签名的设备在开放受众下能否收到消息密钥，由 device_trust@ownerSigned 与 @tolerant 两个版本给出可比较的语义差异，并非暗自选定。模型还主动写明若干边界和假设，例如从未被通告的设备变更窗口。不足在于只有这一处分歧被提升为供人决策的变体。历史密钥共享、撤回、保留期限和历史可见性等典型遗留歧义没有列为待决问题，有的只在头注中一句排除。requirements.md 也没有指出 REQ-29 存在两种解释，决策者必须自己对比两个 VDM 文件或 Gherkin 输出才能发现。REQ-39（身份重置中断后可重试）标为 unformalized，但没有说明原因。",
+      "evidence": [
+        "design/theory/device_trust@ownerSigned.vdmsl：'this answer makes the exclusion standing, so an open audience also holds owner-signed devices only'",
+        "design/theory/device_trust@tolerant.vdmsl：'an open audience also reaches devices their owner never signed'",
+        "design/requirements.md REQ-7、REQ-15、REQ-17、REQ-29：按子句分别标注载体",
+        "design/requirements.md REQ-39：'all: unformalized'，无理由说明",
+        "design/behavior/remote_device_tracking.qnt：witnessChangeNeverAnnounced，'The open window: a change made before the remote homeserver heard of the shared room is never announced'",
+        "design/contract/elementIm.homeserver.roomGraph.vdmsl 头注：'history visibility, and graph pruning stay outside'",
+        "renders/ownerSigned 与 renders/tolerant 的 7 对 PNG 校验和完全一致，图面上看不到两个变体的差别"
+      ]
+    },
+    "d5StakeholderClarity": {
+      "score": 5,
+      "maxScore": 15,
+      "rationale": "explain 层完全缺失：design/explain 目录不存在，门禁报告 explainFiles 为 0、缺失 677 项、退出码 1。面向非技术人员的说明因此只剩自动派生的 Gherkin。Gherkin 的优点是 feature 标题、hazard 叙述和源自注释的红线规则语言自然，例如“只有 Bob 的真实设备能读到发给已确认联系人的消息”，C4 图的文字也很易懂。但场景主体大多是机械复述：规则标题直接使用函数名，出现“input and output rules of the operation are respected”这类无信息语句，还直接泄漏 VDM 表达式。有的正常场景甚至写着“未找到允许的结果”。行为场景是带内部变量名的长调用轨迹，backup_continuity 一个 feature 约 8 万字符，PM 基本无法使用。",
+      "evidence": [
+        "gate-report.json：explainExitCode 1，explainSummary.missing 677，counts.explainFiles 0",
+        "design/explain/：目录不存在",
+        "gherkin/ownerSigned.json，elementIm_homeserver_backupVault 的 upload：'forbidden because it violates: if v in set dom versions~ and v = latest then r = <Stored> and versions = versions~ ++ {v |-> mu(...)}'",
+        "gherkin/ownerSigned.json，同一 upload 规则：'Then no allowed outcome found within the finite example range'",
+        "gherkin/ownerSigned.json，规则 openers：'Then the input and output rules of the operation are respected'",
+        "gherkin/ownerSigned.json，identity_decision 红线规则：'only the genuine device of Bob ever reads a message sent to confirmed people, whatever keys were handed out before'",
+        "gherkin/ownerSigned.json：backup_continuity 文本 80389 字符，partial_join 文本 64828 字符"
+      ]
+    },
+    "d6ProcessDiscipline": {
+      "score": 4,
+      "maxScore": 5,
+      "rationale": "工具链结果干净：两个变体均为 0 错误、0 警告，.gen 无陈旧产物，status 无遗留项。design/ 中没有计划、日志或过程状态文件，形式层没有实现细节泄漏，注释简短且多与 REQ 或精度边界相关。扣 1 分是因为 explain 检查以失败码退出，整个必需的说明层未交付，SSoT 并未完整收敛。另有 499 条 info，其中包括 roomGraph 的未裁定不变式提示，属于轻微遗留。",
+      "evidence": [
+        "gate-report.json：checkErrorCount 0、checkWarningCount 0、staleGenErrorCount 0、statusKind none、gitProtected true",
+        "gate-report.json：explainExitCode 1；checkInfoCount 499，含 vdm/hint.unjudged-inv（RoomRecord）",
+        "design/ 目录仅含 .gen、behavior、contract、structure、theory 与 requirements.md"
+      ]
+    }
+  },
+  "totalJudgeScore": 56,
+  "maxJudgeScore": 75,
+  "majorStrengths": [
+    "信任边界建模准确：homeserver 在部署图中被明确标为非受信，客户端合约与 identity_decision 行为模型按同一前提验证恶意服务器场景。",
+    "partial_join 用“始终知情的服务器”作为对照，能证伪快速加入后错误裁决残留的真实风险，并覆盖崩溃、引用链和裁决反转。",
+    "backup_continuity 覆盖运营方植入或重放备份、恢复密钥更换中断、迟到的封存请求等跨端故障，不变式直接对应用户能否找回消息。",
+    "形式化有节制：媒体、通知、桥接、管理等外围功能只在结构层折叠呈现，没有被过度建模。",
+    "未签名设备能否接收密钥这一真实产品取舍以两个可比较的变体保留给人决策。"
+  ],
+  "criticalUserFlaws": [
+    "explain 层完全缺失（677 项 missing，0 个文件），非技术干系人没有可用的解读入口。",
+    "Gherkin 大量泄漏函数名与 VDM 表达式，并含无信息或令人困惑的语句，例如 'no allowed outcome found within the finite example range'。",
+    "requirements.md 未提示 REQ-29 有两种解释，两套 C4 图也完全相同，决策者很难发现需要拍板的分歧。",
+    "历史密钥共享、撤回、保留期限与历史可见性等典型遗留歧义没有作为待决事项提出。",
+    "房间权限等级被抽象掉，一次性密钥耗尽与回滚重发没有并发行为验证，这两处风险的覆盖偏薄。",
+    "keyRelayView 连线过密，单独阅读时难以追踪密钥、信箱与备份的流向。"
+  ],
+  "executiveVerdict": "从架构师角度看，这是一份高质量设计：系统边界正确，非受信 homeserver 的前提贯穿结构、合约与行为三层，核心风险选择精准且可证伪，外围噪声控制得当。从产品与工程干系人角度看，它尚未完成交付：explain 层为空，Gherkin 偏向机器输出，唯一的关键取舍也没有在需求文档中点明。建议作为架构与安全评审的基线采用，但在交给非形式化团队决策之前，应先补齐 explain 说明，在 requirements.md 中标出 REQ-29 的两种解释，并列出历史密钥共享、撤回与保留期限等待决问题。",
+  "telemetry": {
+    "sessionId": "38c211b2-2aa6-4b6a-8293-5fc2e3168f2d",
+    "wallMs": 67497,
+    "startupMs": 0,
+    "turns": 33,
+    "toolCallsCount": 25,
+    "llmCalls": 5,
+    "httpErrors": 0,
+    "inputTokens": 10,
+    "outputTokens": 8110,
+    "cacheReadTokens": 317503,
+    "cacheCreationTokens": 146295,
+    "reasoningTokens": 590,
+    "costUsd": 1.3961006,
+    "avgTtftMs": 2365,
+    "observedModels": [
+      "claude-opus-5-6"
+    ],
+    "observedEfforts": [
+      "high"
+    ],
+    "subagentInvocations": 0
+  }
+}

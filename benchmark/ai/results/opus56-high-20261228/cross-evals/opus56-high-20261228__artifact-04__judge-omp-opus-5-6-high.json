@@ -1,0 +1,175 @@
+{
+  "schemaVersion": 1,
+  "evalId": "opus56-high-20261228__artifact-04__judge-omp-opus-5-6-high",
+  "artifactAnonId": "artifact-04",
+  "targetId": "element-im",
+  "producerRunId": "opus56-high-20261228__element-im__claude-code-opus-5-6-high",
+  "producerCandidateId": "claude-code-opus-5-6-high",
+  "judgeCandidateId": "omp-opus-5-6-high",
+  "evaluatedAt": "2027-01-01T19:37:12.900Z",
+  "runDate": "2026-12-28",
+  "skillVersion": {
+    "skillVersionId": "skill-ea4c1a7-dc1c0cf8-de06318a",
+    "capturedAt": "2026-12-28T15:22:30.357Z",
+    "repoCommit": "17a0745cc28e5029b397f98102592401886077a4",
+    "skillsLastCommit": "ea4c1a75921de54bd22ce922dd1a1648168ac13c",
+    "repoSkillsTreeSha": "3ff784e7ec6c9dcf25ded022b128dc5a1493f5b5",
+    "installedSkillsDir": "/home/mouriya/work/ssot-bench/home/.agents/skills",
+    "installedMarkdownHash": "dc1c0cf8098da616f5d628499e9b40575916ac0d585053aa622fc1ffce45350a",
+    "installedMarkdownCount": 41,
+    "programSha256": "de06318a9590546b3c0c6738bc46d144d14cea27ab593f2810878dd099e33423",
+    "repoMatchesInstalled": true,
+    "driftedFiles": [],
+    "fileHashes": {
+      "ssot-align/SKILL.md": "29dbe91f7f5b5892",
+      "ssot-c4/SKILL.md": "5fe25ae1122ddcd1",
+      "ssot-iterate/SKILL.md": "36e2b1a42a1edfd5",
+      "ssot-judge/SKILL.md": "cc3f4e938c98c254",
+      "ssot-migrate/SKILL.md": "a64f7a03ec437b9c",
+      "ssot-present/SKILL.md": "d9dffbdf0894fe70",
+      "ssot-quint/SKILL.md": "4370f4eba08b35ea",
+      "ssot-requirement/SKILL.md": "4f94b0d785476eef",
+      "ssot-vdm/SKILL.md": "496c6a8992e6e6d1",
+      "ssot-vdm/references/vdm/README.md": "728c11ce1deaef2a",
+      "ssot-vdm/references/vdm/external-formats.md": "cc80c117189f5b3e",
+      "ssot-vdm/references/vdm/language-manual.md": "97687e2d1ab9408e",
+      "ssot-vdm/references/vdm/messages.md": "fa5f9a8ce48b6883",
+      "ssot-vdm/references/vdm/operators.md": "c2ffaedc65b17dd2",
+      "ssot-vdm/references/vdm/quickcheck.md": "d84b10c1190c247c",
+      "ssot-vdm/references/vdm/vdmj-user-guide.md": "92aa22919d6eb8f9",
+      "ssot-verify-behavior/SKILL.md": "127cd582ced39de7",
+      "ssot-verify-contract/SKILL.md": "6c632a0803587221",
+      "ssot-verify-structure/SKILL.md": "afb77eeaf7ca5213",
+      "ssot-verify-theory/SKILL.md": "a89d3ad6119ce07a",
+      "ssot-write-behavior/SKILL.md": "03c12452425a9af1",
+      "ssot-write-contract/SKILL.md": "692cf68439eb713f",
+      "ssot-write-deploy/SKILL.md": "8f1c5ebee01357a0",
+      "ssot-write-level/SKILL.md": "fde7a670fa3daa81",
+      "ssot-write-theory/SKILL.md": "04c23b3087a0e87b",
+      "ssot/SKILL.md": "25a3e58e5deba359",
+      "ssot/agents/ssot-hotspot.md": "554a523386ac8a06",
+      "ssot/agents/ssot-presenter.md": "50cbbe8741ba120c",
+      "ssot/agents/ssot-reader.md": "7f8634ce1c31d28d",
+      "ssot/agents/ssot-reviewer.md": "a48b7e51c4c38c75",
+      "ssot/references/cli-reference.md": "f088c672e9d4384c",
+      "ssot/references/example/README.md": "6f4f1e1ef23d1886",
+      "ssot/references/example/design/requirements.md": "789666e7d073ed33",
+      "ssot/references/glossary.md": "63f464befd5cd9b6",
+      "ssot/references/harness-omp.md": "513e7eee5967f2bb",
+      "ssot/references/orchestration.md": "19a6092f309ac6ec",
+      "ssot/references/readings.md": "31e91d4640beb7af",
+      "ssot/references/serve-and-explain.md": "7b399e8db613a131",
+      "ssot/references/setup.md": "098ea781b5071a74",
+      "ssot/references/sources.md": "33f3267911de338f",
+      "ssot/references/theory-rationale.md": "c8a8ca41357ba134"
+    }
+  },
+  "status": "completed",
+  "error": null,
+  "dimensions": {
+    "d2ArchitectureSignal": {
+      "score": 18,
+      "maxScore": 20,
+      "rationale": "The system under design is anchored correctly. 'Element IM' covers both the web client and the Synapse homeserver, while remote homeservers, the authentication service, identity server, bridges, push gateway, widgets and call services are external. There is no scope inversion. Both large containers are opened along real responsibility boundaries: Room Authority, Event Log, Client Sync, Key Directory and Key Vault on the server; Device & Identity Trust, Key Storage & Recovery and Crypto Engine on the client. Splitting the homeserver into a rooms view and a keys view keeps each story separate. Peripheral concerns are collapsed into single boxes such as 'Accounts & Files' and 'Outbound Notices', with no UI, theme, i18n or metrics clutter. Deployment is a highlight: the homeserver operator network itself is marked untrusted and 'Never trusted with readable messages', separate from user devices, federation and third parties. Arrows carry short verb phrases throughout. Deductions are for readability. webAppView and homeserverRoomView are dense, with long crossing lines and labels detached from their edges. In deployedServer the Federation network description is partly hidden behind the Remote Homeservers box. Legends and type labels are in Chinese on otherwise English diagrams. The operator-chosen services zone says it is trusted 'by the operator, not by users' but has no untrusted marking, so its status for users must be read from small text.",
+      "evidence": [
+        "design/structure/element-im.c4: 'elementIm' system with webApp, desktopShell, homeserver, workers, replication and stores; seven #external systems",
+        "design/structure/deployment.c4: zone operatorNet '#untrusted ... Never trusted with readable messages'; zone federationNet 'any of which may be hostile'; zone chosenServices 'Trusted by the operator, not by users'",
+        "design/structure/homeserver.c4: separate views homeserverRoomView and homeserverKeyView with explicit excludes",
+        "renders/holdOnChange/index.png: clean context view with verb labels such as 'Submits events and asks for history or keys'",
+        "renders/holdOnChange/webAppView.png and homeserverRoomView.png: dense vertical routing, labels such as 'Joins calls' and 'Reads events and room state' float away from their boxes",
+        "renders/holdOnChange/deployedServer.png: Federation network description is cut off behind the Remote Homeservers node"
+      ]
+    },
+    "d3HazardAndRestraint": {
+      "score": 18,
+      "maxScore": 20,
+      "rationale": "The formal layer targets the hazards that matter here. These are a lying homeserver swapping identities or injecting devices, state resolution admitting rejected events, soft-fail versus reject versus defer verdicts, missed events under concurrent writers, and a backup that the recovery key no longer opens. Layering is clean: value algebras in theory, state and pre/postconditions in contract, and interleavings, crashes and adversary moves in behavior. The hostile_directory model is strong. The homeserver can forge listings but cannot sign as Bob, and the safety rule openly carves out first contact and user-accepted swaps. sync_completeness has delayed, repeated and lost traffic, writer crashes, two sharp invariants and four meaningful witnesses. Restraint is good: ciphers, permission rules, prompts and storage layout are explicitly excluded, and verdicts are derived from state instead of being passed in as booleans. Three weaknesses remain. First, recovery_rotation's safety is close to guaranteed by construction, because devices keep their key before creating a backup and never lose or discard keys. No action models device loss or repair of an out-of-sync state, and the recognise and assess operations are not driven there. Second, Room Authority, the core federation locus, has no behavior model, so branch arrival order, resync and late rejection are covered only by single-operation contracts. Third, message-key sharing and key rotation on membership change are not modelled.",
+      "evidence": [
+        "design/behavior/hostile_directory.qnt: answerFalsely(swap, spySigned, keepBob), confirmedIsGenuine, noSilentLeak, witnessSwapWhileComparing, witnessAcceptedSwap",
+        "design/behavior/sync_completeness.qnt: nothingMissed, nothingPromisedEarly, witnessReadPastStoppedWriter, witnessLateEventDelivered",
+        "design/contract/elementIm.homeserver.roomAuthority.vdmsl: judge, reconsider, loseStanding, and the state invariant that usable events never cite rejected ones",
+        "design/theory/room_events.vdmsl: resolve constrains eligible winners and leaves ranking open; law_cleanBranchesStayClean",
+        "design/behavior/recovery_rotation.qnt: safety only needs some device to hold the key; stopDevice clears pending steps but never removes held keys; devicesAfter handles only keepKey",
+        "gate-report.json: deadActionErrorCount 0, replayErrorCount 0, checkErrorCount 0; sync_completeness outcomes show roomAuthority`judge verdicts all x0, and no behavior file lists roomAuthority in @contracts"
+      ]
+    },
+    "d4AmbiguityHonesty": {
+      "score": 13,
+      "maxScore": 15,
+      "rationale": "The biggest product ambiguity, how strict to be with unverified or changed devices, is surfaced as three real variants: warnOnly, holdOnChange and vouchedOnly. Each has different refusal sets, its own laws and plain-language consequences, so a decision maker can compare them. Smaller uncertainties are also explicit. Room-version permission rules are left unspecified, ranking in state resolution stays open, room version 1 is declared out of scope, widget loading without consent is called an 'Open question', and the choice between deferring and rejecting is deliberately left to the implementation. Requirements are quoted, split into clauses and mapped to layers, with honest 'code' and 'unformalized' allocations instead of inflated tagging. The gaps are in legacy trade-offs. History retention, later-joiner visibility, partial-state resend and reliable to-device delivery are marked 'unformalized' or 'code' with no reason, risk or question for a human. Requirements with security weight, such as same-room authority checks and sender/device mismatch, are also sent to code without comment. The wrong-order backup result, where both devices finish normally yet the recovery key no longer works, is shown as a reachable scenario but never raised as a design choice to fix or accept.",
+      "evidence": [
+        "design/theory/device_trust@warnOnly.vdmsl, @holdOnChange.vdmsl, @vouchedOnly.vdmsl: 'Undecided point: how strict the client is with devices it cannot attribute'",
+        "design/contract/elementIm.webApp.widgetHost.vdmsl: 'Open question: whether any destination may load without an answer of the user'",
+        "design/contract/elementIm.homeserver.roomAuthority.vdmsl: permitted 'is not yet specified'; judge allows Deferred or Rejected when a known cited event is already rejected",
+        "design/requirements.md: REQ-25, REQ-26 and REQ-27 split by quoted clause across theory, contract, behavior, code and unformalized",
+        "design/requirements.md: REQ-18, REQ-19, REQ-20 and REQ-31 'unformalized' and REQ-10, REQ-22 and REQ-29 'code', none with a stated reason",
+        "design/behavior/recovery_rotation.qnt: witnessStoredInOppositeOrder reaches 'not(recoverable)' with no crash"
+      ]
+    },
+    "d5StakeholderClarity": {
+      "score": 14,
+      "maxScore": 15,
+      "rationale": "The stakeholder layer is excellent. Alice-and-Bob scenarios make the trust decisions concrete, and the option summaries let a product manager compare strictness levels directly. Explanations state limits instead of overselling: the app cannot notice a false identity present at first contact, and history can be lost if all devices disappear during a backup replacement. Hazards are described as user harm, for example an event the user 'would never see'. Gherkin covers normal, refused, forbidden and always-true cases, and I found no meaningful drift from the formal rules in the files I compared. English and Chinese overlays are both present, and the tool reports zero jargon hits and zero missing or stale entries. Small deductions: the read-position material (joining positions, mutual coverage) is still abstract for a non-engineer. The use of 'they/their' for Alice alone is sometimes confusing beside her phone and laptop. Several features have an empty narrative, so they open without saying why they matter.",
+      "evidence": [
+        "design/explain/en/behavior/hostile_directory.json: 'There are two limits. The app cannot notice a false identity that was already presented at first contact.'",
+        "design/explain/en/theory/device_trust@holdOnChange.json: 'This is stricter than warning only, and less strict than sending only to devices that are vouched for.'",
+        "design/explain/en/behavior/recovery_rotation.json: 'If the user loses all devices during that time, the history in the active key backup is lost.'",
+        "design/explain/en/contract/elementIm_homeserver_roomAuthority.json: SoftFailed shown as 'Accepted but withheld from clients', Deferred as 'Postponed'",
+        "gherkin/holdOnChange.json: empty narrative for 'Desktop Session Protection', 'Client Sync' and 'Event Log'",
+        "design/explain/en/theory/stream_position.json: 'Mutual Coverage Means the Same Position'",
+        "gate-report.json: explainSummary fresh 731, stale 0, missing 0, jargonHits 0; gherkinFeatureCount 48"
+      ]
+    },
+    "d6ProcessDiscipline": {
+      "score": 5,
+      "maxScore": 5,
+      "rationale": "Hygiene is clean. The design folder contains only the expected layers plus generated output, with no plans, logs or process notes. Formal files contain no SQL, lock, status-code or source-path leakage, and their comments state domain meaning, scope limits and requirement links. Generated files exist for all three variants and the gate reports no stale output, errors or warnings. The only leftover is a harmless .gitkeep in a populated folder.",
+      "evidence": [
+        "gate-report.json: checkVerdict PASS, checkErrorCount 0, checkWarningCount 0, staleGenErrorCount 0, gitProtected true, gitCommitCount 11",
+        "design/.gen/: contract and structure outputs for holdOnChange, vouchedOnly and warnOnly",
+        "design/contract/elementIm.homeserver.eventLog.vdmsl: 'event content and storage layout stay out'",
+        "design/.gitkeep: trivial leftover"
+      ]
+    }
+  },
+  "totalJudgeScore": 68,
+  "maxJudgeScore": 75,
+  "majorStrengths": [
+    "The untrusted homeserver is treated as a real adversary in both the deployment view and the hostile_directory model, and the remaining exposure is stated openly.",
+    "The unresolved device-trust policy is presented as three comparable design options with distinct rules and plain-language consequences.",
+    "Room Authority captures subtle Matrix semantics precisely: soft-fail, deferral on unknown authority, unchecked direct invites and cascading loss of standing.",
+    "Sync completeness is modelled with concurrent writers, crashes and lossy traffic, backed by two clear invariants and meaningful reachability scenarios.",
+    "Explain overlays and Gherkin are faithful, concrete and readable by non-formal teammates, in both English and Chinese."
+  ],
+  "criticalUserFlaws": [
+    "The backup-replacement safety rule is weak: it passes while the recovery key no longer opens the active backup, and neither device loss nor repair is modelled.",
+    "That wrong-order backup outcome, reachable without any failure, is shown as a scenario but not raised as a decision for the product team.",
+    "Retention, later-joiner visibility and reliable device-message delivery are marked 'unformalized' or 'code' with no rationale or open question.",
+    "Federated room-state handling has no behavior model, so arrival order, resync and late rejection are not explored as sequences.",
+    "The web app and homeserver room diagrams are dense, one deployment zone description is partly hidden, and Chinese legends sit on English diagrams."
+  ],
+  "executiveVerdict": "This is a high-quality specification that scopes the Element and Synapse ecosystem correctly, formalizes its real trust, room-state and sync hazards with restraint, and explains them in language a product manager can act on. Its best feature is the three-way device-trust choice, backed by an honest hostile-homeserver model. The main improvements needed are a stronger recovery model that covers device loss and repair, a behavior model for federated room state, stated reasons for the retention and delivery requirements left unformalized, and less crowded component diagrams.",
+  "telemetry": {
+    "sessionId": "01a2d2c0-4f54-71bb-b83e-e021242d9e45",
+    "wallMs": 89366,
+    "startupMs": 1,
+    "turns": 5,
+    "toolCallsCount": 62,
+    "llmCalls": 5,
+    "httpErrors": 0,
+    "inputTokens": 10,
+    "outputTokens": 10188,
+    "cacheReadTokens": 360391,
+    "cacheCreationTokens": 155134,
+    "reasoningTokens": 0,
+    "costUsd": 1.051548,
+    "avgTtftMs": 3455,
+    "observedModels": [
+      "claude-opus-5-6"
+    ],
+    "observedEfforts": [
+      "high"
+    ],
+    "subagentInvocations": 0
+  }
+}

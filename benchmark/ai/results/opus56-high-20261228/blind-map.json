@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "batchId": "opus56-high-20261228",
+  "generatedAt": "2027-01-01T19:34:20.151Z",
+  "artifacts": [
+    {
+      "artifactAnonId": "artifact-01",
+      "producerRunId": "opus56-high-20261228__duckdb__claude-code-opus-5-6-high",
+      "producerCandidateId": "claude-code-opus-5-6-high",
+      "targetId": "duckdb"
+    },
+    {
+      "artifactAnonId": "artifact-02",
+      "producerRunId": "opus56-high-20261228__duckdb__omp-opus-5-6-high",
+      "producerCandidateId": "omp-opus-5-6-high",
+      "targetId": "duckdb"
+    },
+    {
+      "artifactAnonId": "artifact-03",
+      "producerRunId": "opus56-high-20261228__element-im__omp-opus-5-6-high",
+      "producerCandidateId": "omp-opus-5-6-high",
+      "targetId": "element-im"
+    },
+    {
+      "artifactAnonId": "artifact-04",
+      "producerRunId": "opus56-high-20261228__element-im__claude-code-opus-5-6-high",
+      "producerCandidateId": "claude-code-opus-5-6-high",
+      "targetId": "element-im"
+    }
+  ]
+}

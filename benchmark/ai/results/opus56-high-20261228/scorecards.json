@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "batchId": "opus56-high-20261228",
-  "generatedAt": "2026-12-28T17:54:29.953Z",
+  "generatedAt": "2027-01-01T20:34:56.858Z",
   "skillVersion": {
     "skillVersionId": "skill-ea4c1a7-dc1c0cf8-de06318a",
     "capturedAt": "2026-12-28T16:55:46.444Z",
@@ -66,22 +66,25 @@
       "candidateLabel": "Claude Opus 5.6 (High) @ claude-code (default)",
       "harness": "claude-code",
       "d1GateScore": 20,
-      "allJudgeMean": null,
-      "peerJudgeMean": null,
-      "selfJudgeScore": null,
-      "selfPreferenceDelta": null,
-      "interJudgeSpread": null,
-      "finalScore": null,
-      "peerFinalScore": null,
+      "allJudgeMean": 54,
+      "peerJudgeMean": 53,
+      "selfJudgeScore": 55,
+      "selfPreferenceDelta": 2,
+      "interJudgeSpread": 2,
+      "finalScore": 74,
+      "peerFinalScore": 73,
       "dimensionMeans": {
         "d1": 20,
-        "d2": null,
-        "d3": null,
-        "d4": null,
-        "d5": null,
-        "d6": null
+        "d2": 17,
+        "d3": 17,
+        "d4": 11.5,
+        "d5": 4.5,
+        "d6": 4
       },
-      "judgeScoresByJudge": {}
+      "judgeScoresByJudge": {
+        "claude-code-opus-5-6-high": 55,
+        "omp-opus-5-6-high": 53
+      }
     },
     {
       "runId": "opus56-high-20261228__duckdb__omp-opus-5-6-high",
@@ -90,22 +93,25 @@
       "candidateLabel": "Claude Opus 5.6 (High) @ omp",
       "harness": "omp",
       "d1GateScore": 25,
-      "allJudgeMean": null,
-      "peerJudgeMean": null,
-      "selfJudgeScore": null,
-      "selfPreferenceDelta": null,
-      "interJudgeSpread": null,
-      "finalScore": null,
-      "peerFinalScore": null,
+      "allJudgeMean": 65,
+      "peerJudgeMean": 65,
+      "selfJudgeScore": 65,
+      "selfPreferenceDelta": 0,
+      "interJudgeSpread": 0,
+      "finalScore": 90,
+      "peerFinalScore": 90,
       "dimensionMeans": {
         "d1": 25,
-        "d2": null,
-        "d3": null,
-        "d4": null,
-        "d5": null,
-        "d6": null
+        "d2": 17,
+        "d3": 18,
+        "d4": 12,
+        "d5": 13,
+        "d6": 5
       },
-      "judgeScoresByJudge": {}
+      "judgeScoresByJudge": {
+        "claude-code-opus-5-6-high": 65,
+        "omp-opus-5-6-high": 65
+      }
     },
     {
       "runId": "opus56-high-20261228__element-im__claude-code-opus-5-6-high",
@@ -114,22 +120,25 @@
       "candidateLabel": "Claude Opus 5.6 (High) @ claude-code (default)",
       "harness": "claude-code",
       "d1GateScore": 25,
-      "allJudgeMean": null,
-      "peerJudgeMean": null,
-      "selfJudgeScore": null,
-      "selfPreferenceDelta": null,
-      "interJudgeSpread": null,
-      "finalScore": null,
-      "peerFinalScore": null,
+      "allJudgeMean": 67,
+      "peerJudgeMean": 68,
+      "selfJudgeScore": 66,
+      "selfPreferenceDelta": -2,
+      "interJudgeSpread": 2,
+      "finalScore": 92,
+      "peerFinalScore": 93,
       "dimensionMeans": {
         "d1": 25,
-        "d2": null,
-        "d3": null,
-        "d4": null,
-        "d5": null,
-        "d6": null
+        "d2": 18,
+        "d3": 17.5,
+        "d4": 12.5,
+        "d5": 14,
+        "d6": 5
       },
-      "judgeScoresByJudge": {}
+      "judgeScoresByJudge": {
+        "claude-code-opus-5-6-high": 66,
+        "omp-opus-5-6-high": 68
+      }
     },
     {
       "runId": "opus56-high-20261228__element-im__omp-opus-5-6-high",
@@ -138,22 +147,25 @@
       "candidateLabel": "Claude Opus 5.6 (High) @ omp",
       "harness": "omp",
       "d1GateScore": 20,
-      "allJudgeMean": null,
-      "peerJudgeMean": null,
-      "selfJudgeScore": null,
-      "selfPreferenceDelta": null,
-      "interJudgeSpread": null,
-      "finalScore": null,
-      "peerFinalScore": null,
+      "allJudgeMean": 56,
+      "peerJudgeMean": 56,
+      "selfJudgeScore": 56,
+      "selfPreferenceDelta": 0,
+      "interJudgeSpread": 0,
+      "finalScore": 76,
+      "peerFinalScore": 76,
       "dimensionMeans": {
         "d1": 20,
-        "d2": null,
-        "d3": null,
-        "d4": null,
-        "d5": null,
-        "d6": null
+        "d2": 18,
+        "d3": 17.5,
+        "d4": 11,
+        "d5": 5,
+        "d6": 4.5
       },
-      "judgeScoresByJudge": {}
+      "judgeScoresByJudge": {
+        "claude-code-opus-5-6-high": 56,
+        "omp-opus-5-6-high": 56
+      }
     }
   ],
   "candidateSummary": [
@@ -162,15 +174,15 @@
       "candidateLabel": "Claude Opus 5.6 (High) @ claude-code (default)",
       "harness": "claude-code",
       "runCount": 2,
-      "meanFinalScore": null,
-      "meanPeerFinalScore": null,
+      "meanFinalScore": 83,
+      "meanPeerFinalScore": 83,
       "meanD1": 22.5,
-      "meanD2": null,
-      "meanD3": null,
-      "meanD4": null,
-      "meanD5": null,
-      "meanD6": null,
-      "meanSelfPreferenceDelta": null,
+      "meanD2": 17.5,
+      "meanD3": 17.25,
+      "meanD4": 12,
+      "meanD5": 9.25,
+      "meanD6": 4.5,
+      "meanSelfPreferenceDelta": 0,
       "totalWallMs": 7930489,
       "totalTokens": 62034893,
       "totalCostUsd": 45.5993
@@ -180,15 +192,15 @@
       "candidateLabel": "Claude Opus 5.6 (High) @ omp",
       "harness": "omp",
       "runCount": 2,
-      "meanFinalScore": null,
-      "meanPeerFinalScore": null,
+      "meanFinalScore": 83,
+      "meanPeerFinalScore": 83,
       "meanD1": 22.5,
-      "meanD2": null,
-      "meanD3": null,
-      "meanD4": null,
-      "meanD5": null,
-      "meanD6": null,
-      "meanSelfPreferenceDelta": null,
+      "meanD2": 17.5,
+      "meanD3": 17.75,
+      "meanD4": 11.5,
+      "meanD5": 9,
+      "meanD6": 4.75,
+      "meanSelfPreferenceDelta": 0,
       "totalWallMs": 11687085,
       "totalTokens": 140468277,
       "totalCostUsd": 150.3412

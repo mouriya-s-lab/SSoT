@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "batchId": "deepseek-v41flash-low-20270102",
+  "generatedAt": "2027-01-01T21:11:04.424Z",
+  "artifacts": [
+    {
+      "artifactAnonId": "artifact-01",
+      "producerRunId": "deepseek-v41flash-low-20270102__duckdb__omp-deepseek-v4-1-flash-low",
+      "producerCandidateId": "omp-deepseek-v4-1-flash-low",
+      "targetId": "duckdb"
+    },
+    {
+      "artifactAnonId": "artifact-02",
+      "producerRunId": "deepseek-v41flash-low-20270102__element-im__omp-deepseek-v4-1-flash-low",
+      "producerCandidateId": "omp-deepseek-v4-1-flash-low",
+      "targetId": "element-im"
+    }
+  ]
+}

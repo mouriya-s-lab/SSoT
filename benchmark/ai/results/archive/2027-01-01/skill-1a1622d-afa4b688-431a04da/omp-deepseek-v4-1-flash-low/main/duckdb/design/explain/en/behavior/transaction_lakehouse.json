@@ -1,0 +1,139 @@
+{
+  "schema": 1,
+  "carrier": "quint",
+  "module": "transaction_lakehouse",
+  "items": {
+    "action:abandonStagedCommit": {
+      "version": "sha256:f6ad9ed8ea5c0341",
+      "title": "Abandon staged lakehouse commit",
+      "description": "Drops the staged file references of a queued commit that has staged files while keeping written files present, and removes the commit from the abandonment queue.",
+      "section": "Lakehouse settlement"
+    },
+    "action:abortTransaction": {
+      "version": "sha256:da22a1f4a0bb9601",
+      "title": "Abort transaction and queue abandonment",
+      "description": "Aborts an active transaction and queues its bound lakehouse commits for abandonment; bindings are kept so published snapshots remain traceable.",
+      "section": "Session transaction steps"
+    },
+    "action:beginTxn": {
+      "version": "sha256:059f02c2d6faafbc",
+      "title": "Begin transaction",
+      "description": "Starts a transaction with an unused identity; lakehouse bindings and handoff queues stay unchanged.",
+      "section": "Session transaction steps"
+    },
+    "action:cleanupFile": {
+      "version": "sha256:9cb59b095456d0a1",
+      "title": "Clean up unreferenced data file",
+      "description": "Removes a present data file only when no live snapshot and no staged commit references it.",
+      "section": "Lakehouse settlement"
+    },
+    "action:decideTransaction": {
+      "version": "sha256:a9c813ee72f42d96",
+      "title": "Settle transaction and route lakehouse handoff",
+      "description": "Settles an active transaction: when it can commit, its bound commit and snapshot pairs are queued for publication; otherwise its bound commits are queued for abandonment. The transaction manager records the commit result.",
+      "section": "Session transaction steps"
+    },
+    "action:performRetirement": {
+      "version": "sha256:f055088b4d694f1e",
+      "title": "Retire lakehouse snapshot",
+      "description": "Removes an existing snapshot from the live snapshot list while keeping all other snapshots and all data files.",
+      "section": "Lakehouse settlement"
+    },
+    "action:publishSnapshot": {
+      "version": "sha256:a51caecf08e92250",
+      "title": "Publish lakehouse snapshot",
+      "description": "Publishes a queued commit and snapshot pair whose snapshot identity is unused: when the commit has staged files and no existing snapshot belongs to it, the snapshot is recorded and the commit's staged files are cleared, otherwise publication is rejected; the pair leaves the publication queue.",
+      "section": "Lakehouse settlement"
+    },
+    "action:registerKey": {
+      "version": "sha256:8c931a58689923de",
+      "title": "Record key write",
+      "description": "Registers a key in an active transaction's write set; lakehouse bindings and handoff queues stay unchanged.",
+      "section": "Session transaction steps"
+    },
+    "action:writeFile": {
+      "version": "sha256:8cb272cd0b11e43a",
+      "title": "Write lakehouse data file",
+      "description": "Writes a new lakehouse data file under a commit identity for an active transaction. Allowed only when the file does not yet exist, no published snapshot already belongs to that commit, and the transaction, commit and snapshot identities are not already bound; records the binding and stages the file.",
+      "section": "Session transaction steps"
+    },
+    "module": {
+      "version": "sha256:696a87a2a32b078f",
+      "title": "Transaction lakehouse snapshot publication flow",
+      "summary": "A database session and the lakehouse extension coordinate transaction settlement with snapshot publication: only committed transactions publish snapshots, staged files stay tracked until published or abandoned, and cleanup never deletes files still referenced by a live snapshot or staged commit (REQ-1, REQ-3).",
+      "concern": [
+        "A lakehouse snapshot is published for a transaction that did not commit, or an aborted transaction's staged files are published; a committed transaction's lakehouse commit is left unhandled, or cleanup removes a file still referenced by a live snapshot (REQ-1, REQ-3)."
+      ]
+    },
+    "participant:lakehouse": {
+      "version": "sha256:ac2144b20435d75e",
+      "title": "Lakehouse extension",
+      "description": "Publishes snapshots, abandons staged commits, retires snapshots and cleans up unreferenced data files."
+    },
+    "participant:session": {
+      "version": "sha256:1332c0d664f47e76",
+      "title": "Database session",
+      "description": "Runs caller transaction steps and settlement: begin, register keys, write lakehouse files under a commit, and commit or abort the transaction."
+    },
+    "property:handoffBacked": {
+      "version": "sha256:ea25f1445bcaca7c",
+      "title": "Queued handoffs match settled transactions",
+      "description": "Always-true rule: every queued publication pair is backed by a committed transaction with the matching commit and snapshot binding, and every queued abandonment is backed by an aborted transaction (REQ-3)."
+    },
+    "property:publishedOnlyCommitted": {
+      "version": "sha256:90153a80ecaf4deb",
+      "title": "Snapshots belong only to committed transactions",
+      "description": "Always-true rule: every published snapshot is linked by a binding to a committed transaction (REQ-3)."
+    },
+    "property:referencedFilesPresent": {
+      "version": "sha256:153da12a1c505d0b",
+      "title": "Referenced files remain present",
+      "description": "Always-true rule: every file referenced by a live snapshot or a staged commit still exists in lakehouse storage (REQ-1)."
+    },
+    "property:safety": {
+      "version": "sha256:95ac95c964150c4f",
+      "title": "Lakehouse publication safety rules",
+      "description": "Combines the four always-true rules below: snapshots belong only to committed transactions, referenced files remain present, staged commits stay tracked, and handoffs match settled transactions (REQ-1, REQ-3)."
+    },
+    "property:stagedTracked": {
+      "version": "sha256:deaaa31bfc4b31dd",
+      "title": "Staged commits stay tracked",
+      "description": "Always-true rule: every staged lakehouse commit is bound to a transaction that is still active or has a pending publication or abandonment handoff (REQ-1, REQ-3)."
+    },
+    "target:witnessAbandonedStaged": {
+      "version": "sha256:80436b5cf44687dc",
+      "title": "Abandoned staged files with no live snapshot",
+      "description": "Key business scenario: written files remain present after all staged commits are abandoned and no snapshot exists."
+    },
+    "target:witnessPublishedSnapshot": {
+      "version": "sha256:de1f84eebd8d4d08",
+      "title": "Published lakehouse snapshot",
+      "description": "Key business scenario: a committed transaction's lakehouse commit is published as a snapshot."
+    },
+    "var:bindings": {
+      "version": "sha256:8023bca2d6ea34c7",
+      "title": "Transaction commit-snapshot bindings",
+      "description": "Recorded triples linking each transaction to the lakehouse commit and snapshot identities it writes files for."
+    },
+    "var:lake": {
+      "version": "sha256:c268e742c9341537",
+      "title": "Lakehouse metadata store",
+      "description": "The lakehouse's staged commit files, published snapshots and present data files as observed in this flow."
+    },
+    "var:toAbandon": {
+      "version": "sha256:868afaa252ead6aa",
+      "title": "Pending staged commit abandonment queue",
+      "description": "Lakehouse commits that belong to aborted or rejected transactions and await abandonment of their staged files."
+    },
+    "var:toPublish": {
+      "version": "sha256:58bd13cc3e04fdea",
+      "title": "Pending snapshot publication queue",
+      "description": "Commit and snapshot identity pairs that belong to committed transactions and await snapshot publication."
+    },
+    "var:txn": {
+      "version": "sha256:f3f67a31964822a3",
+      "title": "Transaction manager data",
+      "description": "The transaction manager's records and next commit stamp as observed in this flow."
+    }
+  }
+}

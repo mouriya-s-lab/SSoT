@@ -1,0 +1,176 @@
+-- @title: Room State Engine
+-- Authoritative room membership, event snapshots and conflict resolution for local and federated branches.
+module elementIm_homeserver_roomState
+exports
+  types
+    RoomId;
+    UserId;
+    StateKey;
+    EventId;
+    struct Membership;
+    struct StateEvent;
+    struct MembershipEvent;
+    SubmitResult
+  functions
+    law_mergeIdempotent : map StateKey to EventId +> bool;
+    law_mergeCommutative : map StateKey to EventId * map StateKey to EventId +> bool;
+    law_conflictingKeyIsWithheld : map StateKey to EventId * map StateKey to EventId * StateKey +> bool;
+    law_unconflictedKeyIsKept : map StateKey to EventId * map StateKey to EventId * StateKey +> bool
+  operations
+    createRoom : RoomId * UserId * EventId ==> ();
+    submitMembership : RoomId * MembershipEvent ==> SubmitResult;
+    submitStateEvent : RoomId * StateEvent ==> SubmitResult;
+    mergeHeads : RoomId * EventId * EventId * EventId ==> ()
+definitions
+types
+  RoomId = token;
+  UserId = token;
+  StateKey = token;
+  EventId = token;
+  Membership = <Join> | <Invite> | <Leave> | <Ban>;
+  SubmitResult = <Accepted> | <Rejected>;
+  StateMap = map StateKey to EventId;
+  MemberMap = map UserId to Membership;
+  StateEvent ::
+    id : EventId
+    sender : UserId
+    pred : EventId
+    key : StateKey;
+  MembershipEvent ::
+    id : EventId
+    sender : UserId
+    pred : EventId
+    target : UserId
+    membership : Membership;
+  RoomView ::
+    snapshot : StateMap
+    members : MemberMap;
+  RoomRecord ::
+    views : map EventId to RoomView
+    heads : set of EventId
+    accepted : set of EventId
+    rejected : set of EventId
+
+state RoomStateStore of
+  rooms : map RoomId to RoomRecord
+inv mk_RoomStateStore(rooms) ==
+  forall r in set dom rooms &
+    dom rooms(r).views = rooms(r).accepted and
+    rooms(r).heads subset rooms(r).accepted and
+    rooms(r).accepted inter rooms(r).rejected = {}
+init s == s = mk_RoomStateStore({|->})
+end
+
+functions
+  mergeState(a : StateMap, b : StateMap) m : StateMap ==
+    { k |-> a(k) | k in set dom a inter dom b & a(k) = b(k) } munion
+    { k |-> a(k) | k in set dom a \ dom b } munion
+    { k |-> b(k) | k in set dom b \ dom a };
+
+  mergeMembers(a : MemberMap, b : MemberMap) m : MemberMap ==
+    { u |-> a(u) | u in set dom a inter dom b & a(u) = b(u) } munion
+    { u |-> a(u) | u in set dom a \ dom b } munion
+    { u |-> b(u) | u in set dom b \ dom a };
+
+  law_mergeIdempotent(a : map StateKey to EventId) r : bool == mergeState(a, a) = a
+  post r;
+
+  law_mergeCommutative(a : map StateKey to EventId, b : map StateKey to EventId) r : bool == mergeState(a, b) = mergeState(b, a)
+  post r;
+
+  law_conflictingKeyIsWithheld(a : map StateKey to EventId, b : map StateKey to EventId, k : StateKey) r : bool ==
+    (k in set dom a and k in set dom b and a(k) <> b(k)) =>
+      k not in set dom mergeState(a, b)
+  post r;
+
+  law_unconflictedKeyIsKept(a : map StateKey to EventId, b : map StateKey to EventId, k : StateKey) r : bool ==
+    ((k in set dom a and k not in set dom b) or
+     (k in set dom b and k not in set dom a) or
+     (k in set dom a and k in set dom b and a(k) = b(k))) =>
+      k in set dom mergeState(a, b)
+  post r;
+
+  memberOf(m : MemberMap, u : UserId) r : Membership ==
+    if u in set dom m then m(u) else <Leave>;
+
+  permittedMembership(prev : RoomView, ev : MembershipEvent) r : bool ==
+    memberOf(prev.members, ev.sender) = <Join> or
+    (ev.sender = ev.target and ev.membership = <Join> and memberOf(prev.members, ev.sender) = <Invite>);
+
+  permittedState(prev : RoomView, ev : StateEvent) r : bool ==
+    memberOf(prev.members, ev.sender) = <Join>
+
+operations
+  createRoom(r : RoomId, founder : UserId, root : EventId)
+  ext wr rooms
+  pre r not in set dom rooms
+  post rooms = rooms~ munion {r |-> mk_RoomRecord(
+      {root |-> mk_RoomView({|->}, {founder |-> <Join>})},
+      {root}, {root}, {})};
+
+  -- REQ-1: a remote membership change takes effect only if authorized by its predecessor room view.
+  submitMembership(r : RoomId, ev : MembershipEvent) res : SubmitResult
+  ext wr rooms
+  pre r in set dom rooms and ev.id not in set rooms(r).accepted and
+      ev.id not in set rooms(r).rejected and ev.pred in set dom rooms(r).views
+  post
+    let prev = rooms~(r).views(ev.pred) in
+    let allowed = permittedMembership(prev, ev) in
+    let nv = mk_RoomView(prev.snapshot, prev.members ++ {ev.target |-> ev.membership}) in
+    if allowed then
+      (res = <Accepted> and
+       rooms = rooms~ ++ {r |-> mk_RoomRecord(
+         rooms~(r).views munion {ev.id |-> nv},
+         (rooms~(r).heads \ {ev.pred}) union {ev.id},
+         rooms~(r).accepted union {ev.id},
+         rooms~(r).rejected)})
+    else
+      (res = <Rejected> and
+       rooms = rooms~ ++ {r |-> mk_RoomRecord(
+         rooms~(r).views,
+         rooms~(r).heads,
+         rooms~(r).accepted,
+         rooms~(r).rejected union {ev.id})});
+
+  -- REQ-1: federated state events are authorized against their predecessor room view before altering state.
+  submitStateEvent(r : RoomId, ev : StateEvent) res : SubmitResult
+  ext wr rooms
+  pre r in set dom rooms and ev.id not in set rooms(r).accepted and
+      ev.id not in set rooms(r).rejected and ev.pred in set dom rooms(r).views
+  post
+    let prev = rooms~(r).views(ev.pred) in
+    let allowed = permittedState(prev, ev) in
+    let nv = mk_RoomView(prev.snapshot ++ {ev.key |-> ev.id}, prev.members) in
+    if allowed then
+      (res = <Accepted> and
+       rooms = rooms~ ++ {r |-> mk_RoomRecord(
+         rooms~(r).views munion {ev.id |-> nv},
+         (rooms~(r).heads \ {ev.pred}) union {ev.id},
+         rooms~(r).accepted union {ev.id},
+         rooms~(r).rejected)})
+    else
+      (res = <Rejected> and
+       rooms = rooms~ ++ {r |-> mk_RoomRecord(
+         rooms~(r).views,
+         rooms~(r).heads,
+         rooms~(r).accepted,
+         rooms~(r).rejected union {ev.id})});
+
+  -- REQ-1: conflicting federated room branches resolve through the shared room-state algebra.
+  -- REQ-8: decentralized room branches merge by order-independent consensus.
+  mergeHeads(r : RoomId, e : EventId, h1 : EventId, h2 : EventId)
+  ext wr rooms
+  pre r in set dom rooms and h1 <> h2 and
+      h1 in set dom rooms(r).views and h2 in set dom rooms(r).views and
+      e not in set rooms(r).accepted and e not in set rooms(r).rejected
+  post
+    let v1 = rooms~(r).views(h1) in
+    let v2 = rooms~(r).views(h2) in
+    let nv = mk_RoomView(mergeState(v1.snapshot, v2.snapshot), mergeMembers(v1.members, v2.members)) in
+    rooms = rooms~ ++ {r |-> mk_RoomRecord(
+      rooms~(r).views munion {e |-> nv},
+      (rooms~(r).heads \ {h1, h2}) union {e},
+      rooms~(r).accepted union {e},
+      rooms~(r).rejected)};
+
+end elementIm_homeserver_roomState

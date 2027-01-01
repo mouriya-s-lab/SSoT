@@ -1,0 +1,25 @@
+# DuckDB + DuckLake Requirements
+
+- REQ-1 In-process analytical RDBMS monolith with local MVCC transactions, multi-version catalog, single-file checkpoint/WAL recovery, and optional attached lakehouse catalog/object storage.
+  - "In-process analytical RDBMS monolith": structure
+  - "local MVCC transactions": contract, behavior
+  - "multi-version catalog": contract
+  - "single-file checkpoint/WAL recovery": contract, behavior
+  - "optional attached lakehouse catalog/object storage": structure, contract, behavior
+- REQ-2 DuckDB runs in-process inside your application, so there is no separate server to manage and no external dependencies.
+  - all: structure, code
+- REQ-3 DuckLake stores table metadata in a SQL database rather than in metadata files, which removes the need for a separate catalog server while still providing ACID transactions, snapshots, and time travel.
+  - "DuckLake stores table metadata in a SQL database rather than in metadata files, which removes the need for a separate catalog server": structure, code
+  - "still providing ACID transactions, snapshots, and time travel": contract, behavior
+- REQ-4 DuckDB reads and writes a wide range of file formats, including CSV, Parquet, JSON, and Excel, directly from local disk or from remote endpoints such as S3, HTTP(S), Azure, and Google Cloud Storage.
+  - all: structure, code
+- REQ-5 DuckDB can attach to other database systems and query them in place, so you can read, join, and move data across engines without a separate ETL step.
+  - all: structure, code
+- REQ-6 DuckDB has a modular extension mechanism: core extensions are bundled with DuckDB, while community and third-party extensions can be installed and loaded at runtime. Extensions add file formats, database connectors, and new functions, types, and more.
+  - all: structure, code
+- REQ-7 Loading an extension executes native code in the host process. Core extensions are signed by the DuckDB project and fall under this security model.
+  - all: structure, code
+- REQ-8 DuckDB is an embedded engine: it runs in the host process, with the privileges of that process. It has no internal privilege boundary and no notion of an untrusted user inside the engine. DuckDB trusts the embedding application to use its APIs correctly and control which SQL is executed. Column values processed by that SQL may be untrusted.
+  - all: structure, code
+- REQ-9 The DuckLake REST API exposes a DuckLake catalog over HTTP. Clients read the catalog and commit transactions through a small set of structured endpoints, without sending SQL to the server.
+  - all: structure, code

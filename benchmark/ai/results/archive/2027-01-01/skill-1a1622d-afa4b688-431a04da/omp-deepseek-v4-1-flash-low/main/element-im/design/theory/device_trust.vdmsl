@@ -1,0 +1,54 @@
+-- @title: Device Trust Algebra
+-- Shared stateless algebra for evaluating E2EE device trust from published device records
+-- when the homeserver storing those records is not trusted to attest their authenticity.
+module device_trust
+exports
+  types
+    struct DeviceRecord;
+    struct TrustAnchors
+  functions
+    effectiveTrustedDevices : TrustAnchors * map token to DeviceRecord +> set of token;
+    effectiveTrustedDeviceKeys : TrustAnchors * map token to DeviceRecord +> set of token;
+    law_unverifiedMasterGrantsNoTrust : TrustAnchors * map token to DeviceRecord * token +> bool;
+    law_trustMonotoneUnderAnchors : TrustAnchors * TrustAnchors * map token to DeviceRecord +> bool
+definitions
+types
+  DeviceRecord ::
+    masterKey : token
+    signingKey : token
+    deviceKey : token;
+  TrustAnchors ::
+    trustedMasters : set of token
+    approvedSigners : map token to set of token
+
+functions
+  signersFor(a : TrustAnchors, m : token) r : set of token ==
+    if m in set dom a.approvedSigners then a.approvedSigners(m) else {};
+
+  isTrustedDevice(a : TrustAnchors, rec : DeviceRecord) r : bool ==
+    rec.masterKey in set a.trustedMasters and
+    rec.signingKey in set signersFor(a, rec.masterKey);
+
+  effectiveTrustedDevices(a : TrustAnchors, records : map token to DeviceRecord) r : set of token ==
+    { d | d in set dom records & isTrustedDevice(a, records(d)) };
+
+  effectiveTrustedDeviceKeys(a : TrustAnchors, records : map token to DeviceRecord) r : set of token ==
+    { records(d).deviceKey | d in set dom records & isTrustedDevice(a, records(d)) };
+
+  anchorsIncluded(a : TrustAnchors, b : TrustAnchors) r : bool ==
+    a.trustedMasters subset b.trustedMasters and
+    forall m in set dom a.approvedSigners &
+      m in set dom b.approvedSigners and a.approvedSigners(m) subset b.approvedSigners(m);
+
+-- REQ-8: a device whose master key is not a user-confirmed trust anchor is never trusted.
+law_unverifiedMasterGrantsNoTrust(a : TrustAnchors, records : map token to DeviceRecord, d : token) r : bool ==
+  (d in set dom records and records(d).masterKey not in set a.trustedMasters) =>
+    d not in set effectiveTrustedDevices(a, records)
+post r;
+
+-- REQ-8: adding trusted masters or approved signers can only enlarge the trusted set.
+law_trustMonotoneUnderAnchors(a : TrustAnchors, b : TrustAnchors, records : map token to DeviceRecord) r : bool ==
+  anchorsIncluded(a, b) =>
+    effectiveTrustedDevices(a, records) subset effectiveTrustedDevices(b, records)
+post r;
+end device_trust

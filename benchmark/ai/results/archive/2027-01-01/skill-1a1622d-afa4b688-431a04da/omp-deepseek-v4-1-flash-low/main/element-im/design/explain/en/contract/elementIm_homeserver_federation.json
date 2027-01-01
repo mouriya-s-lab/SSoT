@@ -1,0 +1,82 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "elementIm_homeserver_federation",
+  "items": {
+    "field:handled": {
+      "version": "sha256:1ecda4b3be7182fc",
+      "title": "Handled inbound events",
+      "description": "Inbound federated events that have been acknowledged after receiving a room state decision."
+    },
+    "field:pendingJoins": {
+      "version": "sha256:d5ccbaf650ed28fb",
+      "title": "Rooms with pending remote joins",
+      "description": "For each room, the users whose remote join has been accepted but not yet completed."
+    },
+    "field:queued": {
+      "version": "sha256:b45b1de2aba2234f",
+      "title": "Queued inbound events",
+      "description": "Inbound federated events held while at least one remote join for the room is still pending."
+    },
+    "field:ready": {
+      "version": "sha256:f574949f58bc66cf",
+      "title": "Events ready for room processing",
+      "description": "Inbound federated events released after the room's pending joins completed and awaiting a room state decision."
+    },
+    "fn:eventsFor": {
+      "version": "sha256:1e58251bbbe6c4c6",
+      "title": "Events in a stage for a room",
+      "description": "Return the events of a room in a given processing stage, or none when the room has no events there."
+    },
+    "fn:usersFor": {
+      "version": "sha256:03e2112343ffdda7",
+      "title": "Pending join users for a room",
+      "description": "Return the users with a pending remote join in a room, or none when the room has no pending joins."
+    },
+    "inv:state": {
+      "version": "sha256:f20d224d894789c0",
+      "title": "Inbound event stages stay separate",
+      "description": "Every room with queued events has a pending join and at least one queued event, and no event appears in more than one of queued, ready, or handled for the same room."
+    },
+    "module": {
+      "version": "sha256:4de9a4d720d1ac63",
+      "title": "Federation inbound rules",
+      "summary": "Tracks inbound federated events for rooms whose remote join is accepted but not yet persisted: events are queued until the join completes, then released for local room processing and acknowledged only after a room state decision (REQ-1)."
+    },
+    "op:ackEvent": {
+      "version": "sha256:e9fc87aef303e05b",
+      "title": "Acknowledge handled event",
+      "description": "Acknowledge an event that is ready for room processing; only allowed for an event currently in ready, and it moves that event from ready to handled."
+    },
+    "op:beginRemoteJoin": {
+      "version": "sha256:9acd23eb954fac45",
+      "title": "Accept remote join request",
+      "description": "Start tracking a remote user's join for a room; only allowed when that user does not already have a pending join in the room, and it adds the user to the pending joins."
+    },
+    "op:completeJoin": {
+      "version": "sha256:522fbdb073066148",
+      "title": "Complete remote join",
+      "description": "Finish one pending remote join for a room; only allowed when that user has a pending join in the room. When the last pending join completes, all queued events move to ready and the room's pending joins and queued events are cleared."
+    },
+    "op:receiveEvent": {
+      "version": "sha256:45217ebaae20015a",
+      "title": "Receive federated event",
+      "description": "Accept a new inbound federated event for a room; only allowed when the event has not been queued, ready, or handled before. While the room still has pending joins the event is queued; otherwise it is released straight to ready for room processing (REQ-1)."
+    },
+    "state:FederationInbox": {
+      "version": "sha256:14b46ad16ecc6019",
+      "title": "Federation inbound queue",
+      "description": "Tracks which rooms have remote joins in progress and which inbound events are queued, ready for local processing, or already handled."
+    },
+    "type:EventSets": {
+      "version": "sha256:2de9cdc55744edcb",
+      "title": "Events per room",
+      "description": "Events grouped by room for a given processing stage."
+    },
+    "type:UserSets": {
+      "version": "sha256:7d6c3f823eb99597",
+      "title": "Users per room",
+      "description": "Users grouped by room, used to track pending remote join users."
+    }
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "elementIm_client_messageCrypto",
+  "items": {
+    "field:sealed": {
+      "version": "sha256:4ad5517f697f1fa2",
+      "title": "Sealed message records",
+      "description": "Selected target devices and keys per sealed message ID."
+    },
+    "module": {
+      "version": "sha256:e82ea0c0d2a87a34",
+      "title": "Client message sealing rules",
+      "summary": "Records which devices and keys were selected to encrypt each outgoing message, based on the user's confirmed trust anchors and published device records (REQ-2, REQ-8)."
+    },
+    "op:sealMessage": {
+      "version": "sha256:fc9ac8153d6f9753",
+      "title": "Seal message for trusted devices",
+      "description": "Choose the encryption targets for a new message from its trust anchors and published device records and record the result once per message ID; a message ID that is already sealed is rejected (REQ-2, REQ-8)."
+    },
+    "state:MessageCipher": {
+      "version": "sha256:d9b7f7b2aafe6af2",
+      "title": "Sealed message ledger",
+      "description": "Stores, for each sealed message, which devices and keys were selected as encryption targets."
+    },
+    "type:MessageId": {
+      "version": "sha256:4708072ffe9986d5",
+      "title": "Message ID",
+      "description": "Unique identifier of an outgoing message."
+    },
+    "type:SealMessage": {
+      "version": "sha256:e9d2af236713fb9e",
+      "title": "Message sealing request",
+      "description": "The message ID together with the trust anchors and device records used to pick the target devices and keys."
+    },
+    "type:SealResult": {
+      "version": "sha256:d100d2b81ffd92ef",
+      "title": "Selected sealing targets",
+      "description": "The trusted devices and device keys selected for an encrypted message."
+    }
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "commit_visibility",
+  "items": {
+    "fn:law_activeHidden": {
+      "version": "sha256:6a62ff29c628ed79",
+      "title": "Versions written by active transactions stay hidden",
+      "description": "Always-true rule: a version whose writing transaction was still active at snapshot time is never visible to that snapshot."
+    },
+    "fn:law_boundaryHidden": {
+      "version": "sha256:fddb0ac80fc202f6",
+      "title": "Versions at or after the snapshot boundary stay hidden",
+      "description": "Always-true rule: a version whose commit stamp is at or beyond the snapshot boundary is never visible to that snapshot."
+    },
+    "fn:law_monotone": {
+      "version": "sha256:233e8c7f585da9c7",
+      "title": "Newer snapshots keep earlier visible versions",
+      "description": "Always-true rule: when a later snapshot has a boundary no earlier than an earlier snapshot and a subset of its active writers, every version visible to the earlier snapshot stays visible to the later one."
+    },
+    "fn:makeSnapshot": {
+      "version": "sha256:5be8e96925e3f03b",
+      "title": "Create query snapshot",
+      "description": "Builds a snapshot from a boundary stamp and the set of transactions that were active at that moment."
+    },
+    "fn:visible": {
+      "version": "sha256:1a3976819df7b682",
+      "title": "Decide row version visibility",
+      "description": "A version carrying the given commit stamp is visible to a snapshot when its stamp is earlier than the snapshot boundary and its writing transaction was not still active at the snapshot."
+    },
+    "module": {
+      "version": "sha256:133ba352c0be172d",
+      "title": "Commit stamp visibility rules",
+      "summary": "Shared business rules deciding which committed version of a row is visible to a query snapshot from commit ordering and from which transactions were still active when the snapshot began."
+    },
+    "type:Snapshot": {
+      "version": "sha256:af96b6dbbab2ba69",
+      "title": "Query snapshot",
+      "description": "The visibility boundary stamp plus the set of transactions that were still active at the moment the snapshot was captured."
+    },
+    "type:Stamp": {
+      "version": "sha256:36b5003599c18390",
+      "title": "Commit stamp",
+      "description": "Numeric sequence value assigned to a transaction when it starts; a larger value means a later transaction."
+    }
+  }
+}

@@ -1,0 +1,366 @@
+{
+  "generatedBy": "ssot gen",
+  "elements": [
+    {
+      "fqn": "elementIm",
+      "kind": "system",
+      "parent": null,
+      "children": [
+        "elementIm.client",
+        "elementIm.clientStore",
+        "elementIm.homeserver",
+        "elementIm.homeserverStore"
+      ],
+      "tags": [
+        "business"
+      ],
+      "group": null,
+      "business": true,
+      "contract": null
+    },
+    {
+      "fqn": "elementIm.client",
+      "kind": "container",
+      "parent": "elementIm",
+      "children": [
+        "elementIm.client.crypto",
+        "elementIm.client.messageCrypto",
+        "elementIm.client.roomSession"
+      ],
+      "tags": [],
+      "group": null,
+      "business": true,
+      "contract": null
+    },
+    {
+      "fqn": "elementIm.client.crypto",
+      "kind": "component",
+      "parent": "elementIm.client",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": null,
+      "business": true,
+      "contract": {
+        "module": "elementIm_client_crypto"
+      }
+    },
+    {
+      "fqn": "elementIm.client.messageCrypto",
+      "kind": "component",
+      "parent": "elementIm.client",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": null,
+      "business": true,
+      "contract": {
+        "module": "elementIm_client_messageCrypto"
+      }
+    },
+    {
+      "fqn": "elementIm.client.roomSession",
+      "kind": "component",
+      "parent": "elementIm.client",
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": true,
+      "contract": null
+    },
+    {
+      "fqn": "elementIm.clientStore",
+      "kind": "store",
+      "parent": "elementIm",
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": true,
+      "contract": null
+    },
+    {
+      "fqn": "elementIm.homeserver",
+      "kind": "container",
+      "parent": "elementIm",
+      "children": [
+        "elementIm.homeserver.federation",
+        "elementIm.homeserver.keyDirectory",
+        "elementIm.homeserver.roomState",
+        "elementIm.homeserver.sync"
+      ],
+      "tags": [],
+      "group": null,
+      "business": true,
+      "contract": null
+    },
+    {
+      "fqn": "elementIm.homeserver.federation",
+      "kind": "component",
+      "parent": "elementIm.homeserver",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": null,
+      "business": true,
+      "contract": {
+        "module": "elementIm_homeserver_federation"
+      }
+    },
+    {
+      "fqn": "elementIm.homeserver.keyDirectory",
+      "kind": "component",
+      "parent": "elementIm.homeserver",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": null,
+      "business": true,
+      "contract": {
+        "module": "elementIm_homeserver_keyDirectory"
+      }
+    },
+    {
+      "fqn": "elementIm.homeserver.roomState",
+      "kind": "component",
+      "parent": "elementIm.homeserver",
+      "children": [],
+      "tags": [
+        "contract"
+      ],
+      "group": null,
+      "business": true,
+      "contract": {
+        "module": "elementIm_homeserver_roomState"
+      }
+    },
+    {
+      "fqn": "elementIm.homeserver.sync",
+      "kind": "component",
+      "parent": "elementIm.homeserver",
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": true,
+      "contract": null
+    },
+    {
+      "fqn": "elementIm.homeserverStore",
+      "kind": "store",
+      "parent": "elementIm",
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": true,
+      "contract": null
+    },
+    {
+      "fqn": "remoteHomeserver",
+      "kind": "system",
+      "parent": null,
+      "children": [],
+      "tags": [
+        "external"
+      ],
+      "group": null,
+      "business": false,
+      "contract": null
+    },
+    {
+      "fqn": "user",
+      "kind": "actor",
+      "parent": null,
+      "children": [],
+      "tags": [],
+      "group": null,
+      "business": false,
+      "contract": null
+    }
+  ],
+  "relations": [
+    {
+      "source": "elementIm",
+      "target": "remoteHomeserver",
+      "title": "发起联邦房间与设备密钥请求"
+    },
+    {
+      "source": "elementIm.client",
+      "target": "elementIm.clientStore",
+      "title": "读写本地会话与加密状态"
+    },
+    {
+      "source": "elementIm.client",
+      "target": "elementIm.homeserver",
+      "title": "同步房间事件并上传或查询设备密钥"
+    },
+    {
+      "source": "elementIm.client.crypto",
+      "target": "elementIm.clientStore",
+      "title": "读写本地设备密钥、信任锚与设备记录"
+    },
+    {
+      "source": "elementIm.client.crypto",
+      "target": "elementIm.homeserver.keyDirectory",
+      "title": "上传设备密钥并查询其他设备密钥"
+    },
+    {
+      "source": "elementIm.client.messageCrypto",
+      "target": "elementIm.client.crypto",
+      "title": "读取用户信任锚与设备记录"
+    },
+    {
+      "source": "elementIm.client.messageCrypto",
+      "target": "elementIm.clientStore",
+      "title": "读写本地已封装消息记录"
+    },
+    {
+      "source": "elementIm.client.roomSession",
+      "target": "elementIm.client.messageCrypto",
+      "title": "请求加密或解密房间事件"
+    },
+    {
+      "source": "elementIm.client.roomSession",
+      "target": "elementIm.clientStore",
+      "title": "读写本地房间会话状态"
+    },
+    {
+      "source": "elementIm.client.roomSession",
+      "target": "elementIm.homeserver.sync",
+      "title": "同步房间事件并提交新事件"
+    },
+    {
+      "source": "elementIm.homeserver",
+      "target": "elementIm.homeserverStore",
+      "title": "持久保存房间状态、事件与设备密钥目录"
+    },
+    {
+      "source": "elementIm.homeserver",
+      "target": "remoteHomeserver",
+      "title": "发起联邦房间与设备密钥请求"
+    },
+    {
+      "source": "elementIm.homeserver.federation",
+      "target": "elementIm.homeserver.roomState",
+      "title": "提交待授权的联邦事件与成员关系变更"
+    },
+    {
+      "source": "elementIm.homeserver.federation",
+      "target": "remoteHomeserver",
+      "title": "发起联邦请求并接收远端事件"
+    },
+    {
+      "source": "elementIm.homeserver.keyDirectory",
+      "target": "elementIm.homeserver.federation",
+      "title": "经联邦请求远端用户设备密钥"
+    },
+    {
+      "source": "elementIm.homeserver.keyDirectory",
+      "target": "elementIm.homeserverStore",
+      "title": "持久保存设备密钥与设备列表更新"
+    },
+    {
+      "source": "elementIm.homeserver.roomState",
+      "target": "elementIm.homeserverStore",
+      "title": "持久保存事件图与已收敛房间状态"
+    },
+    {
+      "source": "elementIm.homeserver.sync",
+      "target": "elementIm.homeserver.roomState",
+      "title": "读取已收敛房间状态与时间线事件"
+    },
+    {
+      "source": "elementIm.homeserver.sync",
+      "target": "elementIm.homeserverStore",
+      "title": "读取房间与设备列表更新"
+    },
+    {
+      "source": "remoteHomeserver",
+      "target": "elementIm",
+      "title": "投递联邦事件与成员关系请求"
+    },
+    {
+      "source": "remoteHomeserver",
+      "target": "elementIm.homeserver",
+      "title": "投递联邦事件与成员关系请求"
+    },
+    {
+      "source": "remoteHomeserver",
+      "target": "elementIm.homeserver.federation",
+      "title": "投递联邦事件与成员关系请求"
+    },
+    {
+      "source": "user",
+      "target": "elementIm",
+      "title": "登录、收发消息、验证设备与管理房间"
+    },
+    {
+      "source": "user",
+      "target": "elementIm.client",
+      "title": "登录、收发消息、验证设备与管理房间"
+    },
+    {
+      "source": "user",
+      "target": "elementIm.client.crypto",
+      "title": "验证设备并确认信任锚"
+    },
+    {
+      "source": "user",
+      "target": "elementIm.client.roomSession",
+      "title": "查看房间消息并发送新消息"
+    }
+  ],
+  "views": [
+    {
+      "id": "clientView",
+      "of": "elementIm.client",
+      "nodes": [
+        "elementIm.client",
+        "elementIm.client.crypto",
+        "elementIm.client.messageCrypto",
+        "elementIm.client.roomSession",
+        "elementIm.clientStore",
+        "elementIm.homeserver",
+        "user"
+      ]
+    },
+    {
+      "id": "elementImView",
+      "of": "elementIm",
+      "nodes": [
+        "elementIm",
+        "elementIm.client",
+        "elementIm.clientStore",
+        "elementIm.homeserver",
+        "elementIm.homeserverStore",
+        "remoteHomeserver",
+        "user"
+      ]
+    },
+    {
+      "id": "homeserverView",
+      "of": "elementIm.homeserver",
+      "nodes": [
+        "elementIm.client",
+        "elementIm.homeserver",
+        "elementIm.homeserver.federation",
+        "elementIm.homeserver.keyDirectory",
+        "elementIm.homeserver.roomState",
+        "elementIm.homeserver.sync",
+        "elementIm.homeserverStore",
+        "remoteHomeserver"
+      ]
+    },
+    {
+      "id": "index",
+      "of": null,
+      "nodes": [
+        "elementIm",
+        "remoteHomeserver",
+        "user"
+      ]
+    }
+  ]
+}

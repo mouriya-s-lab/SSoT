@@ -1,0 +1,101 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "duckdb_engine_transaction",
+  "items": {
+    "field:nextStamp": {
+      "version": "sha256:a30d0000dd16e8fb",
+      "title": "Next commit stamp",
+      "description": "The next stamp number to assign when a transaction begins."
+    },
+    "field:txns": {
+      "version": "sha256:ac3d43a5acb773cd",
+      "title": "Transaction records",
+      "description": "Mapping from each transaction identity to its record."
+    },
+    "fn:canCommit": {
+      "version": "sha256:a7d1c2aa9936bde7",
+      "title": "Can transaction commit",
+      "description": "Yes/no rule: the transaction is active and every already-committed transaction either is visible to its snapshot (was still active when the snapshot began) or wrote no key in common with it."
+    },
+    "inv:state": {
+      "version": "sha256:9cb2d8f80f6fe28c",
+      "title": "Stamps stay below the next stamp",
+      "description": "Data consistency rule: every stored transaction's commit stamp is smaller than the next commit stamp to be issued."
+    },
+    "module": {
+      "version": "sha256:d31bf2ba55528f41",
+      "title": "Transaction manager business rules",
+      "summary": "Runs local multi-version transactions: each transaction begins with a fresh identity, commit stamp and visibility snapshot, records the keys it writes, and commits only when no concurrently committed transaction wrote an overlapping key after its snapshot; otherwise commit conflicts and the transaction is aborted (REQ-1).",
+      "concern": [
+        "A transaction could commit despite a conflicting write committed after its snapshot, or begin without a fresh stamp or snapshot that reflects active writers (REQ-1)."
+      ]
+    },
+    "op:abort": {
+      "version": "sha256:fdf216b5727b1f1e",
+      "title": "Abort transaction",
+      "description": "Marks an active transaction aborted and clears its write set without publishing any writes (REQ-1)."
+    },
+    "op:begin": {
+      "version": "sha256:37f28d4c159daf49",
+      "title": "Begin transaction",
+      "description": "Starts a transaction with a fresh identity, assigns the next commit stamp, captures a snapshot with that boundary and the currently active transactions, gives it an empty write set and marks it active, then advances the next stamp (REQ-1)."
+    },
+    "op:commit": {
+      "version": "sha256:96c6ab2870c4013f",
+      "title": "Commit transaction",
+      "description": "Publishes a transaction's writes atomically or rejects it (REQ-1). Allowed only for an active transaction. When no concurrent committed transaction wrote an overlapping key after its snapshot, the transaction becomes committed and keeps its write set (accepted); otherwise it becomes aborted with an empty write set (conflict)."
+    },
+    "op:write": {
+      "version": "sha256:c34e295799d90fea",
+      "title": "Record key write",
+      "description": "Adds a key to the active transaction's write set (REQ-1). Allowed only for an active transaction."
+    },
+    "state:Manager": {
+      "version": "sha256:c40431dc6f466da9",
+      "title": "Transaction manager data",
+      "description": "Tracks the next commit stamp to hand out and every transaction's record."
+    },
+    "type:CommitAccepted": {
+      "version": "sha256:3748bfc7f7d279a0",
+      "title": "Commit accepted",
+      "description": "Result returned when a transaction's writes are published.",
+      "quotes": {
+        "CommitAccepted": "Commit accepted"
+      }
+    },
+    "type:CommitConflict": {
+      "version": "sha256:0e1633cca61ae193",
+      "title": "Commit conflict",
+      "description": "Result returned when a transaction is rejected because a concurrent transaction committed a write to one of its keys after its snapshot; the transaction becomes aborted and its write set is cleared.",
+      "quotes": {
+        "CommitConflict": "Commit conflict"
+      }
+    },
+    "type:RowKey": {
+      "version": "sha256:84f950cb20c35fbe",
+      "title": "Row key identity",
+      "description": "Unspecified-format identifier for a row key that a transaction writes."
+    },
+    "type:TxnId": {
+      "version": "sha256:ccd6e5730aaadc07",
+      "title": "Transaction identity",
+      "description": "Unspecified-format identifier for a database transaction."
+    },
+    "type:TxnRecord": {
+      "version": "sha256:29de98e45ce16700",
+      "title": "Transaction record",
+      "description": "Stored facts for one transaction: its commit stamp, its visibility snapshot, the set of keys it wrote, and its current status."
+    },
+    "type:TxnStatus": {
+      "version": "sha256:047928470b6be0f1",
+      "title": "Transaction status",
+      "description": "Fixed option describing whether a transaction is active, committed or aborted.",
+      "quotes": {
+        "ActiveStatus": "Active",
+        "CommittedStatus": "Committed",
+        "AbortedStatus": "Aborted"
+      }
+    }
+  }
+}

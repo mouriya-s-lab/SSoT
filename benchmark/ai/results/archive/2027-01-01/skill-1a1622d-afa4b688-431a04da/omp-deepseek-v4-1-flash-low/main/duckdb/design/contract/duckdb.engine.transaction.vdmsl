@@ -1,0 +1,81 @@
+-- @title: Transaction Manager
+-- Local MVCC transaction lifecycle, snapshot capture, and atomic commit/rollback decisions.
+-- Precision stops at snapshot visibility and write-conflict decisions; row values, lock strategy and storage layout remain opaque.
+module duckdb_engine_transaction
+imports
+  from commit_visibility
+    types Stamp; Snapshot
+    functions makeSnapshot; visible
+exports
+  types
+    TxnId; struct TxnRecord; struct TxnStatus; struct CommitAccepted; struct CommitConflict
+  functions
+    canCommit : TxnId * map TxnId to TxnRecord -> bool
+  operations
+    begin : () ==> TxnId;
+    write : TxnId * RowKey ==> ();
+    commit : TxnId ==> CommitAccepted | CommitConflict;
+    abort : TxnId ==> ()
+definitions
+types
+  TxnId = token;
+  RowKey = token;
+  TxnStatus = <ActiveStatus> | <CommittedStatus> | <AbortedStatus>;
+  TxnRecord :: stamp : commit_visibility`Stamp
+               snapshot : commit_visibility`Snapshot
+               rows : set of RowKey
+               status : TxnStatus;
+  CommitAccepted = <CommitAccepted>;
+  CommitConflict = <CommitConflict>;
+
+state Manager of
+  nextStamp : commit_visibility`Stamp
+  txns      : map TxnId to TxnRecord
+inv mk_Manager(ns, tm) ==
+  forall t in set dom tm & tm(t).stamp < ns
+init s == s = mk_Manager(0, {|->})
+end
+
+functions
+  -- A transaction may commit when no conflicting write was committed after its snapshot.
+  canCommit : TxnId * map TxnId to TxnRecord -> bool
+  canCommit(t, tm) ==
+    t in set dom tm and tm(t).status = <ActiveStatus> and
+    forall c in set dom tm &
+      tm(c).status = <CommittedStatus> =>
+        (commit_visibility`visible(tm(c).stamp, tm(t).snapshot) or tm(c).rows inter tm(t).rows = {});
+
+operations
+  -- REQ-1: a transaction begins with a fresh identity, stamp, snapshot and empty write set.
+  begin() r : TxnId
+  ext wr nextStamp, txns
+  pre true
+  post r not in set dom txns~ and
+       txns = txns~ munion {r |-> mk_TxnRecord(nextStamp~, commit_visibility`makeSnapshot(nextStamp~, { txns~(a).stamp | a in set dom txns~ & txns~(a).status = <ActiveStatus> }), {}, <ActiveStatus>)} and
+       nextStamp = nextStamp~ + 1;
+
+  -- REQ-1: a write registers a target key in the active transaction's write set.
+  write(t : TxnId, k : RowKey)
+  ext wr txns
+  pre t in set dom txns and txns(t).status = <ActiveStatus>
+  post txns = txns~ ++ {t |-> mu(txns~(t), rows |-> txns~(t).rows union {k})};
+
+  -- REQ-1: commit atomically publishes a transaction's writes or rejects it on a concurrent write conflict.
+  commit(t : TxnId) r : CommitAccepted | CommitConflict
+  ext wr txns
+  pre t in set dom txns and txns(t).status = <ActiveStatus>
+  post (not canCommit(t, txns~) and
+        r = <CommitConflict> and
+        txns = txns~ ++ {t |-> mu(txns~(t), rows |-> {}, status |-> <AbortedStatus>)})
+    or
+       (canCommit(t, txns~) and
+        r = <CommitAccepted> and
+        txns = txns~ ++ {t |-> mu(txns~(t), status |-> <CommittedStatus>)});
+
+  -- REQ-1: abort discards an active transaction without publishing its writes.
+  abort(t : TxnId)
+  ext wr txns
+  pre t in set dom txns and txns(t).status = <ActiveStatus>
+  post txns = txns~ ++ {t |-> mu(txns~(t), rows |-> {}, status |-> <AbortedStatus>)};
+
+end duckdb_engine_transaction

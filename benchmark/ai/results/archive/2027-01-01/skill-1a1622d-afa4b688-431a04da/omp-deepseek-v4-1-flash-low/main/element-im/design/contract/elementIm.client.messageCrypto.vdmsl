@@ -1,0 +1,41 @@
+-- @title: Client Message Cipher
+-- Client-side message sealing records which devices and keys were selected for encrypted messages.
+-- Message payloads, ratchets and session algorithms remain opaque tokens.
+module elementIm_client_messageCrypto
+imports
+  from device_trust
+    types DeviceRecord; TrustAnchors
+    functions effectiveTrustedDevices; effectiveTrustedDeviceKeys
+exports
+  types
+    struct SealMessage;
+    struct SealResult
+  operations
+    sealMessage : SealMessage ==> SealResult
+definitions
+types
+  MessageId = token;
+  SealMessage ::
+    id : MessageId
+    anchors : device_trust`TrustAnchors
+    records : map token to device_trust`DeviceRecord;
+  SealResult ::
+    devices : set of token
+    keys : set of token
+
+state MessageCipher of
+  sealed : map MessageId to SealResult
+init s == s = mk_MessageCipher({|->})
+end
+
+operations
+  -- REQ-2, REQ-8: an encrypted message is sealed to the devices and keys trusted under the user-confirmed anchors.
+  sealMessage(m : SealMessage) res : SealResult
+  ext wr sealed
+  pre m.id not in set dom sealed
+  post res = mk_SealResult(
+         device_trust`effectiveTrustedDevices(m.anchors, m.records),
+         device_trust`effectiveTrustedDeviceKeys(m.anchors, m.records)) and
+       sealed = sealed~ munion {m.id |-> res};
+
+end elementIm_client_messageCrypto

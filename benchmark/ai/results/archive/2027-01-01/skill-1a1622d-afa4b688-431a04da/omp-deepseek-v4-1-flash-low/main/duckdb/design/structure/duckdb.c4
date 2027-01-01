@@ -1,0 +1,135 @@
+specification {
+  element actor
+  element system
+  element container
+  element store
+  element component
+
+  tag contract
+
+  deploymentNode host
+}
+
+model {
+  user = actor 'Database User' {
+    description '通过嵌入应用或 SQL 接口使用 DuckDB 执行查询、事务与数据库管理'
+  }
+
+  duckdb = system 'DuckDB' {
+    description '进程内分析型关系数据库，提供本地 MVCC 事务、多版本目录、单文件检查点与 WAL 恢复，以及可选湖仓扩展'
+
+    engine = container 'DuckDB Engine' {
+      technology 'Embedded C++ database library'
+      description '在宿主进程内解析并执行 SQL，管理事务、目录、持久化存储与可插拔扩展'
+
+      query = component 'SQL Query Processor' {
+        description '解析、绑定与优化 SQL，驱动向量化执行并通过事务与目录取得一致视图'
+        metadata {
+          group 'Core engine'
+        }
+      }
+      transaction = component 'Transaction Manager' {
+        #contract
+        description '管理事务快照、MVCC 可见性与提交、回滚的原子事务边界'
+        metadata {
+          group 'Core engine'
+        }
+      }
+      catalog = component 'Catalog' {
+        #contract
+        description 'Schema、表、索引与序列等元数据的唯一权威源，并维护对象依赖'
+        metadata {
+          group 'Core engine'
+        }
+      }
+      storage = component 'Storage Engine' {
+        #contract
+        description '管理列式持久化数据、写前日志与检查点恢复的唯一权威源'
+        metadata {
+          group 'Core engine'
+        }
+      }
+      lakehouse = component 'DuckLake Extension' {
+        #contract
+        description '按需加载的湖仓扩展，将 DuckLake 目录与数据文件作为可选附加数据库暴露给 DuckDB'
+        metadata {
+          group 'Optional extension'
+        }
+      }
+    }
+
+    databaseFile = store 'DuckDB Database File' {
+      technology 'Single-file columnar database with write-ahead log'
+      description '持久保存数据库目录、表数据、检查点与恢复日志的唯一权威存储'
+    }
+
+    lakehouseCatalog = store 'DuckLake Metadata Catalog' {
+      technology 'SQL metadata catalog (DuckDB, PostgreSQL, SQLite, Quack, or REST)'
+      description '可选湖仓数据库的模式、快照、分支与数据文件清单的唯一权威元数据源'
+    }
+
+    lakehouseData = store 'Lakehouse Data Files' {
+      technology 'Parquet data files on local disk or S3-compatible object storage'
+      description '可选湖仓数据库的数据文件与删除向量持久存储'
+    }
+  }
+
+  user -> duckdb '执行 SQL 并管理数据库'
+  user -> duckdb.engine '通过嵌入 API 或 SQL 接口使用数据库'
+  duckdb.engine -> duckdb.databaseFile '读写数据库状态、检查点与恢复日志'
+  duckdb.engine -> duckdb.lakehouseCatalog '读写湖仓元数据快照与文件清单'
+  duckdb.engine -> duckdb.lakehouseData '读写湖仓数据文件'
+  user -> duckdb.engine.query '提交 SQL 查询与事务请求'
+  duckdb.engine.query -> duckdb.engine.transaction '开启事务并获取一致快照'
+  duckdb.engine.query -> duckdb.engine.catalog '绑定并查询元数据'
+  duckdb.engine.query -> duckdb.engine.storage '读取与写入表数据'
+  duckdb.engine.query -> duckdb.engine.lakehouse '读写附加的湖仓表'
+  duckdb.engine.transaction -> duckdb.engine.catalog '登记并提交或回滚目录变更'
+  duckdb.engine.transaction -> duckdb.engine.storage '提交或回滚表数据与写前日志'
+  duckdb.engine.transaction -> duckdb.engine.lakehouse '协调附加湖仓事务的提交与回滚'
+  duckdb.engine.catalog -> duckdb.engine.storage '随检查点持久化目录元数据'
+  duckdb.engine.storage -> duckdb.databaseFile '持久化检查点与写前日志'
+  duckdb.engine.lakehouse -> duckdb.lakehouseCatalog '发布并读取湖仓元数据快照'
+  duckdb.engine.lakehouse -> duckdb.lakehouseData '读写与回收湖仓数据文件'
+}
+
+deployment {
+  host appHost 'Embedded Application Host' {
+    description '运行宿主应用进程，内嵌 DuckDB Engine 并访问本地数据库文件'
+    instanceOf duckdb.engine
+    instanceOf duckdb.databaseFile
+  }
+  host lakeHost 'Optional Lakehouse Storage' {
+    description '独立于宿主应用的存储服务，承载可选湖仓元数据目录与数据文件'
+    instanceOf duckdb.lakehouseCatalog
+    instanceOf duckdb.lakehouseData
+  }
+}
+
+views {
+  view index {
+    title 'DuckDB 系统上下文'
+    description '数据库用户如何通过嵌入应用使用进程内 DuckDB 系统'
+    include *
+  }
+
+  view duckdbView of duckdb {
+    title 'DuckDB 容器图'
+    description 'DuckDB 由哪些运行单元与存储组成，它们之间以及与外部怎样交互'
+    include *
+  }
+
+  view engineView of duckdb.engine {
+    title 'DuckDB Engine 组件图'
+    description 'DuckDB Engine 内部由哪些核心功能块与可选扩展组成，它们之间以及与存储怎样交互'
+    include *
+  }
+
+  deployment view deployed {
+    title 'DuckDB 部署图'
+    description 'DuckDB Engine、数据库文件与可选湖仓存储的运行位置'
+    include appHost.**
+    include lakeHost.**
+    exclude * -> * where source.kind is component or target.kind is component
+  }
+}

@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "elementIm_client_crypto",
+  "items": {
+    "field:anchors": {
+      "version": "sha256:04e4a67f3a4d9d3f",
+      "title": "User trust anchors",
+      "description": "Confirmed trust anchors per user, updated when a user confirms or replaces a master key anchor."
+    },
+    "field:devices": {
+      "version": "sha256:c248d130d28b847e",
+      "title": "Published device records",
+      "description": "Published device records per user and device, updated when devices are recorded."
+    },
+    "fn:anchorsFor": {
+      "version": "sha256:5fc0ce1125ac510d",
+      "title": "Trust anchors for a user",
+      "description": "Return the user's confirmed trust anchors, or an anchor set with no trusted master keys and no approved signers when the user has none."
+    },
+    "fn:devicesFor": {
+      "version": "sha256:940e3e87599f55db",
+      "title": "Device records for a user",
+      "description": "Return all published device records for a user, or none when the user has no recorded devices."
+    },
+    "fn:hasDevice": {
+      "version": "sha256:98e0ac0ce453fab3",
+      "title": "Does a user have this device",
+      "description": "Check whether a given device ID has a published record under a user."
+    },
+    "module": {
+      "version": "sha256:7008c40d76be11d7",
+      "title": "Client device trust rules",
+      "summary": "The client's authoritative record of user-confirmed trust anchors and published device keys, with operations to record devices and report which devices and keys are trusted for encrypted messaging (REQ-2, REQ-8)."
+    },
+    "op:recordDevice": {
+      "version": "sha256:66776e04f39e6f32",
+      "title": "Record published device",
+      "description": "Store a user's newly published device record exactly once; only allowed when that device ID is not recorded for the user yet, so existing keys cannot be silently replaced (REQ-2, REQ-8)."
+    },
+    "op:trustMaster": {
+      "version": "sha256:d6df1ba9f77d48b5",
+      "title": "Confirm master key anchor",
+      "description": "Store the given trust anchors for a user, replacing any anchor set that user had before (REQ-8)."
+    },
+    "op:trustedDeviceKeys": {
+      "version": "sha256:a6bc60e02915c714",
+      "title": "List trusted device keys for a user",
+      "description": "Report the device keys of a user's trusted devices under that user's confirmed trust anchors; a user with no confirmed anchors has no trusted keys (REQ-2)."
+    },
+    "op:trustedDevices": {
+      "version": "sha256:029dc95f13476063",
+      "title": "List trusted devices for a user",
+      "description": "Report which of a user's devices are trusted under that user's confirmed trust anchors; a user with no confirmed anchors has no trusted devices (REQ-2)."
+    },
+    "state:CryptoVault": {
+      "version": "sha256:eae02e517038edd0",
+      "title": "Client trust vault",
+      "description": "Stores the user trust anchors and published device records held by this client (REQ-8)."
+    },
+    "type:Anchors": {
+      "version": "sha256:e8834a0c25b92954",
+      "title": "User trust anchor table",
+      "description": "For each user, the master keys and approved signing keys this client has confirmed as trust anchors."
+    },
+    "type:DeviceTable": {
+      "version": "sha256:141679166d6a743a",
+      "title": "User device records",
+      "description": "For each user, published device records indexed by device ID."
+    }
+  }
+}

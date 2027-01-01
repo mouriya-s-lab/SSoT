@@ -1,0 +1,125 @@
+{
+  "schema": 1,
+  "carrier": "vdm",
+  "module": "duckdb_engine_catalog",
+  "items": {
+    "field:entries": {
+      "version": "sha256:11c2d1e85a19cab2",
+      "title": "Committed catalog entries",
+      "description": "Mapping from every existing catalog entry to the set of entries it depends on."
+    },
+    "field:staged": {
+      "version": "sha256:85a4f095fa852981",
+      "title": "Staged catalog changes",
+      "description": "Mapping from each transaction to the creates and drops it has staged but not yet committed or rolled back."
+    },
+    "fn:canCommit": {
+      "version": "sha256:86722061b997c2e1",
+      "title": "Can catalog changes commit",
+      "description": "Yes/no rule: the transaction has staged changes, its staged creates add only entries not already present after staged drops, and the resulting catalog keeps every dependency pointing at an existing entry without self-dependency."
+    },
+    "fn:changesOf": {
+      "version": "sha256:cf126ddb9d4f8d7f",
+      "title": "Staged changes of a transaction",
+      "description": "The staged creates and drops of the given transaction, or an empty set when the transaction has none."
+    },
+    "fn:createsFresh": {
+      "version": "sha256:19e64d1b2dbfbc97",
+      "title": "Staged creates add new entries",
+      "description": "Yes/no check that entries staged for creation do not collide with entries still present after staged drops."
+    },
+    "fn:createsOf": {
+      "version": "sha256:1103d03b98609d9d",
+      "title": "Staged entry creates",
+      "description": "The entries a staged change set plans to create, each paired with its dependency set."
+    },
+    "fn:dropsOf": {
+      "version": "sha256:3ebc9dca8f335c6f",
+      "title": "Staged entry drops",
+      "description": "The entries a staged change set plans to drop."
+    },
+    "fn:nextEntries": {
+      "version": "sha256:7abbe96ef9849701",
+      "title": "Catalog after applying changes",
+      "description": "The committed entries left after applying the staged drops and staged creates of a change set."
+    },
+    "fn:validEntries": {
+      "version": "sha256:8b5a2004f5043223",
+      "title": "Valid catalog dependency graph",
+      "description": "Yes/no check that every dependency points at an existing entry and no entry depends on itself."
+    },
+    "inv:state": {
+      "version": "sha256:1a9fc658278ea8ae",
+      "title": "Dependencies target existing entries",
+      "description": "Data consistency rule: every dependency of every committed catalog entry must point to another entry that currently exists in the catalog."
+    },
+    "module": {
+      "version": "sha256:65f9dccbe26b4336",
+      "title": "Catalog business rules",
+      "summary": "Tracks schema objects and their dependency links as the single source of truth: each transaction stages creates and drops privately, and commit applies them all at once or rejects a change that would leave dependencies pointing at missing objects (REQ-1).",
+      "concern": [
+        "A catalog commit could leave committed dependencies pointing at dropped or missing entries, or partially apply staged creates and drops after a rejected commit (REQ-1)."
+      ]
+    },
+    "op:commitCatalog": {
+      "version": "sha256:3e933874195c3dd2",
+      "title": "Commit staged catalog changes",
+      "description": "Applies all of a transaction's staged creates and drops in one step or rejects them (REQ-1). Allowed only when the transaction has staged changes. If the resulting catalog keeps valid dependencies, every staged change becomes committed and the transaction's staging record is cleared (accepted); otherwise committed entries stay unchanged and the transaction's staging record is cleared (rejected)."
+    },
+    "op:rollbackCatalog": {
+      "version": "sha256:ae93be11b4e8b5aa",
+      "title": "Roll back staged catalog changes",
+      "description": "Discards all staged catalog changes of the calling transaction and clears its staging record without touching committed entries (REQ-1). Allowed only when the transaction has staged changes."
+    },
+    "op:stageCreate": {
+      "version": "sha256:b7cb630b21f9fd6a",
+      "title": "Stage new catalog entry",
+      "description": "Records a new entry and its dependency set in the calling transaction's own staged changes (REQ-1). Allowed only when the entry is not already committed, does not depend on itself, depends only on existing entries or entries the same transaction has already staged to create, and has no staged change yet in this transaction; on success only this transaction's staging record changes."
+    },
+    "op:stageDrop": {
+      "version": "sha256:a561301426f0b1c3",
+      "title": "Stage catalog entry removal",
+      "description": "Records removal of an existing committed entry in the calling transaction's staged changes (REQ-1). Allowed only when the entry exists in the committed catalog and has no staged change yet in this transaction; committed entries stay untouched until commit."
+    },
+    "state:Catalog": {
+      "version": "sha256:171ce11920fceb93",
+      "title": "Catalog metadata store",
+      "description": "Holds the committed catalog entries with their dependency links, plus each transaction's private staged creates and drops."
+    },
+    "type:CatalogAccepted": {
+      "version": "sha256:209fc23b64f48663",
+      "title": "Catalog commit accepted",
+      "description": "Result returned when a transaction's staged catalog changes are applied to the committed catalog.",
+      "quotes": {
+        "CatalogAccepted": "Catalog change accepted"
+      }
+    },
+    "type:CatalogConflict": {
+      "version": "sha256:99dbffeba05bf168",
+      "title": "Catalog commit rejected",
+      "description": "Result returned when staged catalog changes would leave missing or self-referencing dependencies; committed entries stay unchanged.",
+      "quotes": {
+        "CatalogConflict": "Catalog change rejected"
+      }
+    },
+    "type:EntryId": {
+      "version": "sha256:e829aafdafe4c74d",
+      "title": "Catalog entry identity",
+      "description": "Unspecified-format identifier for a catalog object such as a table, index or sequence."
+    },
+    "type:StagedAction": {
+      "version": "sha256:ce0b3adeef406f1b",
+      "title": "Staged catalog change",
+      "description": "A pending catalog change together with the set of catalog entries it depends on."
+    },
+    "type:StagedKind": {
+      "version": "sha256:0e950f2542a92295",
+      "title": "Staged change kind",
+      "description": "Fixed option recording whether a staged catalog change creates or drops an entry.",
+      "quotes": {
+        "CreateKind": "Create entry",
+        "DropKind": "Drop entry"
+      }
+    }
+  }
+}

@@ -1861,11 +1861,6 @@ summary:focus-visible,
   border-style: dashed;
 }
 
-.wb-node[data-patch="removed"],
-.wb-node[data-patch="before"] {
-  pointer-events: none;
-}
-
 .wb-patch-tag {
   position: absolute;
   top: -11px;

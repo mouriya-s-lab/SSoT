@@ -962,6 +962,17 @@ describe("skill versioning, archiving, and comparison", () => {
       const compMd = formatComparisonMarkdown(comp);
       expect(compMd).toContain("skill-evolution");
       expect(compMd).toContain("+15.00");
+
+      rmSync(designSrc, { recursive: true, force: true });
+      const rearchivedB = archiveBatchResults({
+        batchId: batchB,
+        resultsDir,
+        runsDir,
+        fallbackSkillVersion: skillB,
+      });
+      expect(rearchivedB[0]?.mainTargets["duckdb"]?.designRelPath).toBe(
+        `archive/2026-12-25/${skillB.skillVersionId}/dim-opus-5-6-high/main/duckdb/design`,
+      );
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }

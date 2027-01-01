@@ -255,15 +255,22 @@ export function archiveBatchResults(opts: ArchiveBatchOptions): readonly Archive
         join(opts.runsDir, opts.batchId, "artifacts", run.runId, "design"),
         join(opts.runsDir, opts.batchId, "workspaces", run.runId, "design"),
       ];
+      const destDesign = join(targetArchiveDir, "design");
       let designRelPath: string | null = null;
       for (const src of candidateDesignSources) {
         if (existsSync(src)) {
-          const destDesign = join(targetArchiveDir, "design");
           if (copyDesignTextSnapshot(src, destDesign)) {
             designRelPath = relative(opts.resultsDir, destDesign).split("\\").join("/");
             break;
           }
         }
+      }
+      if (
+        designRelPath === null &&
+        existsSync(destDesign) &&
+        readdirSync(destDesign).length > 0
+      ) {
+        designRelPath = relative(opts.resultsDir, destDesign).split("\\").join("/");
       }
 
       if (card.finalScore !== null) {

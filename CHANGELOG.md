@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.0.0] - 2027-01-03
+
 ### Added
 
 - Added `--version` and `-V` CLI flags to print the installed `ssot` package version and exit `0`.

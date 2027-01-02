@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import pkg from "../../package.json" with { type: "json" };
 import { HELP_TOPICS } from "../../cli/src/help";
 import { DATA } from "../../cli/src/install";
 import { runSsot } from "../cli-exec";
@@ -44,6 +45,7 @@ const usageCases: readonly [readonly string[], string][] = [
   [["serve", BASE, "--view", "v"], "--view"],
   [["check", BASE, "extra"], "extra"],
   [["setup", "foo"], "foo"],
+  [["--version", "extra"], "extra"],
 ];
 
 const evalCases = [
@@ -314,8 +316,19 @@ async function verifyGitRefusal(): Promise<number> {
   }
 }
 
+async function verifyVersion(): Promise<number> {
+  const [longFlag, shortFlag] = await Promise.all([invoke(["--version"]), invoke(["-V"])]);
+  let checks = 0;
+  for (const r of [longFlag, shortFlag]) {
+    assert.equal(r.code, 0, `${r.name}: expected exit 0, got ${r.code}\nstdout: ${r.stdout}\nstderr: ${r.stderr}`);
+    assert.equal(r.stdout.trim(), pkg.version, `${r.name}: expected version ${pkg.version}, got ${JSON.stringify(r.stdout)}`);
+    checks += 2;
+  }
+  return checks;
+}
+
 export async function verifyCliUsage(): Promise<number> {
-  const [usage, bare, evaluations, viewNone, design, missingVdm, preserved, help, gitRefusal] = await Promise.all([
+  const [usage, bare, evaluations, viewNone, design, missingVdm, preserved, help, version, gitRefusal] = await Promise.all([
     Promise.all(usageCases.map(async ([args, reason]) => ({ ...await invoke(args), reason }))),
     invoke([], true),
     Promise.all(evalCases.map(args => invoke(["eval", BASE, ...args]))),
@@ -324,6 +337,7 @@ export async function verifyCliUsage(): Promise<number> {
     verifyMissingVdm(),
     verifyPreservedChecks(),
     verifyHelp(),
+    verifyVersion(),
     verifyGitRefusal(),
   ]);
 
@@ -350,5 +364,5 @@ export async function verifyCliUsage(): Promise<number> {
     assert.ok(payload !== null && typeof payload === "object" && "kind" in payload, `${name}: missing JSON kind`);
     assert.equal(payload.kind, "usage-error", `${name}: expected JSON kind usage-error`);
   }
-  return usage.length + 1 + evaluations.length + viewNone + design + missingVdm + preserved + help + gitRefusal;
+  return usage.length + 1 + evaluations.length + viewNone + design + missingVdm + preserved + help + version + gitRefusal;
 }

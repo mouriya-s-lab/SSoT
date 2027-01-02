@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import pkg from "../package.json" with { type: "json" };
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { replaceFile, viewSizeWaiver } from "./src/files";
 import { withLazyTempDir, withTempDir } from "./src/tempdir";
@@ -758,17 +759,23 @@ type Command =
 type Parsed =
   | { readonly kind: "command"; readonly command: Command }
   | { readonly kind: "help"; readonly topic: HelpTopic | null }
+  | { readonly kind: "version" }
   | { readonly kind: "usage"; readonly message: string | null }
   | { readonly kind: "evalUsage"; readonly message: string }
   | { readonly kind: "hotspotsUsage"; readonly message: string }
   | { readonly kind: "changesJsonUsage"; readonly message: string };
 
 const isHelpFlag = (arg: string | undefined): boolean => arg === "--help" || arg === "-h";
+const isVersionFlag = (arg: string | undefined): boolean => arg === "--version" || arg === "-V";
 
 const EXPLAIN_SUBCOMMANDS: readonly string[] = ["check", "write", "prune"];
 
 function parseHelp(input: readonly string[]): Parsed | null {
   const [first, second, third] = input;
+  if (isVersionFlag(first)) {
+    if (input.length > 1) return { kind: "usage", message: `${first} does not accept argument ${second}` };
+    return { kind: "version" };
+  }
   if (input.length === 1 && (isHelpFlag(first) || first === "help")) return { kind: "help", topic: null };
   if (first === "help") {
     if (input.length > 2) return { kind: "usage", message: `help accepts at most one command name; unexpected argument ${third}` };
@@ -1136,6 +1143,9 @@ async function main(argv: readonly string[], installSignalHandlers: boolean, abo
   switch (parsed.kind) {
     case "help":
       console.log(helpText(parsed.topic));
+      return 0;
+    case "version":
+      console.log(pkg.version);
       return 0;
     case "usage":
       if (parsed.message !== null) console.log(`usage error: ${parsed.message}`);

@@ -26,7 +26,7 @@ import {
 import type { Locale } from "../locale";
 import { WORKBENCH_CSS } from "./styles";
 
-const esc = (value: string): string =>
+export const esc = (value: string): string =>
   value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 
 interface ShellText {

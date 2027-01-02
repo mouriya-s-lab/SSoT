@@ -70,6 +70,9 @@ export interface SiteDiagram {
   readonly edges: readonly SiteEdge[];
 }
 
+export const BUILD_STAGES = ["structure", "rules", "checks", "replays", "pages"] as const;
+export type BuildStage = (typeof BUILD_STAGES)[number];
+
 export type SiteBuild =
   | {
       readonly kind: "ok";
@@ -145,7 +148,7 @@ function withoutVdm(diagnostics: readonly Diagnostic[]): Layers {
   return { project: { modules: [] }, theoryModules: new Set(), explored: { obligations: [], samples: new Map(), initials: new Map() }, blocked: new Map(), examples: [], modules: [], variants: new Map(), diagnostics, skipReasons: diagnostics.filter(isError) };
 }
 
-async function compileLayers(root: string, s: Structure, owner: ReadonlyMap<string, string>, stage: string): Promise<Layers> {
+async function compileLayers(root: string, s: Structure, owner: ReadonlyMap<string, string>, stage: string, onStage: (stage: BuildStage) => void): Promise<Layers> {
   const theoryFiles = filesIn(join(root, "theory"), ".vdmsl");
   const vdmFiles = [...theoryFiles, ...filesIn(join(root, "contract"), ".vdmsl")];
   const compiledVdm = await compileVdm(vdmFiles, () => global);
@@ -171,6 +174,7 @@ async function compileLayers(root: string, s: Structure, owner: ReadonlyMap<stri
   };
   const checkedModel = [...compiledVdm.diagnostics, ...model, ...admission.diagnostics];
   if (blocked.size > 0) {
+    onStage("checks");
     const outcome = await explore();
     if (outcome.kind === "failed") return withoutVdm([...checkedModel, outcome.diagnostic]);
     return {
@@ -215,6 +219,7 @@ async function compileLayers(root: string, s: Structure, owner: ReadonlyMap<stri
     return Promise.all(behaviorFiles.map((file) => compileBehavior(join(behavior, basename(file)), basename(file, ".qnt"), generated, work, mapSiteFile, { origins: contract.origins, subjectOf }, contractErrors.length === 0, false, virtual)));
   };
   const unwired: readonly QuintCompile[] = [];
+  onStage("checks");
   const [compiled, outcome] = await Promise.all([wired ? wirings() : Promise.resolve(unwired), explore()]);
   if (outcome.kind === "failed") return withoutVdm([...front, outcome.diagnostic]);
   return {
@@ -351,7 +356,8 @@ export async function buildC4Diagrams(structure: string, locale: Locale = "zh"):
   return { kind: "ok", diagrams: renderOrder(s.views).map(drawn), diagnostics: c4Diagnostics };
 }
 
-export async function buildSite(structure: string, locale: Locale): Promise<SiteBuild> {
+export async function buildSite(structure: string, locale: Locale, onStage: (stage: BuildStage) => void = () => {}): Promise<SiteBuild> {
+  onStage("structure");
   const compiled = await compileLikeC4(structure);
   if (compiled.kind === "failed") return compiled;
   const s = compiled.structure;
@@ -362,7 +368,8 @@ export async function buildSite(structure: string, locale: Locale): Promise<Site
   return withTraceSpool((spool) => withLazyTempDir("/tmp/ssot-site-", async (lazy) => {
     const stage = lazy.path;
     const behavior = join(stage, "behavior"), work = join(stage, "work");
-    const layered = await compileLayers(root, s, owner, stage);
+    onStage("rules");
+    const layered = await compileLayers(root, s, owner, stage, onStage);
     const { project, theoryModules, explored, blocked, examples, modules, variants } = layered;
     const diagnostics = [...c4Diagnostics, ...layered.diagnostics];
 
@@ -380,6 +387,7 @@ export async function buildSite(structure: string, locale: Locale): Promise<Site
     }
     const compositions: SimulatedWiring[] = [];
     const params = new Map(project.modules.flatMap((m) => m.definitions.flatMap((d) => d.category === "operation" || d.category === "function" ? [[`${m.name}.${d.name}`, d.params.flatMap((p) => p.name === null ? [] : [p.name])] as const] : [])));
+    onStage("replays");
     const simulated = await Promise.all(modules.map(async (module): Promise<SimulatedWiring | null> => {
       if (!isRunnable(module)) return null;
       const ir: unknown = compiledIrOf(module);
@@ -397,6 +405,7 @@ export async function buildSite(structure: string, locale: Locale): Promise<Site
       compositions.push(item);
     }
     compositions.sort((a, b) => a.module.name.localeCompare(b.module.name));
+    onStage("pages");
 
     const contractModules = project.modules.filter((m) => owner.has(m.name)).sort((a, b) => a.name.localeCompare(b.name));
     const theoryModuleList = project.modules.filter((m) => theoryModules.has(m.name) && !owner.has(m.name)).sort((a, b) => a.name.localeCompare(b.name));

@@ -31,7 +31,7 @@ import { verifyExplainNames } from "./cases/explain-names";
 import { verifyGherkinLayer } from "./cases/gherkin";
 import { verifyEvalCommand } from "./cases/eval";
 import { verifyHotspotsCommand } from "./cases/hotspots";
-import { verifyServeViewer } from "./cases/serve";
+import { verifyServeStartup, verifyServeViewer } from "./cases/serve";
 import { verifyCliUsage } from "./cases/cli";
 import { verifyProbeModuleName } from "./cases/probe";
 import { verifyServeSignals, verifyCheckInterrupt, verifyZombieGroupInterrupt } from "./cases/signals";
@@ -494,6 +494,13 @@ export function buildTasks(resultsDir: string): readonly TestTask[] {
       run: async (): Promise<Outcome> => {
         const checks = await verifyServeViewer();
         return { id: "serve-viewer", expect: "-", ok: true, line: `${checks} ssot serve interactive drill-down, back/breadcrumbs, reload, hot-reload, and build-failure assertions passed` };
+      },
+    },
+    {
+      id: "serve-startup",
+      run: async (): Promise<Outcome> => {
+        const checks = await verifyServeStartup();
+        return { id: "serve-startup", expect: "-", ok: true, line: `${checks} ssot serve first-build progress, failure, recovery, and page retention assertions passed` };
       },
     },
     {

@@ -50,6 +50,61 @@ export function verifyServeViewer(): Promise<number> {
   return withTempDir(join(scratchRoot(), "ssot-serve-test-"), async (root) => ({ kind: "discard", value: await serveViewerIn(root) }));
 }
 
+export function verifyServeStartup(): Promise<number> {
+  return withTempDir(join(scratchRoot(), "ssot-serve-startup-"), async (root) => ({ kind: "discard", value: await serveStartupIn(root) }));
+}
+
+async function serveStartupIn(root: string): Promise<number> {
+  const project = join(root, "project"), design = join(project, "design");
+  mkdirSync(project);
+  fixtureGitNow(project, ["init", "-q"]);
+  cpSync(BASE, design, { recursive: true });
+  const model = join(design, "structure", "model.c4");
+  const valid = readFileSync(model, "utf8");
+  const broken = `${valid}\nthis is not likec4\n`;
+  const indexPath = join(project, ".artideck", "artifacts", "html", "ssot-design--en", "index.html");
+  const page = (): string => existsSync(indexPath) ? readFileSync(indexPath, "utf8") : "";
+  const serving = async (body: (output: () => string) => Promise<void>): Promise<void> => {
+    const server = startSsotServe([design, "--lang", "en"]);
+    try {
+      await body(server.output);
+    } finally {
+      await server.stop();
+    }
+  };
+
+  writeFileSync(model, broken);
+  await serving(async (output) => {
+    await until(() => page().includes("startup-errors"), 180_000, `errors of a failed first build:\n${output()}`);
+    assert.match(page(), /<pre class="startup-errors">[^<]*model\.c4/, "the failed first build names the broken file");
+  });
+  assert.ok(!existsSync(indexPath), "stopping before any successful build leaves no startup page behind");
+
+  await serving(async (output) => {
+    await until(() => page().includes("startup-errors"), 180_000, `errors of a failed first build:\n${output()}`);
+    writeFileSync(model, valid);
+    const seen: number[] = [];
+    await until(() => {
+      const html = page();
+      const now = /aria-valuenow="(\d+)"/.exec(html);
+      if (now !== null && seen.at(-1) !== Number(now[1])) seen.push(Number(now[1]));
+      return html.includes('id="ssot-data"');
+    }, 180_000, `workbench after the fix:\n${output()}`);
+    assert.ok(seen.length >= 2, `the page shows more than one build stage: ${seen.join(", ")}`);
+    assert.deepEqual(seen, seen.toSorted((a, b) => a - b), "progress never moves backwards within a build");
+  });
+  const rendered = page();
+  assert.ok(rendered.includes('id="ssot-data"'), "stopping keeps the rendered workbench");
+
+  writeFileSync(model, broken);
+  await serving(async (output) => {
+    await until(() => output().includes("build failed;"), 180_000, `failed build over an existing page:\n${output()}`);
+    assert.equal(page(), rendered, "an existing workbench page survives a failed restart");
+  });
+  assert.equal(page(), rendered, "stopping keeps the earlier workbench page");
+  return 7;
+}
+
 async function serveViewerIn(root: string): Promise<number> {
   const project = join(root, "project"), design = join(project, "design");
   mkdirSync(project);

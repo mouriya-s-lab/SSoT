@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, sep } from "node:path";
 import { format } from "./diag";
 import { formatExplainSummaryLine } from "./explain";
@@ -7,15 +7,16 @@ import { NotInstalled, adeckCommand, adeckHook } from "./install";
 import { bindCurrentIo } from "./io";
 import type { Locale } from "./locale";
 import { pageSlug } from "./readings";
-import { type SiteDiagram, buildSite } from "./site";
+import { type BuildStage, type SiteDiagram, buildSite } from "./site";
 import { vdmProgram } from "./vdm-installed";
 import { type BuildState, projectViewer } from "./viewer";
+import { renderBuildFailedHtml, renderBuildingHtml } from "./viewer/startup-html";
 import type { PatchState, WorkbenchModel } from "./viewer/types";
 import { applyPatch } from "./patch/apply";
 import { readDiffFile } from "./patch/file";
 import { type Collected, collect } from "./proc";
 import { watchTree } from "./watch";
-import { VIEW_SIZE_WAIVER } from "./files";
+import { VIEW_SIZE_WAIVER, replaceFile } from "./files";
 
 async function run(command: readonly string[], input: string, cleanups: (() => void)[]): Promise<Collected> {
   const { done, kill } = collect(command, input);
@@ -91,6 +92,51 @@ export interface ServeTarget {
   readonly refresh: () => void;
 }
 
+interface StartupPage {
+  readonly open: (path: string) => void;
+  readonly begin: () => (stage: BuildStage) => void;
+  readonly fail: (errors: readonly string[]) => void;
+  readonly handOver: () => void;
+  readonly discard: () => void;
+}
+
+function startupPage(title: string, locale: Locale, restore: (text: string) => string): StartupPage {
+  let path: string | null = null;
+  let builds = 0;
+  let reached: BuildStage = "structure";
+  const show = (html: string): void => {
+    if (path !== null) replaceFile(path, html);
+  };
+  const showStage = (): void => show(renderBuildingHtml(title, reached, locale));
+  return {
+    open(file) {
+      if (existsSync(file) && readFileSync(file, "utf8").includes('id="ssot-data"')) return;
+      mkdirSync(dirname(file), { recursive: true });
+      path = file;
+      showStage();
+    },
+    begin() {
+      const build = ++builds;
+      return (stage) => {
+        if (build !== builds) return;
+        reached = stage;
+        showStage();
+      };
+    },
+    fail(errors) {
+      builds++;
+      show(renderBuildFailedHtml(title, errors.map(restore), locale));
+    },
+    handOver() {
+      path = null;
+    },
+    discard() {
+      if (path !== null) rmSync(path, { force: true });
+      path = null;
+    },
+  };
+}
+
 export async function serve(target: ServeTarget, signal?: AbortSignal): Promise<number> {
   const stopped = Promise.withResolvers<number>();
   let isStopped = false;
@@ -133,6 +179,8 @@ async function page(target: ServeTarget, stopped: Promise<number>, isStopped: ()
   const title = `SSoT · ${name}${target.reading === null ? "" : ` @ ${target.reading}`}${target.locale === "zh" ? "" : ` (${target.locale})`}`;
   const startArgs = ["start", "--background", "--project-dir", project, "--artifact", artifact, "--purpose", "design", "--discipline", "backend", "--json"];
   const hook = adeckHook();
+  const startup = startupPage(title, target.locale, target.restore);
+  cleanups.push(startup.discard);
   let timer: ReturnType<typeof setTimeout> | undefined;
   let earlyChange = false;
   let triggerRebuild: (() => void) | null = null;
@@ -160,7 +208,7 @@ async function page(target: ServeTarget, stopped: Promise<number>, isStopped: ()
     const began = performance.now();
     try {
       target.refresh();
-      return { kind: "ok" as const, began, site: await buildSite(structure, target.locale) };
+      return { kind: "ok" as const, began, site: await buildSite(structure, target.locale, startup.begin()) };
     } catch (error) {
       return { kind: "error" as const, error };
     }
@@ -174,6 +222,7 @@ async function page(target: ServeTarget, stopped: Promise<number>, isStopped: ()
     console.error(`adeck start did not return a page (exit ${start.code}):\n${start.stdout}${start.stderr}`);
     return 1;
   }
+  startup.open(started.write);
   const subscription = prepared === null ? null : parseSubscription(prepared.stdout);
   const feedback: Feedback =
     hook === null
@@ -193,6 +242,7 @@ async function page(target: ServeTarget, stopped: Promise<number>, isStopped: ()
   let listed = "";
   const publish = (state: BuildState): boolean => {
     const bundle = projectViewer(title, diagrams, state, workbench, patch, target.restore, target.locale);
+    startup.handOver();
     mkdirSync(dirname(started.write), { recursive: true });
     const changed = !existsSync(started.write) || readFileSync(started.write, "utf8") !== bundle.html;
     if (changed) {
@@ -230,7 +280,7 @@ async function page(target: ServeTarget, stopped: Promise<number>, isStopped: ()
         } else {
           began = performance.now();
           target.refresh();
-          site = await buildSite(structure, target.locale);
+          site = await buildSite(structure, target.locale, startup.begin());
           if (isStopped()) break;
         }
         if (site.kind === "ok") {
@@ -246,13 +296,17 @@ async function page(target: ServeTarget, stopped: Promise<number>, isStopped: ()
         } else {
           console.log(`build failed; keeping previous ${diagrams.length} diagram(s):\n${site.diagnostics.map(format).join("\n")}`);
           if (diagrams.length > 0) publish({ kind: "failed", diagnostics: site.diagnostics.length, items: site.diagnostics });
+          else startup.fail(site.diagnostics.filter((d) => d.severity === "error").map(format));
         }
       } catch (error) {
         if (error instanceof NotInstalled) {
           fatal.reject(error);
           return;
         }
-        if (!isStopped()) console.error(String(error instanceof Error ? error.stack ?? error.message : error));
+        if (!isStopped()) {
+          console.error(String(error instanceof Error ? error.stack ?? error.message : error));
+          startup.fail([error instanceof Error ? error.message : String(error)]);
+        }
       }
     } while (again && !isStopped());
     running = false;

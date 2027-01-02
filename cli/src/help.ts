@@ -113,6 +113,7 @@ const HELP: { readonly [T in HelpTopic]: CommandHelp } = {
       "Auto-detects default --lang from locale (SSOT_LANG > LC_ALL > LC_MESSAGES > LANG > LANGUAGE: zh* -> zh, other locales -> en; override via SSOT_LANG or --lang); --lang en switches UI labels and derived descriptions to English and overlays explain/en/.",
       "Routes use #/<diagram-id>, node anchors #node-<id>, and edge anchors #edge-<src>--<dst>[--n]; comments are managed via adeck comment.",
       "Requires adeck on PATH. On partial compilation failure, skips only the failing layer and downstream layers; on structure failure, retains the previous render.",
+      "While no page has been rendered yet, the URL shows build progress, or the errors when that build fails.",
       "Views listed in <design>/.view-size-waiver are exempt from struct.view-size; adding, editing, or removing that file rebuilds the page.",
       "On SIGINT or SIGTERM, stops watching, terminates child Quint/VDMJ processes, removes temp directories, and exits 0.",
     ],

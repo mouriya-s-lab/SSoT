@@ -1,6 +1,211 @@
 [
   {
     "schemaVersion": 1,
+    "evalId": "deepseek-v41flash-low-20270102__artifact-02__judge-agy-gemini-carbon-high",
+    "artifactAnonId": "artifact-02",
+    "targetId": "element-im",
+    "producerRunId": "deepseek-v41flash-low-20270102__element-im__omp-deepseek-v4-1-flash-low",
+    "producerCandidateId": "omp-deepseek-v4-1-flash-low",
+    "judgeCandidateId": "agy-gemini-carbon-high",
+    "evaluatedAt": "2027-01-02T16:02:02.287Z",
+    "runDate": "2027-01-01",
+    "skillVersion": {
+      "skillVersionId": "skill-1a1622d-afa4b688-431a04da",
+      "capturedAt": "2027-01-01T19:34:19.937Z",
+      "repoCommit": "b57add7535fd884760b0ac056c9c5da9420ea8f6",
+      "skillsLastCommit": "1a1622d390a52cebf25d01ea418f520e84d83a4a",
+      "repoSkillsTreeSha": "5c28a5acb1b9be921d83eb61906c8ae857b9eec8",
+      "installedSkillsDir": "/Users/mouriya/.agents/skills",
+      "installedMarkdownHash": "afa4b6883901e8cf5f3e4b771e2aa9202f53ea5732f3f85d0f7540bf94c2eed4",
+      "installedMarkdownCount": 41,
+      "programSha256": "431a04da4efba24365556115820181ec2186d6eb9d3840a2fd63e73964982209",
+      "repoMatchesInstalled": false,
+      "driftedFiles": [
+        "ssot-agents/SKILL.md",
+        "ssot-align/SKILL.md",
+        "ssot-c4/SKILL.md",
+        "ssot-iterate/SKILL.md",
+        "ssot-judge/SKILL.md",
+        "ssot-migrate/SKILL.md",
+        "ssot-present/SKILL.md",
+        "ssot-quint/SKILL.md",
+        "ssot-requirement/SKILL.md",
+        "ssot-vdm/SKILL.md",
+        "ssot-vdm/references/vdm/messages.md",
+        "ssot-vdm/references/vdm/vdmj-user-guide.md",
+        "ssot-verify-behavior/SKILL.md",
+        "ssot-verify-contract/SKILL.md",
+        "ssot-verify-structure/SKILL.md",
+        "ssot-verify-theory/SKILL.md",
+        "ssot-write-behavior/SKILL.md",
+        "ssot-write-contract/SKILL.md",
+        "ssot-write-deploy/SKILL.md",
+        "ssot-write-level/SKILL.md",
+        "ssot-write-theory/SKILL.md",
+        "ssot/SKILL.md",
+        "ssot/agents/ssot-hotspot.md",
+        "ssot/agents/ssot-presenter.md",
+        "ssot/agents/ssot-reader.md",
+        "ssot/agents/ssot-reviewer.md",
+        "ssot/references/cli-reference.md",
+        "ssot/references/example/README.md",
+        "ssot/references/example/design/requirements.md",
+        "ssot/references/glossary.md",
+        "ssot/references/orchestration.md",
+        "ssot/references/readings.md",
+        "ssot/references/serve-and-explain.md",
+        "ssot/references/setup.md",
+        "ssot/references/sources.md",
+        "ssot/references/theory-rationale.md"
+      ],
+      "fileHashes": {
+        "ssot-agents/SKILL.md": "07d979b5ccf633d4",
+        "ssot-align/SKILL.md": "99545c7169138dc8",
+        "ssot-c4/SKILL.md": "9430397ca7e6838b",
+        "ssot-iterate/SKILL.md": "f3f3634ebfd7b784",
+        "ssot-judge/SKILL.md": "61ccc3bfd12bd8cb",
+        "ssot-migrate/SKILL.md": "1717bca5841cd134",
+        "ssot-present/SKILL.md": "c8649d9abe619d09",
+        "ssot-quint/SKILL.md": "c0631d1f16b7f4ca",
+        "ssot-requirement/SKILL.md": "3e39e09f98cfce5a",
+        "ssot-vdm/SKILL.md": "21d915e82b276dea",
+        "ssot-vdm/references/vdm/README.md": "728c11ce1deaef2a",
+        "ssot-vdm/references/vdm/external-formats.md": "cc80c117189f5b3e",
+        "ssot-vdm/references/vdm/language-manual.md": "97687e2d1ab9408e",
+        "ssot-vdm/references/vdm/messages.md": "865131eecbd96e7d",
+        "ssot-vdm/references/vdm/operators.md": "c2ffaedc65b17dd2",
+        "ssot-vdm/references/vdm/quickcheck.md": "d84b10c1190c247c",
+        "ssot-vdm/references/vdm/vdmj-user-guide.md": "859bfdc7de58e41c",
+        "ssot-verify-behavior/SKILL.md": "47d04399392c66d2",
+        "ssot-verify-contract/SKILL.md": "7138125bae072141",
+        "ssot-verify-structure/SKILL.md": "5d6c6fe49af2fcfb",
+        "ssot-verify-theory/SKILL.md": "6ee001d13c2e2013",
+        "ssot-write-behavior/SKILL.md": "3036538c3159f8da",
+        "ssot-write-contract/SKILL.md": "3aafedf795e690ca",
+        "ssot-write-deploy/SKILL.md": "f3749d2115e71d19",
+        "ssot-write-level/SKILL.md": "0bea4be1dfed55d3",
+        "ssot-write-theory/SKILL.md": "ce37b3c04c1f3abb",
+        "ssot/SKILL.md": "debfc5b8f12f6d0c",
+        "ssot/agents/ssot-hotspot.md": "060534b7161252c8",
+        "ssot/agents/ssot-presenter.md": "7dc26bee50ad2bed",
+        "ssot/agents/ssot-reader.md": "7b6f526fc462eb63",
+        "ssot/agents/ssot-reviewer.md": "c18b3e0063a4542b",
+        "ssot/references/cli-reference.md": "44b8e3c3a2a60701",
+        "ssot/references/example/README.md": "d1d6666119d31d05",
+        "ssot/references/example/design/requirements.md": "c81583273c2315b2",
+        "ssot/references/glossary.md": "b62a4aaa2589127c",
+        "ssot/references/orchestration.md": "ffe9990227400d4e",
+        "ssot/references/readings.md": "32de255c249192fb",
+        "ssot/references/serve-and-explain.md": "646ef04d15054567",
+        "ssot/references/setup.md": "ecda75f647454821",
+        "ssot/references/sources.md": "fbf51af10fa5250c",
+        "ssot/references/theory-rationale.md": "24a6c8f965d81f35"
+      }
+    },
+    "status": "completed",
+    "error": null,
+    "dimensions": {
+      "d2ArchitectureSignal": {
+        "score": 16,
+        "maxScore": 20,
+        "rationale": "The C4 structural model anchors the primary Element IM system cleanly without scope inversion, expands the client and homeserver monoliths into seven high-signal components, collapses peripheral UI/media/admin/notification noise, and places explicit `#untrusted` deployment boundaries around both the homeserver node and the federation network. However, three structural and visual defects prevent an Excellent rating: (1) the Sync Service component only declares read arrows to the Room State Engine and Homeserver Store even though the Room Session component sends new events to Sync Service, leaving local client room creation and event submission with no write path into the Room State Engine; (2) the rendered deployment diagram exhibits visual occlusion where the Remote Matrix Homeserver box overlaps the Federation Network description text and an inter-node arrow crosses the Homeserver Node `#untrusted` badge; and (3) the C4 model writes all descriptions and arrow labels in Chinese while the stakeholder explain and Gherkin layers use English exclusively.",
+        "evidence": [
+          "design/structure/element_im.c4:19-83 (view index and view elementImView anchor `elementIm` with `client`, `homeserver`, `clientStore`, and `homeserverStore`, collapsing UI, CSS, widgets, media, notifications, admin, and metrics)",
+          "design/structure/element_im.c4:120-137 (deployment model separates `userDevice` from `#untrusted` `homeserverNode` and `#untrusted` `federationNet`, excluding component-level edges at line 166)",
+          "design/structure/element_im.c4:66-68,99,115-116 and renders/homeserverView.png (`elementIm.client.roomSession -> elementIm.homeserver.sync` states '同步房间事件并提交新事件', yet `elementIm.homeserver.sync` only reads from `roomState` and `homeserverStore` with no write path for local events)",
+          "renders/deployed.png (`Remote Matrix Homeserver` card visually overlaps '不可信入站事件' in `Federation Network`, and the vertical federation arrow crosses `Homeserver Node`'s '外部非受信区' badge)",
+          "renders/index.png, renders/elementImView.png, renders/clientView.png (Chinese C4 descriptions and relation labels paired with English-only `design/explain/en/**`)"
+        ]
+      },
+      "d3HazardAndRestraint": {
+        "score": 12,
+        "maxScore": 20,
+        "rationale": "The formal layers exercise strong restraint against peripheral CRUD/UI overmodeling, avoid implementation leakage and caller-asserted boolean predicates, and target three real domain loci: client-side E2EE device trust against an untrusted homeserver directory, room-state DAG authorization/merging, and pending-join inbound federation buffering. Nevertheless, multiple substantive modeling flaws weaken hazard fidelity and layer separation: (1) the `device_trust` theory module omits any signature predicate binding `deviceKey` to `signingKey` or `masterKey`, meaning an untrusted homeserver can publish a new device ID reusing a user's confirmed `masterKey` and `signingKey` with an attacker `deviceKey` and pass `isTrustedDevice`; (2) the `elementIm_homeserver_roomState` contract resolves branch conflicts in `mergeState` and `mergeMembers` by deleting conflicting keys and memberships, which combines with `memberOf` defaulting missing users to `<Leave>` to erase `<Ban>` versus `<Join>` conflicts into `<Leave>`, while also placing stateless `law_merge*` algebraic functions inside a contract module instead of a theory module; (3) the `elementIm_homeserver_federation` contract models pipeline stages (`queued`, `ready`, `handled`) as parallel disjoint maps rather than a union type, triggering `vdm/hint.unjudged-inv`; (4) the `federatedJoin` behavior module models a remote join via local `createRoom` (`u == FOUNDER`), hardcodes `SubmitResult_Accepted` so `SubmitResult_Rejected` and `submitMembership` receive zero replay executions, and leaves `mergeHeads` and E2EE key flows without behavioral verification; and (5) the `elementIm_client_messageCrypto` contract accepts caller-supplied anchors/records and writes to an unread `sealed` map without modeling Olm/Megolm session or room-key hazards.",
+        "evidence": [
+          "design/theory/device_trust.vdmsl:16-37 (`DeviceRecord` has `masterKey`, `signingKey`, `deviceKey` with no signature binding; `isTrustedDevice` checks only `rec.masterKey` and `rec.signingKey`, ignoring `rec.deviceKey`)",
+          "design/contract/elementIm.homeserver.roomState.vdmsl:57-65,89-90,159-174 (`mergeState` and `mergeMembers` drop any key where `a(k) <> b(k)`, and `memberOf` maps absent users to `<Leave>`, turning a `<Ban>` conflict into `<Leave>`)",
+          "design/contract/elementIm.homeserver.roomState.vdmsl:14-17,67-87 (stateless `law_mergeIdempotent`, `law_mergeCommutative`, `law_conflictingKeyIsWithheld`, and `law_unconflictedKeyIsKept` placed inside a stateful contract module rather than `design/theory/`)",
+          "design/contract/elementIm.homeserver.federation.vdmsl:19-30 and gate-report.json:55-56 (`FederationInbox` models `queued`, `ready`, and `handled` as three parallel maps with pairwise disjointness, producing `info [vdm/hint.unjudged-inv]`)",
+          "design/behavior/federatedJoin.qnt:99-125 and gate-report.json:63-71 (`persistJoin` calls `createRoom` with `u == FOUNDER`; `deliverReady` hardcodes `result: Room::SubmitResult_Accepted`; replay records `submitMembership: SubmitResult_Acceptedx0, SubmitResult_Rejectedx0` and `submitStateEvent: SubmitResult_Acceptedx200, SubmitResult_Rejectedx0`)",
+          "design/contract/elementIm.client.messageCrypto.vdmsl:18-39 (`sealMessage` computes trust from caller-passed `m.anchors` and `m.records` rather than `elementIm_client_crypto` state and stores results in an unread `sealed` map)"
+        ]
+      },
+      "d4AmbiguityHonesty": {
+        "score": 7,
+        "maxScore": 15,
+        "rationale": "The requirements ledger maintains valid syntax, avoids vacuous tagging on unconstrained tokens, uses opaque `token` types for cryptographic identifiers, and appropriately routes peripheral concerns (usercontent iframe sandboxing, pluggable authentication, media filesystem case-sensitivity, replication listeners) to `code` or `unformalized`. However, the design exhibits almost zero ambiguity honesty on core domain trade-offs: it contains zero `@<precisification>` variants, zero `candidate legacy invariant` disclosures, and zero implicit or `FnGraph_*` underspecified functions across all VDM and Quint modules. Instead, the specification silently hardcodes `determined` choices on classic Matrix/Element design decisions—deleting conflicting state keys and memberships during branch merges, enforcing strict verified-anchor-only message sealing and permanent write-once device IDs with no key rotation while allowing unconditional `trustMaster` overwrite, and pushing recovery/history access when losing all devices (`REQ-3`) entirely to `code`. In addition, requirement-to-carrier traceability stretches `REQ-8` (copied verbatim from the target domain description) by allocating decentralized room state resolution to `behavior` even though `federatedJoin.qnt` never branches or invokes `mergeHeads`, and allocates `REQ-2` (automatic encrypted DM creation when a peer has uploaded keys) to key-lookup contracts that never model DM room creation.",
+        "evidence": [
+          "gate-report.json:45 (`\"precisificationFiles\": 0`; no `@<precisification>` variant files exist anywhere in `design/`)",
+          "design/contract/elementIm.homeserver.roomState.vdmsl:57-65 (silently hardcodes conflict deletion in `mergeState` and `mergeMembers` as explicit `determined` bodies rather than `implementation-defined` implicit postconditions or `@<precisification>` options)",
+          "design/contract/elementIm.client.crypto.vdmsl:38-46 and design/requirements.md:10-11 (`recordDevice` hardcodes permanent write-once device IDs while `trustMaster` unconditionally overwrites anchors, and `REQ-3` recovery/history access on device loss is allocated to `all: code`)",
+          "design/requirements.md:18-20 and design/behavior/federatedJoin.qnt:166-168 (`REQ-8` reproduces the prompt domain summary verbatim and allocates `\"and decentralized room state resolution\"` to `behavior`, where `federatedJoin` only tests a single linear event queue without `mergeHeads`)",
+          "design/requirements.md:6-8 and design/contract/elementIm.homeserver.keyDirectory.vdmsl:51-54 (`REQ-2` encrypted DM creation rule is anchored on key storage/query operations without any room-creation encryption policy)"
+        ]
+      },
+      "d5StakeholderClarity": {
+        "score": 9,
+        "maxScore": 15,
+        "rationale": "The `explain/en` overlay files cover all 104 required items with zero stale entries, zero naming conflicts, and zero formal-methods jargon hits, translating the modules and the two `federatedJoin` witness traces into clear business English. Stakeholder comprehension is held back to the Solid tier by four concrete defects: (1) because none of the seven modules customize Gherkin (`optionalMissing: 7`) and the four `law_merge*` functions sit inside a contract module, the derived Gherkin for `elementIm_homeserver_roomState` renders four broken scenarios ending with the incomplete clause `Then the return value` and contains zero positive `@normal-behavior` scenarios for `submitMembership`, `submitStateEvent`, or `mergeHeads`; (2) auto-derived Gherkin steps leak raw VDM constructors and qualified identifiers (`mk_RoomRecord`, `mk_RoomView`, `mk_SealResult`, `device_trust`effectiveTrustedDevices`) as well as `no allowed outcome found within the finite example range`; (3) stakeholder summaries overstate formal guarantees relative to the underlying specs (claiming device authenticity protection against an untrusted homeserver despite unverified `deviceKey` binding, and claiming concurrent crash/retry and `Rejected` coverage in `federatedJoin` where neither occurs); and (4) stakeholders must switch between Chinese C4 diagrams and English-only `explain/en` and Gherkin artifacts.",
+        "evidence": [
+          "gate-report.json:33-40,74 (`explainExitCode: 0`, `fresh: 104, stale: 0, missing: 0, orphaned: 0, jargonHits: 0`, `optionalMissing: 7`)",
+          "gherkin/default.json:2022-2140,2526-2559 (all four `law_merge*` rules in `elementIm_homeserver_roomState` generate broken Gherkin steps reading `When business operation ... runs / Then the return value`)",
+          "gherkin/default.json:2581-2656 (`submitMembership`, `submitStateEvent`, and `mergeHeads` in `Room state rules` expose only `@refused-call` scenarios with zero positive `@normal-behavior` scenarios)",
+          "gherkin/default.json:451,685,1038-1042,2577 (leaks raw VDM syntax `device_trust`effectiveTrustedDevices(...)`, `mk_SealResult(...)`, `mk_RoomRecord(...)`, `mk_RoomView(...)`, and solver text `no allowed outcome found within the finite example range`)",
+          "design/explain/en/theory/device_trust.json:38-41 and gherkin/default.json:2670,2700 (prose claims untrusted-homeserver authenticity verification and crash/retry/`Rejected` flow coverage not backed by `device_trust.vdmsl` or `federatedJoin.qnt`)"
+        ]
+      },
+      "d6ProcessDiscipline": {
+        "score": 4,
+        "maxScore": 5,
+        "rationale": "The bundle maintains clean bidirectional isolation—formal carriers contain concise technical headers with zero source-code/SQL/HTTP leakage or conceptual-metaphor prose, `.gen/structure.json` and `.gen/contract.qnt` are fully converged with zero errors or warnings, git tracking is recorded cleanly (`gitProtected: true`, 3 commits), and `design/` contains zero process-state or scratch clutter. One point is deducted for mixed Chinese/English locale hygiene across `design/structure/element_im.c4`, the `# Element IM 需求` heading in `design/requirements.md`, and English-only `design/explain/en/`, along with pasting the benchmark target description verbatim as `REQ-8`.",
+        "evidence": [
+          "gate-report.json:4-16,42-52 (`gitProtected: true`, `gitCommitCount: 3`, `genExitCode: 0`, `checkExitCode: 0`, `checkErrorCount: 0`, `checkWarningCount: 0`, `staleGenErrorCount: 0`, `deadActionErrorCount: 0`, `replayErrorCount: 0`)",
+          "design/.gen/contract.qnt:1-90 and design/.gen/structure.json:1-366 (clean generated artifacts matching the 1 structure, 1 theory, 5 contract, and 1 behavior files with no stray process-state files in `design/`)",
+          "design/structure/element_im.c4:15-167, design/requirements.md:1,18, and design/explain/en/ (Chinese C4 prose and `# Element IM 需求` title mixed with English requirement items and English-only `explain/en/` overlays; `REQ-8` copied verbatim from target domain summary)"
+        ]
+      }
+    },
+    "totalJudgeScore": 48,
+    "maxJudgeScore": 75,
+    "majorStrengths": [
+      "The C4 architecture cleanly scopes Element IM into client and homeserver containers with seven focused components, collapses peripheral UI/media/admin/notification noise, and explicitly marks both `homeserverNode` and `federationNet` as `#untrusted` in `design/structure/element_im.c4:19-137`.",
+      "The formalization avoids peripheral CRUD/UI overmodeling, implementation leakage, and caller-asserted boolean fudge factors while passing all deterministic toolchain gates (`0` errors, `0` warnings, `0` dead actions, `0` replay errors, `0` jargon hits in `gate-report.json:6-40`).",
+      "The `explain/en` stakeholder prose translates all 104 required items and the `federatedJoin` inbound queueing witnesses into clear, natural domain English (`design/explain/en/theory/device_trust.json`, `design/explain/en/behavior/federatedJoin.json`, `gherkin/default.json:2689-2703`)."
+    ],
+    "criticalUserFlaws": [
+      "The `device_trust` theory module (`design/theory/device_trust.vdmsl:16-36`) omits any cryptographic signature binding between `signingKey` and `deviceKey`, allowing an untrusted homeserver to spoof a new device ID using a confirmed user's public `masterKey` and `signingKey` paired with an attacker `deviceKey`.",
+      "The `elementIm_homeserver_roomState` contract (`design/contract/elementIm.homeserver.roomState.vdmsl:57-65,89-90,159-174`) hardcodes conflict resolution to delete conflicting state keys and memberships, causing `<Ban>` conflicts across branches to resolve to `<Leave>` via `memberOf`, and misplaces stateless `law_merge*` functions inside the contract module, producing broken `Then the return value` Gherkin scenarios (`gherkin/default.json:2526-2559`).",
+      "The `federatedJoin` behavior module (`design/behavior/federatedJoin.qnt:99-125`) never exercises `SubmitResult_Rejected`, `submitMembership`, crashes, or `mergeHeads` (`gate-report.json:63-71`), leaving decentralized branch conflict resolution and E2EE key/trust workflows without behavioral verification.",
+      "The design surfaces zero `@<precisification>` variants or `candidate legacy invariant`s (`gate-report.json:45`), silently hardcoding `determined` rules for unverified-device encryption blocking, non-rotatable device IDs, and state conflict erasure instead of enabling human product/architecture decisions.",
+      "The `homeserverView` structure omits any write path from local client operations into `Room State Engine` (`design/structure/element_im.c4:66-68,99,115-116`), `renders/deployed.png` suffers node-description text occlusion under `Remote Matrix Homeserver`, and Chinese C4 diagrams conflict with English-only `explain/en` and Gherkin outputs."
+    ],
+    "executiveVerdict": "Artifact-02 delivers a well-scoped, toolchain-clean C4 and VDM/Quint skeleton that rightly focuses on E2EE device trust boundaries, federated join buffering, and room state views while keeping peripheral noise out of formal carriers, earning 48/75 across D2–D6. However, beneath its clean gate pass, critical domain hazards are under-faithful (unauthenticated `deviceKey` binding under an untrusted homeserver, conflict-erasing `mergeMembers` that drops bans to `<Leave>`, and an accepted-only `federatedJoin` behavior trace), zero `@<precisification>` trade-offs are surfaced for human decision, and uncustomized Gherkin plus Chinese/English layer mixing degrade stakeholder reviewability.",
+    "telemetry": {
+      "sessionId": "5f9fe0d6-6f2c-4d9e-85e9-43778fbfd37a",
+      "wallMs": 343327,
+      "startupMs": 0,
+      "turns": 1,
+      "toolCallsCount": 39,
+      "llmCalls": 1,
+      "httpErrors": 0,
+      "inputTokens": 147185,
+      "outputTokens": 29671,
+      "cacheReadTokens": 528230,
+      "cacheCreationTokens": 0,
+      "reasoningTokens": 22889,
+      "costUsd": null,
+      "avgTtftMs": null,
+      "observedModels": [
+        "gemini-4-carbon-high"
+      ],
+      "observedEfforts": [
+        "high"
+      ],
+      "subagentInvocations": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
     "evalId": "deepseek-v41flash-low-20270102__artifact-02__judge-omp-deepseek-v4-1-flash-low",
     "artifactAnonId": "artifact-02",
     "targetId": "element-im",
@@ -215,222 +420,13 @@
   },
   {
     "schemaVersion": 1,
-    "evalId": "deepseek-v41flash-low-20270102__artifact-02__judge-omp-opus-5-6-high",
+    "evalId": "deepseek-v41flash-low-20270102__artifact-02__judge-omp-opus-5-5-high",
     "artifactAnonId": "artifact-02",
     "targetId": "element-im",
     "producerRunId": "deepseek-v41flash-low-20270102__element-im__omp-deepseek-v4-1-flash-low",
     "producerCandidateId": "omp-deepseek-v4-1-flash-low",
-    "judgeCandidateId": "omp-opus-5-6-high",
-    "evaluatedAt": "2027-01-01T21:14:27.436Z",
-    "runDate": "2027-01-01",
-    "skillVersion": {
-      "skillVersionId": "skill-1a1622d-afa4b688-431a04da",
-      "capturedAt": "2027-01-01T19:34:19.937Z",
-      "repoCommit": "b57add7535fd884760b0ac056c9c5da9420ea8f6",
-      "skillsLastCommit": "1a1622d390a52cebf25d01ea418f520e84d83a4a",
-      "repoSkillsTreeSha": "5c28a5acb1b9be921d83eb61906c8ae857b9eec8",
-      "installedSkillsDir": "/Users/mouriya/.agents/skills",
-      "installedMarkdownHash": "afa4b6883901e8cf5f3e4b771e2aa9202f53ea5732f3f85d0f7540bf94c2eed4",
-      "installedMarkdownCount": 41,
-      "programSha256": "431a04da4efba24365556115820181ec2186d6eb9d3840a2fd63e73964982209",
-      "repoMatchesInstalled": false,
-      "driftedFiles": [
-        "ssot-agents/SKILL.md",
-        "ssot-align/SKILL.md",
-        "ssot-c4/SKILL.md",
-        "ssot-iterate/SKILL.md",
-        "ssot-judge/SKILL.md",
-        "ssot-migrate/SKILL.md",
-        "ssot-present/SKILL.md",
-        "ssot-quint/SKILL.md",
-        "ssot-requirement/SKILL.md",
-        "ssot-vdm/SKILL.md",
-        "ssot-vdm/references/vdm/messages.md",
-        "ssot-vdm/references/vdm/vdmj-user-guide.md",
-        "ssot-verify-behavior/SKILL.md",
-        "ssot-verify-contract/SKILL.md",
-        "ssot-verify-structure/SKILL.md",
-        "ssot-verify-theory/SKILL.md",
-        "ssot-write-behavior/SKILL.md",
-        "ssot-write-contract/SKILL.md",
-        "ssot-write-deploy/SKILL.md",
-        "ssot-write-level/SKILL.md",
-        "ssot-write-theory/SKILL.md",
-        "ssot/SKILL.md",
-        "ssot/agents/ssot-hotspot.md",
-        "ssot/agents/ssot-presenter.md",
-        "ssot/agents/ssot-reader.md",
-        "ssot/agents/ssot-reviewer.md",
-        "ssot/references/cli-reference.md",
-        "ssot/references/example/README.md",
-        "ssot/references/example/design/requirements.md",
-        "ssot/references/glossary.md",
-        "ssot/references/orchestration.md",
-        "ssot/references/readings.md",
-        "ssot/references/serve-and-explain.md",
-        "ssot/references/setup.md",
-        "ssot/references/sources.md",
-        "ssot/references/theory-rationale.md"
-      ],
-      "fileHashes": {
-        "ssot-agents/SKILL.md": "07d979b5ccf633d4",
-        "ssot-align/SKILL.md": "99545c7169138dc8",
-        "ssot-c4/SKILL.md": "9430397ca7e6838b",
-        "ssot-iterate/SKILL.md": "f3f3634ebfd7b784",
-        "ssot-judge/SKILL.md": "61ccc3bfd12bd8cb",
-        "ssot-migrate/SKILL.md": "1717bca5841cd134",
-        "ssot-present/SKILL.md": "c8649d9abe619d09",
-        "ssot-quint/SKILL.md": "c0631d1f16b7f4ca",
-        "ssot-requirement/SKILL.md": "3e39e09f98cfce5a",
-        "ssot-vdm/SKILL.md": "21d915e82b276dea",
-        "ssot-vdm/references/vdm/README.md": "728c11ce1deaef2a",
-        "ssot-vdm/references/vdm/external-formats.md": "cc80c117189f5b3e",
-        "ssot-vdm/references/vdm/language-manual.md": "97687e2d1ab9408e",
-        "ssot-vdm/references/vdm/messages.md": "865131eecbd96e7d",
-        "ssot-vdm/references/vdm/operators.md": "c2ffaedc65b17dd2",
-        "ssot-vdm/references/vdm/quickcheck.md": "d84b10c1190c247c",
-        "ssot-vdm/references/vdm/vdmj-user-guide.md": "859bfdc7de58e41c",
-        "ssot-verify-behavior/SKILL.md": "47d04399392c66d2",
-        "ssot-verify-contract/SKILL.md": "7138125bae072141",
-        "ssot-verify-structure/SKILL.md": "5d6c6fe49af2fcfb",
-        "ssot-verify-theory/SKILL.md": "6ee001d13c2e2013",
-        "ssot-write-behavior/SKILL.md": "3036538c3159f8da",
-        "ssot-write-contract/SKILL.md": "3aafedf795e690ca",
-        "ssot-write-deploy/SKILL.md": "f3749d2115e71d19",
-        "ssot-write-level/SKILL.md": "0bea4be1dfed55d3",
-        "ssot-write-theory/SKILL.md": "ce37b3c04c1f3abb",
-        "ssot/SKILL.md": "debfc5b8f12f6d0c",
-        "ssot/agents/ssot-hotspot.md": "060534b7161252c8",
-        "ssot/agents/ssot-presenter.md": "7dc26bee50ad2bed",
-        "ssot/agents/ssot-reader.md": "7b6f526fc462eb63",
-        "ssot/agents/ssot-reviewer.md": "c18b3e0063a4542b",
-        "ssot/references/cli-reference.md": "44b8e3c3a2a60701",
-        "ssot/references/example/README.md": "d1d6666119d31d05",
-        "ssot/references/example/design/requirements.md": "c81583273c2315b2",
-        "ssot/references/glossary.md": "b62a4aaa2589127c",
-        "ssot/references/orchestration.md": "ffe9990227400d4e",
-        "ssot/references/readings.md": "32de255c249192fb",
-        "ssot/references/serve-and-explain.md": "646ef04d15054567",
-        "ssot/references/setup.md": "ecda75f647454821",
-        "ssot/references/sources.md": "fbf51af10fa5250c",
-        "ssot/references/theory-rationale.md": "24a6c8f965d81f35"
-      }
-    },
-    "status": "completed",
-    "error": null,
-    "dimensions": {
-      "d2ArchitectureSignal": {
-        "score": 17,
-        "maxScore": 20,
-        "rationale": "The primary system is correctly anchored. Element IM contains the web client, the Synapse homeserver and their two stores, and only the other operator's homeserver is external, so there is no scope inversion. Expansion is restrained: three client components and four homeserver components along real responsibility boundaries (device trust, message cipher, room session, federation, room state, key directory, sync). UI, media, admin, widgets and metrics do not appear. The deployment view is the strongest part. It marks the organisation's own homeserver node as untrusted for E2EE, as well as the federation network, and places private keys and trust anchors on the user device. All five PNGs are readable standalone with verb-phrase arrows. Weaknesses: new client events are submitted to Sync Service, but Sync's only edge to Room State Engine is a read, so the local event write and authorization path is missing. User authentication has no architectural home. In the deployment PNG the Remote Matrix Homeserver box covers part of the Federation Network description, and one arrow crosses the Homeserver Node text.",
-        "evidence": [
-          "design/structure/element_im.c4: `elementIm = system` contains client, homeserver, clientStore and homeserverStore; `remoteHomeserver` is tagged #external",
-          "renders/deployed.png: 'Homeserver Node' and 'Federation Network' carry a red untrusted-zone badge; 'User Device' is described as holding the E2EE private keys and trust anchors",
-          "renders/homeserverView.png: four components with clear verb labels and business-rule badges on the three formalized ones",
-          "design/structure/element_im.c4: `roomSession -> homeserver.sync '同步房间事件并提交新事件'`, but `sync -> roomState` is only '读取已收敛房间状态与时间线事件'; no local submit path reaches roomState",
-          "renders/deployed.png: the second line of the Federation Network description is hidden behind the Remote Matrix Homeserver node"
-        ]
-      },
-      "d3HazardAndRestraint": {
-        "score": 11,
-        "maxScore": 20,
-        "rationale": "The chosen loci are right: client-side device trust, the key directory, room-state merging, predecessor-based authorization, and the race between a remote join and inbound events. Theory, contract and behavior are cleanly separated, there is no SQL/HTTP leakage or UI overmodeling, and the federatedJoin hazard is genuine with two reached witnesses. The core rules are substantively thin or unsafe, however. (1) Device trust only checks that a record names a trusted master key and an approved signing key. It has no notion of a valid signature binding the device key, so a malicious homeserver could publish its own device key beside the victim's public master and signing keys and be trusted. That is the central hazard of this domain. (2) State resolution drops conflicting keys instead of choosing a winner. mergeMembers also drops conflicting memberships and memberOf defaults to Leave, so a Ban on one branch against a Join on the other erases the ban. (3) Any joined member may ban anyone or force them to Join, because there are no power levels. (4) sealMessage takes anchors and records from its caller rather than from the client trust vault. Megolm session rotation and membership-change key handling are absent. The behavior model is narrow: one room, one user, always the founder as sender and always Accepted. Merge, membership changes and rejection are never exercised there.",
-        "evidence": [
-          "design/theory/device_trust.vdmsl: `isTrustedDevice == rec.masterKey in set a.trustedMasters and rec.signingKey in set signersFor(a, rec.masterKey)`; deviceKey is never checked",
-          "design/contract/elementIm.homeserver.roomState.vdmsl: `mergeMembers` keeps only agreeing or one-sided entries, and `memberOf ... else <Leave>` turns a Ban/Join conflict into Leave",
-          "design/contract/elementIm.homeserver.roomState.vdmsl: `permittedMembership` is true whenever `memberOf(prev.members, ev.sender) = <Join>`, regardless of target or requested membership",
-          "design/contract/elementIm.client.messageCrypto.vdmsl: `SealMessage :: id, anchors, records` are caller-supplied, with no link to CryptoVault",
-          "design/behavior/federatedJoin.qnt: hazard header, `handledMeansDecided`, `queuedOnlyWhileJoinPending`, and a deliverReady action hardcoding `sender: FOUNDER` and `SubmitResult_Accepted`",
-          "gate-report.json: submitMembership replayed Accepted x0 / Rejected x0, submitStateEvent Accepted x200 / Rejected x0; both witnesses reached in 3 and 7 states"
-        ]
-      },
-      "d4AmbiguityHonesty": {
-        "score": 6,
-        "maxScore": 15,
-        "rationale": "Traceability is clause-level and honest about scope. Recovery, the attachment sandbox, authentication methods and replication exposure are assigned to code, and the media repository is marked unformalized. Beyond that, no ambiguity is surfaced for a human. There are no precisification variants, no candidate legacy invariants and no open questions, although this domain is full of them: sending to unverified devices, sharing history keys with new members, backfill, redaction and retention. Contested choices are instead silently fixed. Only user-verified devices ever receive keys, conflicting room state is discarded, and any joined member may change membership. A reader would take these as settled facts. Some tags are also weak: REQ-2 concerns automatically creating encrypted DMs when the peer has uploaded keys, but no contract decides that. The cited operations only list trusted devices, seal messages or store and query keys. The 'never dropped' wording for REQ-1 is not stated as a system-level property in the behavior model.",
-        "evidence": [
-          "gate-report.json: `precisificationFiles: 0`",
-          "design/requirements.md: REQ-3, REQ-4, REQ-5 and REQ-7 are 'all: code'; REQ-6 is 'all: unformalized'",
-          "design/requirements.md REQ-2 claims structure and contract coverage for 'Element will create encrypted DM rooms if the user ... has keys uploaded', but no operation makes the DM encryption decision",
-          "design/contract/elementIm.client.crypto.vdmsl: 'encrypted rooms use only devices trusted under user-confirmed anchors; no anchor yields none' is hardcoded without flagging the unverified-device trade-off",
-          "design/contract/elementIm.homeserver.roomState.vdmsl: `law_conflictingKeyIsWithheld` fixes a resolution policy with no alternative or note that it is a choice"
-        ]
-      },
-      "d5StakeholderClarity": {
-        "score": 10,
-        "maxScore": 15,
-        "rationale": "The explain overlays are the best stakeholder asset: complete, fresh, free of flagged jargon and mostly crisp. Titles such as 'No trust before a master key is confirmed' and 'Announced devices must be published' tell a PM what is protected. The two federated-join walkthroughs read as real step-by-step stories. The derived Gherkin is much weaker. All four room-merge laws end in the meaningless step 'Then the return value'. Merge, membership and state-event operations show only refused calls, with no accepted, rejected or conflict-resolution example. Many steps are mechanical restatements with function signatures, 'unspecified-format value' and raw names such as mk_RoomRecord. There is some semantic drift. The merge overlay says the inputs must be two existing heads, while the contract accepts any two stored views. The safety scenarios claim to cover crashes and retries that the model does not contain. Diagrams are in Chinese while overlays are in English, which adds friction for a single audience.",
-        "evidence": [
-          "gate-report.json: explain fresh 104, stale 0, missing 0, jargonHits 0",
-          "design/explain/en/theory/device_trust.json: 'When a published device's master key is not among the user-confirmed trust anchors, that device is never trusted'",
-          "gherkin/default.json, elementIm_homeserver_roomState: the scenarios for law_mergeIdempotent, law_mergeCommutative, law_conflictingKeyIsWithheld and law_unconflictedKeyIsKept all end 'Then the return value'",
-          "gherkin/default.json, mergeHeads: only refusal scenarios, e.g. 'the call prerequisite is not met: h1 does not equal h2'",
-          "design/explain/en/contract/elementIm_homeserver_roomState.json op:mergeHeads says 'two distinct existing heads', while the contract requires only `h1 in set dom rooms(r).views and h2 in set dom rooms(r).views`",
-          "gherkin/default.json, federatedJoin: 'including reordering, retries and crashes', but federatedJoin.qnt has no crash or retry action"
-        ]
-      },
-      "d6ProcessDiscipline": {
-        "score": 5,
-        "maxScore": 5,
-        "rationale": "Hygiene is clean. The gate passes with zero errors and warnings, generated files are converged, and the explain layer has nothing stale or orphaned. The design folder holds only the expected layers, with no plans, logs or status files. Formal files carry only short titles and requirement-linked comments, and technology names stay in the structure layer.",
-        "evidence": [
-          "gate-report.json: checkVerdict PASS, checkErrorCount 0, checkWarningCount 0, staleGenErrorCount 0, gitProtected true, gitCommitCount 3",
-          "design/ contains only requirements.md, structure, theory, contract, behavior, explain, .gen and .gitkeep",
-          "design/contract/*.vdmsl use opaque tokens; PostgreSQL and IndexedDB appear only in design/structure/element_im.c4"
-        ]
-      }
-    },
-    "totalJudgeScore": 49,
-    "maxJudgeScore": 75,
-    "majorStrengths": [
-      "Correct system scoping with a compact, readable C4 set and almost no peripheral noise",
-      "The deployment view makes the key architectural point explicit: the homeserver, including one's own, is untrusted for E2EE identity and content",
-      "Good selection of core loci, with clean separation of shared trust algebra, per-component contracts and one focused concurrency model",
-      "The federated-join race is a genuine, falsifiable hazard, with safety properties and two reproduced witness paths",
-      "Complete explain overlays in mostly natural business language, plus clean toolchain hygiene"
-    ],
-    "criticalUserFlaws": [
-      "Device trust never requires a valid signature over the device key, so a malicious homeserver could attach its own key to a victim's trusted public identity and pass the rule",
-      "Conflicting room state is discarded rather than resolved; a ban conflicting with a join on another branch disappears and the user is treated as having merely left",
-      "Any joined member can ban others or force them to join, because power levels are neither modeled nor flagged as omitted",
-      "No contested policy is surfaced for human decision: unverified-device sending, history key sharing, backfill, redaction and retention are fixed silently or not mentioned",
-      "Gherkin for the most important topic, room-state merging, has no successful example and contains empty 'Then the return value' outcomes",
-      "The behavior model never exercises rejection, membership changes or branch merging, so decentralized state resolution is not tested under concurrency"
-    ],
-    "executiveVerdict": "A well-scoped, tidy and readable design that identifies the right parts of Element IM and communicates its trust zones well. Its weakness is the depth and correctness of the rules themselves. Device trust omits signature binding, conflict merging can erase bans, and room authorization ignores power levels. None of these simplifications is disclosed as a choice. It is useful as an architectural map and a starting point, but the security and state-resolution rules need expert correction and explicit human decisions before anyone relies on them.",
-    "telemetry": {
-      "sessionId": "01a2d319-a498-76a2-859e-7c40d545fc32",
-      "wallMs": 69641,
-      "startupMs": 1,
-      "turns": 4,
-      "toolCallsCount": 28,
-      "llmCalls": 4,
-      "httpErrors": 0,
-      "inputTokens": 8,
-      "outputTokens": 7565,
-      "cacheReadTokens": 184250,
-      "cacheCreationTokens": 71636,
-      "reasoningTokens": 0,
-      "costUsd": 0.546362,
-      "avgTtftMs": 3286.1,
-      "observedModels": [
-        "claude-opus-5-6"
-      ],
-      "observedEfforts": [
-        "high"
-      ],
-      "subagentInvocations": 0
-    }
-  },
-  {
-    "schemaVersion": 1,
-    "evalId": "deepseek-v41flash-low-20270102__artifact-02__judge-omp-sonnet-5-6-low",
-    "artifactAnonId": "artifact-02",
-    "targetId": "element-im",
-    "producerRunId": "deepseek-v41flash-low-20270102__element-im__omp-deepseek-v4-1-flash-low",
-    "producerCandidateId": "omp-deepseek-v4-1-flash-low",
-    "judgeCandidateId": "omp-sonnet-5-6-low",
-    "evaluatedAt": "2027-01-01T21:13:17.789Z",
+    "judgeCandidateId": "omp-opus-5-5-high",
+    "evaluatedAt": "2027-01-02T15:56:18.959Z",
     "runDate": "2027-01-01",
     "skillVersion": {
       "skillVersionId": "skill-1a1622d-afa4b688-431a04da",
@@ -531,97 +527,111 @@
       "d2ArchitectureSignal": {
         "score": 16,
         "maxScore": 20,
-        "rationale": "Element IM is the clear primary system, and the remote homeserver is correctly external. The client and homeserver are expanded along real responsibility lines (E2EE trust, message cipher, room session; federation, room state, key directory, sync). UI, theme, widget, media, admin and metrics noise is absent. The deployment view marks the homeserver node and federation network as untrusted, and the arrows carry readable verb phrases. Weaker points: the user's own homeserver is labelled '外部非受信区' (external untrusted zone), and the Federation Network description is partly hidden behind the Remote Homeserver box. The diagrams are very tall with long dashed routes. The Federation Gateway description promises accept/reject decisions that its contract does not model. The diagram text is Chinese while the explain layer is English, which splits the reader's experience.",
+        "rationale": "Element IM is clearly the primary system. The only outside parties are the Matrix User and a Remote Matrix Homeserver marked #external, so scope is not inverted. The design breaks the system into a Web Client, a Synapse Homeserver and two data stores. Each of those splits into a small set of components that follow real responsibilities: E2EE & Device Trust, Message Cipher and Room Session on the client; Federation Gateway, Room State Engine, Device Key Directory and Sync on the homeserver. Peripheral areas (media, notifications, UI, admin, metrics, widgets, i18n) are absent from the structure entirely, so the diagrams are free of noise. The deployment view is the strongest part: both the homeserver node and the federation network are tagged #untrusted, and the homeserver node's description says it holds E2EE content and device identities only as an untrusted custodian and never holds users' decryption private keys. Arrows carry clear verb phrases. Points lost: many relationships are declared twice, once between containers and again between their components (client->homeserver alongside crypto->keyDirectory and roomSession->sync; homeserver->homeserverStore alongside each component's own store arrow). That adds arrows the diagrams don't need. The Federation Network description text in deployed.png overlaps the Remote Homeserver box and is clipped. Olm/Megolm session handling and key backup are folded into generic 'Message Cipher' and 'E2EE' boxes, which leaves the crypto area slightly under-expanded.",
         "evidence": [
-          "renders/index.png: user, Element IM and remote homeserver only, with verb-labelled edges",
-          "renders/clientView.png and renders/homeserverView.png: coarse components with '业务规则' (business rule) markers",
-          "renders/deployed.png: Homeserver Node and Federation Network in red untrusted zones; Federation Network text overlapped by the Remote Matrix Homeserver box",
-          "design/structure/element_im.c4: federation '按本地房间状态决定接受或拒绝' (decides accept or reject from local room state), while contract/elementIm.homeserver.federation.vdmsl is only a queue"
+          "design/structure/element_im.c4: remoteHomeserver = system ... #external; user is the only actor",
+          "design/structure/element_im.c4 deployment: host homeserverNode #untrusted — '对 E2EE 内容与设备身份只作不可信托管，不持有用户解密私钥' (the homeserver holds E2EE content and device identities only as an untrusted custodian and does not hold users' decryption private keys)",
+          "renders/deployed.png: red dashed 外部非受信区 (untrusted zone) boxes around Homeserver Node and Federation Network; the Federation Network description is clipped behind the Remote Homeserver card",
+          "renders/homeserverView.png: four components, with business-rule badges on Device Key Directory, Federation Gateway and Room State Engine; Sync Service has no contract",
+          "renders/clientView.png: Room Session -> Message Cipher -> E2EE & Device Trust chain, with readable Chinese verb labels",
+          "design/structure/element_im.c4: duplicate edges 'elementIm.client -> elementIm.homeserver' plus 'elementIm.client.crypto -> elementIm.homeserver.keyDirectory'; 'elementIm.homeserver -> elementIm.homeserverStore' plus per-component store edges",
+          "No media, notification, admin or metrics element anywhere in element_im.c4"
         ]
       },
       "d3HazardAndRestraint": {
-        "score": 7,
+        "score": 13,
         "maxScore": 20,
-        "rationale": "The chosen areas are the right ones (device trust, room-state merge, join-time event queuing) and nothing peripheral is over-modelled, but the central guarantees do not hold. (1) Device trust has no signature binding. A record is trusted if its self-declared master key and signing key are approved, and deviceKey is unconstrained. An untrusted homeserver can therefore copy a victim's public master and signing keys, attach its own device key, and be trusted. (2) Message sealing takes trust anchors and device records as caller input and never reads the client trust vault. (3) The merge drops conflicting keys and is not associative: with k->1, k->2 and k->1, the merge order changes the result. Only commutativity and idempotence are stated, while the comment claims order-independent consensus. A conflicting Ban is dropped and the user then reads as Left. (4) ackEvent only requires the event to be 'ready', so the contract allows acknowledgement with no room decision. (5) The Quint model passes result=Accepted, sender=FOUNDER and pred=ROOT as fixed inputs, so rejection and authorization are never exercised. Megolm/Olm sessions, real cross-signing, key sharing, auth and power levels are not modelled.",
+        "rationale": "Formal modelling is concentrated on real core areas and kept restrained: one device-trust theory, five contracts (client trust store, message sealing, homeserver key directory, federation inbox, room state) and one behavior module for the federated-join race. Nothing CRUD-like or UI-related is modelled. Several genuine hazards can be checked and proven wrong: a device is never trusted unless its master key is a confirmed trust anchor (law_unverifiedMasterGrantsNoTrust); adding anchors can only grow the trusted set (law_trustMonotoneUnderAnchors); a published device record cannot be replaced once recorded (pre not hasDevice in both directories); the homeserver announces a device only after its keys are stored (the keyDirectory inv together with announceDeviceList's pre); room events are checked against the room view they build on (permittedMembership / permittedState); merge order does not matter (law_mergeCommutative); and the behavior module guarantees an event is never acknowledged before the room state has decided on it, with two reachability witnesses proving the scenarios can occur. Weaknesses: (1) State resolution is a toy. mergeState/mergeMembers simply drop any conflicting key or member, nothing like Matrix's power-level and auth-chain resolution. There is no associativity law, so agreement across three or more branches is never shown, and mergeHeads runs no authorization check on the merged result. (2) Olm/Megolm, i.e. session sharing and rotation when membership changes, the central E2EE hazard in this domain, is not modelled. The sealed SealResult never reacts to membership or revoked devices. (3) sealMessage takes anchors and records as caller-supplied parameters instead of reading the crypto store, so the caller asserts its own trust inputs. (4) In federatedJoin.qnt, deliverReady hard-codes result: Room::SubmitResult_Accepted with sender FOUNDER and pred ROOT. The rejection path is never explored, and handledMeansDecided is passed trivially by a result the model asserts itself. (5) persistJoin creates the room with the remote joining user as its founder, which is a strange way to model joining. The federation contract's ackEvent does not require a room decision; only the behavior's toAck bookkeeping enforces that.",
         "evidence": [
-          "theory/device_trust.vdmsl: isTrustedDevice checks only rec.masterKey and rec.signingKey",
-          "contract/elementIm.client.messageCrypto.vdmsl: SealMessage carries anchors and records supplied by the caller",
-          "contract/elementIm.homeserver.roomState.vdmsl: mergeState and mergeMembers; memberOf defaults to <Leave>; '-- REQ-8: ... order-independent consensus'",
-          "contract/elementIm.homeserver.federation.vdmsl: ackEvent pre e in set eventsFor(ready, r)",
-          "behavior/federatedJoin.qnt: deliverReady hard-codes result: Room::SubmitResult_Accepted"
+          "design/theory/device_trust.vdmsl: isTrustedDevice requires masterKey in trustedMasters and signingKey in signersFor(a, masterKey)",
+          "design/contract/elementIm.homeserver.keyDirectory.vdmsl inv: announced(u) subset dom devices(u); announceDeviceList pre hasDevice",
+          "design/contract/elementIm.homeserver.roomState.vdmsl: mergeState drops keys where a(k) <> b(k); laws are idempotent and commutative only, no associativity",
+          "design/contract/elementIm.client.messageCrypto.vdmsl: SealMessage :: anchors : TrustAnchors, records : map ... (supplied by the caller)",
+          "design/behavior/federatedJoin.qnt deliverReady: result: Room::SubmitResult_Accepted hard-coded; ev: { sender: FOUNDER, pred: ROOT, key: KEY_NEW }",
+          "design/behavior/federatedJoin.qnt: val handledMeansDecided, queuedOnlyWhileJoinPending; witnessQueuedWhileJoinPending, witnessHandledAfterDecision",
+          "gate-report.json checkOutputSnippet: 'vdm/hint.unjudged-inv ... FederationInbox: inv relates queued, ready, handled through a condition this check cannot read'; po.inconclusive entries on device_trust",
+          "No Olm/Megolm session, room-key rotation, key backup or revocation construct in any .vdmsl/.qnt file"
         ]
       },
       "d4AmbiguityHonesty": {
-        "score": 4,
+        "score": 7,
         "maxScore": 15,
-        "rationale": "No precisification variants exist, and no legacy question is put to a human. History access, key sharing, unverified devices, backfill, redaction and retention are either absent or silently assigned to 'code'. Simplifications with real product impact are decided without being flagged: drop conflicting state, allow any joined member to change anyone's membership, and replace trust anchors wholesale. REQ-8 is the task description recast as a requirement. REQ-2 is tagged as covered by contracts, but nothing models creating an encrypted DM when the other user has keys. Splitting sentences into clauses and marking media as 'unformalized' gives some honest traceability.",
+        "rationale": "requirements.md traces requirements clause by clause and is honest about scope. REQ-3 (recovery), REQ-4 (usercontent sandbox), REQ-5 (auth modules) and REQ-7 (replication listener) are marked 'code', and REQ-6 (media repo) is marked 'unformalized' rather than being tagged to carriers they don't touch. REQ-2's opt-out clause goes to 'code' as well. However, the bundle has no precisification files at all (precisificationFiles: 0). None of this domain's typical legacy ambiguities are brought forward for a human decision: unverified-device behaviour, history visibility and key sharing to new members, backfill, redaction or retention. Instead, several disputed choices are fixed silently. (a) Messages are sealed only to devices trusted under confirmed anchors, and 'no anchor yields none'. Real Element by default encrypts to unverified devices with a warning, so this is a significant trade-off the design never flags. (b) Conflicting room state is dropped during a merge. This is an invented resolution rule, presented as determined. (c) A recorded device key can never be replaced, with no rotation path mentioned. Some allocations are also thin: REQ-2's 'keys uploaded → encrypted DM' clause is allocated to contract, yet no contract models the DM-encryption decision. REQ-8's 'order-independent consensus' is claimed on the strength of commutativity alone. The toolchain's unjudged-inv hint on FederationInbox ('confirm which ones are legal') was left unresolved.",
         "evidence": [
-          "design/requirements.md: REQ-3 (recovery and history) and REQ-5 (authentication) are 'all: code'",
-          "design/requirements.md: REQ-2 first clause is tagged 'structure, contract', but no operation creates rooms with encryption",
-          "gate-report.json: precisificationFiles = 0",
-          "contract/elementIm.homeserver.roomState.vdmsl: permittedMembership allows any joined sender any membership change"
+          "design/requirements.md REQ-6: 'all: unformalized'; REQ-3/4/5/7: 'all: code'",
+          "design/requirements.md REQ-2: '\"Element will create encrypted DM rooms if the user ... has keys uploaded\": structure, contract', but no contract decides DM encryption",
+          "gate-report.json counts.precisificationFiles: 0",
+          "design/contract/elementIm.client.crypto.vdmsl comment: 'encrypted rooms use only devices trusted under user-confirmed anchors; no anchor yields none'",
+          "design/contract/elementIm.homeserver.roomState.vdmsl: law_conflictingKeyIsWithheld presented as settled behaviour; '-- REQ-8: decentralized room branches merge by order-independent consensus'",
+          "No mention of history visibility, backfill, redaction, retention or unverified-device policy anywhere in design/"
         ]
       },
       "d5StakeholderClarity": {
-        "score": 7,
+        "score": 10,
         "maxScore": 15,
-        "rationale": "The explain titles and descriptions are mostly crisp, plain English and useful to a PM. The Gherkin is largely a mechanical restatement of the code: 'unspecified-format value', '→ yes/no', 'Then the return value', placeholder data such as k1/k1/k1, and 'for every r in the recorded keys of…'. Submit membership, submit state event and merge branches show only refusal scenarios, so a reader never sees a ban, an unauthorized event being rejected, or a conflict being resolved. Some text also overstates the formal model. The federation summary says events are acknowledged only after a room decision, which its contract does not enforce. The invariant scenarios claim coverage of 'retries and crashes', but the model has no crash action.",
+        "rationale": "The explain overlays are the strongest part of the stakeholder layer. All 104 entries are fresh, with zero jargon hits, and they read as plain English that stays faithful to the specs: 'No trust before a master key is confirmed', 'Adding trust anchors never removes trust', 'Handled events always have a room decision', 'Inbound event queued during a pending join'. The room-state overlay openly says conflicting keys and members are dropped, which matches the formal text. Behavior sections (Remote join handling, Event delivery, Remote server) and participant descriptions help a PM follow the join flow. The C4 descriptions and arrow labels are clear Chinese business language. The derived Gherkin is much weaker for a non-formal reader: code identifiers appear in scenario titles and steps ('law_unverifiedMasterGrantsNoTrust(Trust anchors a, lookup table from “unspecified-format value” ...)'), and example data reads robotically ('k1 → k1 → masterKey=k1, signingKey=k1, deviceKey=k1'). Some postconditions are restated word for word from the spec ('adds or updates r → usersFor(... before the call, r) combined with u'). Some explain wording is also stiff ('predecessor view', 'branch heads', 'red-line'), and the overlays never tell a stakeholder the user-facing result, e.g. that an unverified contact's devices receive no keys.",
         "evidence": [
-          "gherkin/default.json, device_trust: 'lookup table from “unspecified-format value” to “Device record”'",
-          "gherkin/default.json, room state: law scenarios end 'Then the return value'",
-          "gherkin/default.json: submitMembership, submitStateEvent and mergeHeads contain only refusal scenarios",
-          "explain/en/contract/elementIm_homeserver_federation.json module summary: 'acknowledged only after a room state decision'",
-          "gherkin/default.json, federatedJoin: 'including reordering, retries and crashes'"
+          "gate-report.json explainSummary: fresh 104, stale 0, missing 0, jargonHits 0",
+          "design/explain/en/theory/device_trust.json fn:law_unverifiedMasterGrantsNoTrust: 'When a published device's master key is not among the user-confirmed trust anchors, that device is never trusted (REQ-8).'",
+          "design/explain/en/behavior/federatedJoin.json property:handledMeansDecided: 'Every event the homeserver has acknowledged belongs to a room that exists locally, and the event is either accepted or rejected in that room'",
+          "design/explain/en/contract/elementIm_homeserver_roomState.json op:mergeHeads: '...drops conflicting state keys and member entries...'",
+          "gherkin/default.json line 44: 'any input that fits law_unverifiedMasterGrantsNoTrust(Trust anchors a, lookup table from “unspecified-format value” to “Device record” records, ...) → yes/no'",
+          "gherkin/default.json line 359: '“Published device records” changes from empty to k1 → k1 → masterKey=k1, signingKey=k1, deviceKey=k1'",
+          "gherkin/default.json line 948: 'adds or updates r → usersFor(“Rooms with pending remote joins” before the call, r) combined with u'"
         ]
       },
       "d6ProcessDiscipline": {
         "score": 4,
         "maxScore": 5,
-        "rationale": "Layering is clean, generated files sit under .gen/, there is no process-state clutter, and the gate passes with 0 errors and 0 warnings and no stale or missing explanations. Comments are short requirement annotations. Minor points: 101 info diagnostics remain (inconclusive proofs and unjudged invariants), and one @same-as duplication of the device table is left in place.",
+        "rationale": "The toolchain is clean: check passes with 0 errors and 0 warnings, there are no dead actions, no stale .gen files and no replay errors, the status frontier is 'none', and the repo is git-protected with 3 commits. design/ holds only the expected layers plus .gen (contract.qnt, structure.json) and a .gitkeep, with no process-state files. Comments in the formal files are limited to @title/@hazard headers and REQ tags, with no outside narrative. Technology notes such as PostgreSQL and IndexedDB appear only in the C4 technology fields, not in the formal layers. Minor slips: 101 info diagnostics remain, including an unresolved unjudged-inv prompt and inconclusive proof obligations. The derived gherkin output records an absolute local designDir path. The design mixes Chinese structure text with English explain text.",
         "evidence": [
-          "gate-report.json: checkVerdict PASS, checkErrorCount 0, checkWarningCount 0, checkInfoCount 101, stale 0, missing 0",
-          "design/ tree: structure, theory, contract, behavior, explain and .gen only",
-          "contract/elementIm.client.crypto.vdmsl: '@same-as: elementIm_homeserver_keyDirectory`DeviceTable'"
+          "gate-report.json: checkVerdict PASS, checkErrorCount 0, checkWarningCount 0, checkInfoCount 101, staleGenErrorCount 0, deadActionErrorCount 0, gitProtected true",
+          "design/ tree: structure/, theory/, contract/, behavior/, explain/en/, .gen/{contract.qnt,structure.json}, requirements.md, .gitkeep",
+          "gherkin/default.json designDir: '/Users/mouriya/Ext/code/SSoT/benchmark/ai/runs/.../artifact-02/design'",
+          "design/behavior/federatedJoin.qnt header: '// @hazard: Federated events for a room whose remote join is accepted but not yet locally persisted are dropped or acknowledged before a room state decision.'"
         ]
       }
     },
-    "totalJudgeScore": 38,
+    "totalJudgeScore": 50,
     "maxJudgeScore": 75,
     "majorStrengths": [
-      "The scope is restrained and clean: the C4 model shows only the client, homeserver, their stores, the remote homeserver and the key internal components, with no UI or admin noise.",
-      "The deployment view makes it visible that the homeserver and federation are not trusted with device identity or decryption keys.",
-      "The federated-join queue targets a real hazard and has a Quint model with two reachability witnesses and two safety properties.",
-      "The explain overlays are concise, fresh and mostly understandable without formal-methods knowledge."
+      "The deployment view draws an explicit E2EE trust boundary: both the homeserver node and the federation network are tagged #untrusted, and the design states that the homeserver never holds users' decryption keys.",
+      "Device-trust theory is small and stateless, with laws that can be proven wrong (no trust without a confirmed master anchor; trust can only grow as anchors are added). Both the client and homeserver directories reuse it.",
+      "The homeserver cannot swap out a published device record, and it cannot announce a device before that device's keys are stored. Both are enforced by preconditions and an invariant.",
+      "The federated-join behavior targets a real race (events arriving while a remote join is still being persisted), with safety invariants and reachability witnesses.",
+      "Formal modelling stays restrained: peripheral areas (media, notifications, UI, admin) are kept out of the formal layers, and requirements.md honestly marks them as code or unformalized.",
+      "The explain overlays are complete and fresh, in plain English with no jargon."
     ],
     "criticalUserFlaws": [
-      "Device trust can be bypassed: nothing binds a device key to a signature, so a malicious homeserver can publish its own key under a user's approved master and signing keys. This is the threat the design says it protects against.",
-      "Room-state merge can give different results on different servers depending on merge order, and can silently lose a ban, despite claiming order-independent consensus.",
-      "Users are told events are acknowledged only after a room decision, but the federation contract does not require any decision before acknowledgement.",
-      "Message encryption is not connected to the client's confirmed trust vault; the caller supplies whatever anchors and device records it likes.",
-      "No legacy trade-off is surfaced for a human decision: history, key sharing, unverified devices, backfill, redaction and retention are all missing or left to code.",
-      "The Gherkin shows no successful or rejected membership or state-change scenario and no conflict merge, so a non-formal reader cannot check the most important room behaviour."
+      "State resolution is a toy merge that silently drops conflicting keys and members. There is no power-level or auth-chain semantics and no associativity law, yet it is presented as settled 'order-independent consensus'.",
+      "Olm/Megolm session sharing, room-key rotation on membership change, history visibility and key backup are not modelled, even though they are the central E2EE hazards for this domain.",
+      "The policy of sealing only to trusted devices ('no anchor yields none') silently departs from Element's default of encrypting to unverified devices. It is never raised as a decision for a human.",
+      "The behavior module hard-codes SubmitResult_Accepted, so the rejection path is never explored and the 'acknowledged only after a decision' invariant is passed by a result the model asserts itself.",
+      "sealMessage takes trust anchors and device records from the caller instead of reading the authoritative client trust store.",
+      "The bundle has no precisification files and does not surface backfill, redaction, retention or key-sharing ambiguities.",
+      "The derived Gherkin reads robotically, with function identifiers and placeholder values ('k1 → k1 → masterKey=k1') that a non-formal stakeholder cannot use."
     ],
-    "executiveVerdict": "The architecture picture is tidy, well scoped and readable, and the toolchain hygiene is good. The formal core gives false assurance: device trust is forgeable, room merging depends on order, and the stakeholder text promises more than the contracts enforce. Without human decision points on the legacy trade-offs, a product team could approve this believing key protections exist when they do not. Total: 38/75.",
+    "executiveVerdict": "artifact-02 has clean, well-scoped architecture with a well-drawn trust boundary between the client and the untrusted homeserver. Its formal modelling is concentrated on device trust, key-directory integrity and a real federated-join race, and the toolchain gates all pass. It falls short on depth and on ambiguity honesty. Room state resolution is reduced to a naive merge that drops conflicts. Megolm/Olm key sharing and history visibility are absent. Contested product choices, such as refusing to encrypt to unverified devices, are fixed silently instead of being offered as options for a human to decide. The explain overlays are good for stakeholders, but the generated Gherkin is stiff. Overall it is a solid, readable baseline that models the easier hazards of a federated E2EE messenger well and leaves out the harder ones.",
     "telemetry": {
-      "sessionId": "01a2d318-c9f6-71ac-803c-eb4b758e8fe2",
-      "wallMs": 55362,
-      "startupMs": 1,
-      "turns": 4,
-      "toolCallsCount": 28,
-      "llmCalls": 4,
+      "sessionId": "01a2d71b-d738-7085-979d-cc0de62cc803",
+      "wallMs": 128375,
+      "startupMs": 3,
+      "turns": 14,
+      "toolCallsCount": 26,
+      "llmCalls": 14,
       "httpErrors": 0,
-      "inputTokens": 8,
-      "outputTokens": 8281,
-      "cacheReadTokens": 159151,
-      "cacheCreationTokens": 74746,
+      "inputTokens": 28,
+      "outputTokens": 10092,
+      "cacheReadTokens": 719951,
+      "cacheCreationTokens": 49648,
       "reasoningTokens": 0,
-      "costUsd": 0.285607,
-      "avgTtftMs": 2911.4,
+      "costUsd": 0.594182,
+      "avgTtftMs": 2856.5,
       "observedModels": [
-        "claude-sonnet-5-6"
+        "claude-opus-5-5"
       ],
       "observedEfforts": [
-        "low"
+        "high"
       ],
       "subagentInvocations": 0
     }

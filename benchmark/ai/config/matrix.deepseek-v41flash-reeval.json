@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "name": "ssot-bench-deepseek-v41flash-reeval",
+  "description": "Re-evaluation matrix for DeepSeek V4.1 Flash (Low) @ omp, pairing preserved DeepSeek self-judge with Claude Opus 5.5 (High) @ omp and Gemini Carbon (High) @ agy peer judges.",
+  "defaults": {
+    "mainTimeoutSec": 7200,
+    "judgeTimeoutSec": 900,
+    "roleTimeoutSec": 900,
+    "ssotCheckDeadlineSec": 180
+  },
+  "candidates": [
+    {
+      "id": "omp-deepseek-v4-1-flash-low",
+      "label": "DeepSeek V4.1 Flash (Low) @ omp",
+      "modelFamily": "deepseek-v4.1-flash",
+      "effort": "low",
+      "enabled": true,
+      "notes": "Single-harness DeepSeek V4.1 Flash empirical evaluation routed through local metering proxy to omp auth-gateway (127.0.0.1:4000) with all roles pinned to commandcode/deepseek/deepseek-v4.1-flash:low.",
+      "harness": {
+        "kind": "omp",
+        "ompBin": "omp",
+        "gatewayUrl": "http://127.0.0.1:4000",
+        "gatewayTokenFile": "~/.omp/auth-gateway.token",
+        "modelId": "commandcode/deepseek/deepseek-v4.1-flash",
+        "effort": "low"
+      }
+    },
+    {
+      "id": "omp-opus-5-5-high",
+      "label": "Claude Opus 5.5 (High) @ omp",
+      "modelFamily": "claude-opus-5-5",
+      "effort": "high",
+      "enabled": true,
+      "notes": "Peer blind judge reference on omp auth-gateway at anthropic/claude-opus-5-5 effort=high.",
+      "harness": {
+        "kind": "omp",
+        "ompBin": "omp",
+        "gatewayUrl": "http://127.0.0.1:4000",
+        "gatewayTokenFile": "~/.omp/auth-gateway.token",
+        "modelId": "anthropic/claude-opus-5-5",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "agy-gemini-carbon-high",
+      "label": "Gemini Carbon (High) @ agy (default)",
+      "modelFamily": "gemini-4-carbon",
+      "effort": "high",
+      "enabled": true,
+      "notes": "Default agy CLI invocation with zero prompt, skill, or settings overrides.",
+      "harness": {
+        "kind": "agy",
+        "agyBin": "agy",
+        "modelId": "gemini-4-carbon-high",
+        "effort": "high",
+        "strictDefaultCli": true
+      }
+    }
+  ],
+  "targets": ["duckdb", "element-im"]
+}

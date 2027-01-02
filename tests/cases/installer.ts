@@ -134,14 +134,14 @@ function assertCanonicalAndLinks(home: string, expectedSkills: readonly string[]
 
 function verifyPackageJsonContract(): number {
   const pkg = JSON.parse(readFileSync(join(REPO_ROOT, "package.json"), "utf8")) as Record<string, unknown>;
-  assert.equal("version" in pkg, false, "root package.json must not declare version");
+  assert.equal(typeof pkg.version === "string" && /^\d+\.\d+\.\d+$/.test(pkg.version), true, "root package.json must declare a semver version");
   assert.equal(pkg.name, "ssot", "root package.json name must be ssot");
   assert.equal(pkg.license, "AGPL-3.0-or-later", "root package.json license must be AGPL-3.0-or-later");
   assert.equal(pkg.type, "module", "root package.json type must be module");
   const bin = pkg.bin as Record<string, string>;
   assert.deepEqual(Object.entries(bin), [["ssot-install", "./install.mjs"]], "root package.json must expose single bin ./install.mjs");
   const files = pkg.files as readonly string[];
-  assert.ok(Array.isArray(files) && files.includes("skills") && files.includes("skills-zh"), `root package.json files must include both skills and skills-zh, got ${JSON.stringify(files)}`);
+  assert.ok(Array.isArray(files) && files.includes("skills") && files.includes("skills-zh") && files.includes("CHANGELOG.md"), `root package.json files must include skills, skills-zh, and CHANGELOG.md, got ${JSON.stringify(files)}`);
   assert.deepEqual((pkg.omp as { readonly skills: readonly string[] }).skills, ["./skills"], "omp.skills must point to ./skills");
   assert.deepEqual((pkg.pi as { readonly skills: readonly string[] }).skills, ["./skills"], "pi.skills must point to ./skills");
   return 8;

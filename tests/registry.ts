@@ -58,6 +58,7 @@ import { mutations as purefn, verifications as purefnVerifications, verifyGenNam
 import { surfaceCases } from "./cases/changes-surface";
 import { patchCases } from "./cases/patch";
 import { nativeReaderCases } from "./cases/native-reader";
+import { verifyRelease } from "./cases/release";
 import { verifyManuals } from "./cases/manuals";
 import { verifyInstaller } from "./cases/installer";
 import { verifyLocaleUtf8 } from "./cases/locale";
@@ -782,6 +783,11 @@ export function buildTasks(resultsDir: string): readonly TestTask[] {
       id: "installer",
       run: async (): Promise<Outcome> =>
         settled("installer", await verifyInstaller(), (checks) => `${checks} zero-arg installer (package.json contract, locale auto-detection, npx, piped install.sh, standalone ssot setup, legacy cleanup, agent links, arg rejection, PATH shadowing) assertions passed`),
+    },
+    {
+      id: "release",
+      run: async (): Promise<Outcome> =>
+        settled("release", await verifyRelease(), (checks) => `${checks} automated semver release, changelog section restoration, and release-notes assertions passed`),
     },
     ...surfaceCases.map((c) => ({ id: c.id, run: async (): Promise<Outcome> => settled(c.id, await c.run(), c.passed) })),
     ...patchCases.map((c) => ({ id: c.id, run: async (): Promise<Outcome> => settled(c.id, await c.run(), c.passed) })),

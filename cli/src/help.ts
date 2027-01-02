@@ -279,7 +279,7 @@ const HELP: { readonly [T in HelpTopic]: CommandHelp } = {
 
 export const isHelpTopic = (value: string | undefined): value is HelpTopic => HELP_TOPICS.some((t) => t === value);
 
-export const USAGE = `Usage: ssot ${HELP_TOPICS.flatMap((t) => HELP[t].usage).join(" | ")} | help [<command>]`;
+export const USAGE = `Usage: ssot ${HELP_TOPICS.flatMap((t) => HELP[t].usage).join(" | ")} | help [<command>] | --version | -V`;
 
 const displayWidth = (text: string): number => [...text].reduce((n, c) => n + (c.codePointAt(0)! >= 0x2e80 ? 2 : 1), 0);
 
@@ -294,6 +294,7 @@ const GLOBAL_HELP = [
   "Usage:",
   "  ssot <command> [args]",
   "  ssot <command> --help | ssot <command> -h | ssot help <command>",
+  "  ssot --version | ssot -V",
   "",
   "Commands:",
   ...table(HELP_TOPICS.map((t) => [t, HELP[t].summary])),

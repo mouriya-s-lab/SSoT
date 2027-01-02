@@ -1,6 +1,209 @@
 [
   {
     "schemaVersion": 1,
+    "evalId": "deepseek-v41flash-low-20270102__artifact-01__judge-agy-gemini-carbon-high",
+    "artifactAnonId": "artifact-01",
+    "targetId": "duckdb",
+    "producerRunId": "deepseek-v41flash-low-20270102__duckdb__omp-deepseek-v4-1-flash-low",
+    "producerCandidateId": "omp-deepseek-v4-1-flash-low",
+    "judgeCandidateId": "agy-gemini-carbon-high",
+    "evaluatedAt": "2027-01-02T15:59:21.704Z",
+    "runDate": "2027-01-01",
+    "skillVersion": {
+      "skillVersionId": "skill-1a1622d-afa4b688-431a04da",
+      "capturedAt": "2027-01-01T19:34:19.937Z",
+      "repoCommit": "b57add7535fd884760b0ac056c9c5da9420ea8f6",
+      "skillsLastCommit": "1a1622d390a52cebf25d01ea418f520e84d83a4a",
+      "repoSkillsTreeSha": "5c28a5acb1b9be921d83eb61906c8ae857b9eec8",
+      "installedSkillsDir": "/Users/mouriya/.agents/skills",
+      "installedMarkdownHash": "afa4b6883901e8cf5f3e4b771e2aa9202f53ea5732f3f85d0f7540bf94c2eed4",
+      "installedMarkdownCount": 41,
+      "programSha256": "431a04da4efba24365556115820181ec2186d6eb9d3840a2fd63e73964982209",
+      "repoMatchesInstalled": false,
+      "driftedFiles": [
+        "ssot-agents/SKILL.md",
+        "ssot-align/SKILL.md",
+        "ssot-c4/SKILL.md",
+        "ssot-iterate/SKILL.md",
+        "ssot-judge/SKILL.md",
+        "ssot-migrate/SKILL.md",
+        "ssot-present/SKILL.md",
+        "ssot-quint/SKILL.md",
+        "ssot-requirement/SKILL.md",
+        "ssot-vdm/SKILL.md",
+        "ssot-vdm/references/vdm/messages.md",
+        "ssot-vdm/references/vdm/vdmj-user-guide.md",
+        "ssot-verify-behavior/SKILL.md",
+        "ssot-verify-contract/SKILL.md",
+        "ssot-verify-structure/SKILL.md",
+        "ssot-verify-theory/SKILL.md",
+        "ssot-write-behavior/SKILL.md",
+        "ssot-write-contract/SKILL.md",
+        "ssot-write-deploy/SKILL.md",
+        "ssot-write-level/SKILL.md",
+        "ssot-write-theory/SKILL.md",
+        "ssot/SKILL.md",
+        "ssot/agents/ssot-hotspot.md",
+        "ssot/agents/ssot-presenter.md",
+        "ssot/agents/ssot-reader.md",
+        "ssot/agents/ssot-reviewer.md",
+        "ssot/references/cli-reference.md",
+        "ssot/references/example/README.md",
+        "ssot/references/example/design/requirements.md",
+        "ssot/references/glossary.md",
+        "ssot/references/orchestration.md",
+        "ssot/references/readings.md",
+        "ssot/references/serve-and-explain.md",
+        "ssot/references/setup.md",
+        "ssot/references/sources.md",
+        "ssot/references/theory-rationale.md"
+      ],
+      "fileHashes": {
+        "ssot-agents/SKILL.md": "07d979b5ccf633d4",
+        "ssot-align/SKILL.md": "99545c7169138dc8",
+        "ssot-c4/SKILL.md": "9430397ca7e6838b",
+        "ssot-iterate/SKILL.md": "f3f3634ebfd7b784",
+        "ssot-judge/SKILL.md": "61ccc3bfd12bd8cb",
+        "ssot-migrate/SKILL.md": "1717bca5841cd134",
+        "ssot-present/SKILL.md": "c8649d9abe619d09",
+        "ssot-quint/SKILL.md": "c0631d1f16b7f4ca",
+        "ssot-requirement/SKILL.md": "3e39e09f98cfce5a",
+        "ssot-vdm/SKILL.md": "21d915e82b276dea",
+        "ssot-vdm/references/vdm/README.md": "728c11ce1deaef2a",
+        "ssot-vdm/references/vdm/external-formats.md": "cc80c117189f5b3e",
+        "ssot-vdm/references/vdm/language-manual.md": "97687e2d1ab9408e",
+        "ssot-vdm/references/vdm/messages.md": "865131eecbd96e7d",
+        "ssot-vdm/references/vdm/operators.md": "c2ffaedc65b17dd2",
+        "ssot-vdm/references/vdm/quickcheck.md": "d84b10c1190c247c",
+        "ssot-vdm/references/vdm/vdmj-user-guide.md": "859bfdc7de58e41c",
+        "ssot-verify-behavior/SKILL.md": "47d04399392c66d2",
+        "ssot-verify-contract/SKILL.md": "7138125bae072141",
+        "ssot-verify-structure/SKILL.md": "5d6c6fe49af2fcfb",
+        "ssot-verify-theory/SKILL.md": "6ee001d13c2e2013",
+        "ssot-write-behavior/SKILL.md": "3036538c3159f8da",
+        "ssot-write-contract/SKILL.md": "3aafedf795e690ca",
+        "ssot-write-deploy/SKILL.md": "f3749d2115e71d19",
+        "ssot-write-level/SKILL.md": "0bea4be1dfed55d3",
+        "ssot-write-theory/SKILL.md": "ce37b3c04c1f3abb",
+        "ssot/SKILL.md": "debfc5b8f12f6d0c",
+        "ssot/agents/ssot-hotspot.md": "060534b7161252c8",
+        "ssot/agents/ssot-presenter.md": "7dc26bee50ad2bed",
+        "ssot/agents/ssot-reader.md": "7b6f526fc462eb63",
+        "ssot/agents/ssot-reviewer.md": "c18b3e0063a4542b",
+        "ssot/references/cli-reference.md": "44b8e3c3a2a60701",
+        "ssot/references/example/README.md": "d1d6666119d31d05",
+        "ssot/references/example/design/requirements.md": "c81583273c2315b2",
+        "ssot/references/glossary.md": "b62a4aaa2589127c",
+        "ssot/references/orchestration.md": "ffe9990227400d4e",
+        "ssot/references/readings.md": "32de255c249192fb",
+        "ssot/references/serve-and-explain.md": "646ef04d15054567",
+        "ssot/references/setup.md": "ecda75f647454821",
+        "ssot/references/sources.md": "fbf51af10fa5250c",
+        "ssot/references/theory-rationale.md": "24a6c8f965d81f35"
+      }
+    },
+    "status": "completed",
+    "error": null,
+    "dimensions": {
+      "d2ArchitectureSignal": {
+        "score": 14,
+        "maxScore": 20,
+        "rationale": "The structural model anchors DuckDB as the primary system under design with zero scope inversion and decomposes the monolithic DuckDB Engine container into five coarse-grained components that separate transaction management, catalog metadata, persistent storage, and the optional DuckLake extension while collapsing SQL parsing, binding, optimization, and vectorized execution into a single unformalized SQL Query Processor component (design/structure/duckdb.c4:18-58; view engineView in renders/engineView.png). All four rendered C4 diagrams maintain clean top-to-bottom visual layouts with verb-phrase relationship labels and zero visual occlusion (renders/index.png, renders/duckdbView.png, renders/engineView.png, renders/deployed.png). However, the deployment model omits explicit trust-boundary tags and privilege-boundary annotations across the embedded host and remote lakehouse storage despite requirements explicitly specifying in-process native-code trust and untrusted column values (design/structure/duckdb.c4:95-107; design/requirements.md:19-22). Furthermore, the system context view omits all external systems—such as attached external databases, remote cloud object endpoints, extension sources, and DuckLake REST catalog servers—even though the requirements document allocates REQ-4, REQ-5, REQ-6, REQ-7, REQ-8, and REQ-9 to structure (design/structure/duckdb.c4:14-75; renders/index.png; design/requirements.md:11-25). Finally, the C4 diagrams use Chinese prose for descriptions, view titles, and arrow labels while element names and all other layers use English, and three rendered views truncate the DuckLake Metadata Catalog title and store technology labels (renders/duckdbView.png, renders/engineView.png, renders/deployed.png).",
+        "evidence": [
+          "The system context view index anchors DuckDB as the sole primary system interacting with Database User without inverting scope around DuckLake (design/structure/duckdb.c4:14-20, 110-114; renders/index.png).",
+          "The component view engineView expands DuckDB Engine into four #contract components (Transaction Manager, Catalog, Storage Engine, DuckLake Extension) and one unformalized SQL Query Processor component that collapses SQL parsing, binding, optimization, and vectorized execution (design/structure/duckdb.c4:21-58, 122-126; renders/engineView.png).",
+          "The deployment model declares host nodes appHost and lakeHost without any trust-boundary tag (such as #untrusted) or host-privilege boundary annotation, leaving REQ-7 and REQ-8 unrepresented in deployment view deployed (design/structure/duckdb.c4:1-11, 95-107, 128-134; renders/deployed.png).",
+          "The structural model declares DuckLake Metadata Catalog and Lakehouse Data Files solely as internal stores inside DuckDB and declares zero external systems in view index despite REQ-4, REQ-5, REQ-6, REQ-7, and REQ-9 being allocated to structure (design/structure/duckdb.c4:65-75; design/requirements.md:11-25).",
+          "The structural definitions write descriptions, arrow labels, and view titles in Chinese (for example, '开启事务并获取一致快照' and 'DuckDB 部署图') while the stakeholder explanation layer and requirements document use English only, and card headers truncate 'DuckLake Metadata Catal...' in three PNG renders (design/structure/duckdb.c4:77-92, 109-134; renders/duckdbView.png, renders/engineView.png, renders/deployed.png)."
+        ]
+      },
+      "d3HazardAndRestraint": {
+        "score": 14,
+        "maxScore": 20,
+        "rationale": "The formal specification demonstrates strong formalization restraint by excluding SQL parsing, query optimization, vectorized execution, and file-format codecs, while separating stateless snapshot visibility algebra in the theory layer from stateful contracts and concurrent Quint behaviors with zero caller-asserted boolean predicates and zero dead actions (gate-report.json:9-13, 36-39; design/theory/commit_visibility.vdmsl:1-46). The lakehouse contract and behavior soundly enforce reference-safe file garbage collection so that physical files cannot be deleted while referenced by any published snapshot or staged commit (design/contract/duckdb.engine.lakehouse.vdmsl:25-33, 81-88; design/behavior/transaction_lakehouse.qnt:267-270). However, several core domain hazards are modeled with thin or defective semantics: (1) the Storage Engine checkpoint operation is a state-preserving identity no-op ('post batches = batches~') that does not distinguish WAL entries from checkpointed single-file state (design/contract/duckdb.engine.storage.vdmsl:57-60); (2) the process crash action in module commit_atomicity preserves the entire in-memory Transaction Manager state ('txn\\' = txn') while clearing handoff sets, allowing a transaction already marked CommittedStatus in memory to lose its uncommitted staged batch upon storage recovery without violating durableOnlyCommitted, and allowing pre-crash ActiveStatus transactions to keep running after restart (design/behavior/commit_atomicity.qnt:213-231, 257-260); (3) the Catalog contract models committed metadata as a single unversioned map ('entries : map EntryId to set of EntryId') without MVCC snapshot visibility, and module transaction_catalog artificially guards decideTransaction with 'catalogStagesValid(t)' and empty handoff queues, preventing concurrent DDL conflicts from ever occurring ('CommitCatalog_Result_CatalogConflictx0') and masking cross-module transaction-versus-catalog commit divergence (design/contract/duckdb.engine.catalog.vdmsl:26-32; design/behavior/transaction_catalog.qnt:182-201; gate-report.json:53); and (4) module transaction_lakehouse never exercises PublishRejected ('Publish_Result_PublishRejectedx0') and uses shadow integer counters in Quint behaviors purely to satisfy witness predicates (gate-report.json:60; design/behavior/transaction_catalog.qnt:20-22, 278-286).",
+        "evidence": [
+          "The theory module commit_visibility defines a pure stateless value algebra (Stamp, Snapshot, makeSnapshot, visible) and three algebraic laws (law_activeHidden, law_boundaryHidden, law_monotone) verified across 380 candidate inputs without state or operations (design/theory/commit_visibility.vdmsl:1-46; gate-report.json:45).",
+          "The Storage Engine contract specifies checkpoint() with 'pre true' and 'post batches = batches~', reducing single-file checkpoint folding to a mathematical no-op that never transitions batches out of WAL state (design/contract/duckdb.engine.storage.vdmsl:56-60).",
+          "The crash action in behavior module commit_atomicity increments epoch and clears toPersist and toDiscard while keeping 'txn\\' = txn', so a transaction committed in memory before persistBatch runs loses its StagedPhase storage batch on restart while remaining CommittedStatus in txn.txns (design/behavior/commit_atomicity.qnt:161-175, 213-231, 257-260).",
+          "The Catalog contract stores entries as an unversioned 'map EntryId to set of EntryId' with no Stamp or Snapshot imports despite REQ-1 allocating 'multi-version catalog' to contract (design/contract/duckdb.engine.catalog.vdmsl:4-32; design/requirements.md:6).",
+          "The behavior module transaction_catalog blocks decideTransaction unless 'toCommitCatalog.size() == 0', 'toRollbackCatalog.size() == 0', and 'catalogStagesValid(t)' already hold, resulting in zero CatalogConflict outcomes ('CommitCatalog_Result_CatalogConflictx0'), while transaction_lakehouse similarly produces zero PublishRejected outcomes ('Publish_Result_PublishRejectedx0') (design/behavior/transaction_catalog.qnt:182-186; gate-report.json:53, 60)."
+        ]
+      },
+      "d4AmbiguityHonesty": {
+        "score": 8,
+        "maxScore": 15,
+        "rationale": "The requirements document uses clean traceability syntax with zero vacuous tagging on formal carriers, keeps peripheral features (REQ-2 and REQ-4 through REQ-9) out of formal specifications, and uses uninterpreted VDM token types (TxnId, RowKey, EntryId, RowId, RowValue, CommitId, SnapshotId, FileId) alongside explicit module header precision boundaries to leave irrelevant payload layouts underspecified (design/requirements.md:1-25; design/contract/duckdb.engine.transaction.vdmsl:1-3, 18-19; gate-report.json:7-15). However, the bundle defines zero @<precisification> variants ('precisificationFiles: 0'), zero implicit VDM functions, and zero surfaced candidate legacy invariants or human-decision trade-offs (gate-report.json:39; design/.gen/contract.qnt:1-103). Instead, every architectural trade-off in the domain is silently hardcoded as determined explicit logic: deferred commit-time First-Committer-Wins rather than eager write-time conflict rejection in MVCC transactions, commit-time RESTRICT-only catalog drop rejection rather than CASCADE or statement-time validation, unconditional snapshot retirement without active time-travel reader protection, and no-op checkpointing (design/contract/duckdb.engine.transaction.vdmsl:41-47, 57-73; design/contract/duckdb.engine.catalog.vdmsl:86-102; design/contract/duckdb.engine.lakehouse.vdmsl:74-78). Additionally, requirements traceability over-claims 'structure' coverage on REQ-4, REQ-5, REQ-7, REQ-8, and REQ-9 without corresponding elements or trust boundaries in duckdb.c4, and under-delivers on 'multi-version catalog' (REQ-1) and 'time travel' (REQ-3) in the formal carriers (design/requirements.md:3-25; design/structure/duckdb.c4:14-107).",
+        "evidence": [
+          "The gate report confirms zero precisification variant files ('precisificationFiles: 0'), and every exported and helper VDM function across all five formal modules is written as a determined explicit function rather than surfacing underspecified implicit functions or vague design alternatives (gate-report.json:39; design/.gen/contract.qnt:5-93).",
+          "The Transaction Manager contract silently hardcodes deferred commit-time write-write conflict detection—allowing write(t, k) to succeed unconditionally even after a concurrent transaction has committed k, and assigning only a begin-time stamp without a distinct commit timestamp—without surfacing eager first-writer-wins versus commit-time conflict policies (design/contract/duckdb.engine.transaction.vdmsl:41-73).",
+          "The DuckLake Extension contract allows retireSnapshot(s) whenever 's in set dom snapshots' without surfacing the trade-off between immediate snapshot expiration and pinning snapshots for active time-travel queries required by REQ-3 (design/contract/duckdb.engine.lakehouse.vdmsl:74-78; design/requirements.md:8-10).",
+          "The requirements specification allocates REQ-4, REQ-5, REQ-7, REQ-8, and REQ-9 to 'structure, code', yet duckdb.c4 contains zero external databases, zero remote cloud/HTTP endpoints, zero extension trust boundaries, and zero REST catalog boundaries (design/requirements.md:11-25; design/structure/duckdb.c4:14-107)."
+        ]
+      },
+      "d5StakeholderClarity": {
+        "score": 9,
+        "maxScore": 15,
+        "rationale": "The human-authored explain overlay achieves 154 fresh items with zero stale, missing, or orphaned entries and zero automated jargon violations, presenting clear module summaries, business concerns, and safety guarantees in natural domain English (gate-report.json:29-35; design/explain/en/behavior/commit_atomicity.json:93-120). However, a critical semantic inversion appears in the Transaction Manager explanation for canCommit, which tells readers that an already-committed transaction 'is visible to its snapshot (was still active when the snapshot began)'—directly contradicting the formal visibility definition where active writers at snapshot capture are hidden and trigger conflicts (design/explain/en/contract/duckdb_engine_transaction.json:15-18; design/theory/commit_visibility.vdmsl:27-33). In addition, none of the eight modules provide customized Gherkin narratives ('optionalMissing: 8'), causing the derived Gherkin specifications to leak raw VDM-SL formulas and operators ('staged~ ++ {c |-> ...} munion ...', 'mu(txns~(t), status |-> <AbortedStatus>)', 'mk_TxnRecord', and 'commit_visibility`makeSnapshot'), awkward AST transliterations ('every the stamp of the value for a'), raw hazard statements in place of Feature descriptions, and 25-to-31-step random-walk witness scenarios containing nearly twenty consecutive duplicate 'Record key write' steps (gate-report.json:66; gherkin/default.json:1349, 1975, 2218, 2383, 2494, 2606, 2842, 3310-3560). Stakeholders must also switch between Chinese C4 diagrams and English explain/Gherkin text because no matching single-language presentation exists across layers (renders/engineView.png; design/explain/en/theory/commit_visibility.json:1-47).",
+        "evidence": [
+          "The explain check summary reports 154 fresh items, 0 stale items, 0 missing required items, and 0 automated jargon violations across all eight formal modules (gate-report.json:29-35, 65-70).",
+          "The Transaction Manager explain entry for fn:canCommit states 'every already-committed transaction either is visible to its snapshot (was still active when the snapshot began) or wrote no key in common with it', inverting commit_visibility.vdmsl where 'txnStamp not in set snap.active' defines visibility and active transactions are hidden (design/explain/en/contract/duckdb_engine_transaction.json:15-18; design/theory/commit_visibility.vdmsl:27-33; gherkin/default.json:2114, 2743).",
+          "The derived Gherkin features leak raw VDM-SL syntax into stakeholder scenarios, including 'staged = if c in set dom staged~ then staged~ ++ {c |-> staged~(c) union {f}} else staged~ munion {c |-> {f}}', 'batches = batches~ ++ {stamp |-> mu(batches~(stamp), phase |-> <DurablePhase>)}', and 'commit_visibility`makeSnapshot' (gherkin/default.json:1349, 1975, 2218, 2383, 2494, 2606, 2713).",
+          "The derived behavior witness scenarios in transaction_catalog expose unpruned random-walk traces such as 30-step sequences repeating 'Database session calls “Record key write”' nineteen times before committing a single staged catalog entry (gherkin/default.json:3310-3560, 3846-3930).",
+          "The C4 rendered diagrams present Chinese titles, descriptions, and relationship arrows while all explain overlays and Gherkin outputs are generated exclusively under design/explain/en/ in English (design/structure/duckdb.c4:14-134; renders/index.png; gherkin/default.json:1-30)."
+        ]
+      },
+      "d6ProcessDiscipline": {
+        "score": 4,
+        "maxScore": 5,
+        "rationale": "The bundle maintains strong SSoT toolchain discipline: git protection is active with five commits, generated artifacts in design/.gen/ are fully converged with zero stale errors, check passes with zero errors and zero warnings, structure definitions avoid layout/style hacks or formal vocabulary leaks, and formal VDM/Quint files preserve clean bidirectional isolation without C++ implementation dumps or embedded stakeholder prose (gate-report.json:4-16, 36-43; design/.gen/structure.json:1-267; design/.gen/contract.qnt:1-103). Minor hygiene deductions arise from mixing Chinese C4 text with English formal/explain artifacts, leaving an empty design/.gitkeep file inside a populated design directory, and introducing shadow step-counter variables in Quint behavior modules purely for reachability witnesses (design/structure/duckdb.c4:14-134; design/behavior/commit_atomicity.qnt:21-22; design/behavior/transaction_catalog.qnt:20-22).",
+        "evidence": [
+          "The deterministic toolchain gate confirms gitProtected=true, gitCommitCount=5, genExitCode=0, checkExitCode=0, checkErrorCount=0, checkWarningCount=0, staleGenErrorCount=0, and statusKind='none' (gate-report.json:4-17, 36-43).",
+          "The LikeC4 source file contains zero custom style, autoLayout, rank, dynamic view, or leaked formal-identifier declarations, and all VDM/Quint sources keep concise English technical annotations without source-code paths or deformalized narrative prose (design/structure/duckdb.c4:1-135; design/contract/duckdb.engine.catalog.vdmsl:1-111).",
+          "Minor hygiene slips include the Chinese-versus-English locale split between design/structure/duckdb.c4 and design/explain/en/**, a leftover empty design/.gitkeep file, and witness-only counter variables (recoveries, committedCatalogs, rolledBackCatalogs, dropsStaged) in Quint behavior state (design/behavior/commit_atomicity.qnt:21-22; design/behavior/transaction_catalog.qnt:20-22)."
+        ]
+      }
+    },
+    "totalJudgeScore": 49,
+    "maxJudgeScore": 75,
+    "majorStrengths": [
+      "The structural decomposition anchors DuckDB cleanly without scope inversion and collapses peripheral SQL parsing, planning, optimization, and vectorized execution noise into a single unformalized SQL Query Processor component while isolating Transaction Manager, Catalog, Storage Engine, and DuckLake Extension (design/structure/duckdb.c4:18-58; renders/engineView.png).",
+      "The formal layers exhibit clean top-down separation and zero caller-asserted boolean fudge factors, factoring stateless MVCC snapshot visibility and three QuickCheck-tested algebraic laws into commit_visibility.vdmsl and verifying lakehouse snapshot file-reference safety across VDM and Quint with zero check or replay errors (design/theory/commit_visibility.vdmsl:1-46; design/contract/duckdb.engine.lakehouse.vdmsl:25-88; gate-report.json:7-15).",
+      "The human-written explain overlays cover all 154 required items with zero stale entries and zero banned formal-methods jargon in the explain JSON files, making core safety invariants such as reference-safe lakehouse file deletion and atomic catalog dependency checks immediately understandable (gate-report.json:29-35; design/explain/en/contract/duckdb_engine_lakehouse.json:21-33)."
+    ],
+    "criticalUserFlaws": [
+      "The Transaction Manager stakeholder explanation inverts MVCC snapshot visibility semantics by stating that a committed transaction 'is visible to its snapshot (was still active when the snapshot began)', which directly contradicts commit_visibility.vdmsl and misleads readers on when write-write conflicts occur (design/explain/en/contract/duckdb_engine_transaction.json:15-18; gherkin/default.json:2114, 2743).",
+      "The crash-recovery and checkpoint models miss critical durability hazards: checkpoint() in duckdb.engine.storage.vdmsl is a state-preserving no-op ('post batches = batches~'), and crash in commit_atomicity.qnt preserves in-memory Transaction Manager state ('txn\\' = txn') across process death while wiping uncommitted WAL handoffs, letting committed transactions lose staged storage batches without failing safety checks (design/contract/duckdb.engine.storage.vdmsl:57-60; design/behavior/commit_atomicity.qnt:213-231, 257-260).",
+      "The Catalog contract omits multi-version snapshot visibility altogether (modeling entries as a single unversioned map), and transaction_catalog.qnt artificially pre-filters decideTransaction with catalogStagesValid(t) and empty queues so that concurrent DDL conflicts never occur ('CommitCatalog_Result_CatalogConflictx0') (design/contract/duckdb.engine.catalog.vdmsl:26-32; design/behavior/transaction_catalog.qnt:182-186; gate-report.json:53).",
+      "The bundle surfaces zero @<precisification> variants or legacy trade-offs ('precisificationFiles: 0') while over-claiming structure coverage for external databases, remote endpoints, REST catalogs, and extension trust boundaries (REQ-4, REQ-5, REQ-7, REQ-8, REQ-9) that are absent from duckdb.c4 and renders/deployed.png (gate-report.json:39; design/requirements.md:11-25; design/structure/duckdb.c4:95-107).",
+      "Uncustomized derived Gherkin scenarios leak raw VDM-SL formulas ('staged~ ++ ... munion ...', 'mu(txns~(t), ...)', '<DurablePhase>') and 30-step random-walk traces, while C4 renders use Chinese prose alongside English-only explain and Gherkin outputs (gherkin/default.json:1349, 1975, 2494, 3310-3560; renders/engineView.png)."
+    ],
+    "executiveVerdict": "Artifact-01 delivers a well-structured, toolchain-clean SSoT baseline (49/75 across D2–D6) that properly anchors the DuckDB monolith, collapses query-processing noise, avoids caller-asserted boolean fudge factors, and captures real MVCC write-conflict and DuckLake file-lifecycle invariants. Its primary architectural and stakeholder limitations are an unversioned Catalog contract with artificially suppressed DDL conflicts, a no-op checkpoint specification paired with an unrealistic crash transition that retains in-memory transaction state across process crashes, missing deployment trust boundaries and external context systems, zero surfaced design precisifications, raw VDM-SL formula leakage in derived Gherkin scenarios, a Chinese-versus-English cross-layer language split, and a direct semantic inversion in the stakeholder explanation of MVCC commit visibility.",
+    "telemetry": {
+      "sessionId": "0b91181a-95f6-458a-8a78-3a71443ee6a0",
+      "wallMs": 427738,
+      "startupMs": 0,
+      "turns": 1,
+      "toolCallsCount": 42,
+      "llmCalls": 1,
+      "httpErrors": 0,
+      "inputTokens": 173165,
+      "outputTokens": 30707,
+      "cacheReadTokens": 485857,
+      "cacheCreationTokens": 0,
+      "reasoningTokens": 22551,
+      "costUsd": null,
+      "avgTtftMs": null,
+      "observedModels": [
+        "gemini-4-carbon-high"
+      ],
+      "observedEfforts": [
+        "high"
+      ],
+      "subagentInvocations": 0
+    }
+  },
+  {
+    "schemaVersion": 1,
     "evalId": "deepseek-v41flash-low-20270102__artifact-01__judge-omp-deepseek-v4-1-flash-low",
     "artifactAnonId": "artifact-01",
     "targetId": "duckdb",
@@ -210,13 +413,13 @@
   },
   {
     "schemaVersion": 1,
-    "evalId": "deepseek-v41flash-low-20270102__artifact-01__judge-omp-opus-5-6-high",
+    "evalId": "deepseek-v41flash-low-20270102__artifact-01__judge-omp-opus-5-5-high",
     "artifactAnonId": "artifact-01",
     "targetId": "duckdb",
     "producerRunId": "deepseek-v41flash-low-20270102__duckdb__omp-deepseek-v4-1-flash-low",
     "producerCandidateId": "omp-deepseek-v4-1-flash-low",
-    "judgeCandidateId": "omp-opus-5-6-high",
-    "evaluatedAt": "2027-01-01T21:12:22.418Z",
+    "judgeCandidateId": "omp-opus-5-5-high",
+    "evaluatedAt": "2027-01-02T15:54:10.575Z",
     "runDate": "2027-01-01",
     "skillVersion": {
       "skillVersionId": "skill-1a1622d-afa4b688-431a04da",
@@ -317,311 +520,106 @@
       "d2ArchitectureSignal": {
         "score": 15,
         "maxScore": 20,
-        "rationale": "DuckDB is correctly anchored as the primary system, with no scope inversion. The monolith is opened into five real responsibility areas: SQL Query Processor, Transaction Manager, Catalog, Storage Engine and DuckLake Extension. Parser, optimizer and vectorized execution stay collapsed into one component, and file formats, CLI and bindings get no boxes. The views are sparse, readable on their own, and use specific verb labels. Points are lost for four reasons. (1) Deployment separates only the application host from one generic 'Optional Lakehouse Storage' host. The SQL metadata catalog and the object store are merged there, although the model's own technology labels allow a local DuckDB/SQLite catalog or local disk. (2) REQ-7 and REQ-8 (native extension code, no internal privilege boundary) are allocated to structure, but no view shows a trust boundary or the absence of one. (3) The structure shows no attached external databases, remote file endpoints, general extension mechanism or separate REST catalog service, although REQ-4, 5, 6 and 9 claim structural coverage. (4) The layout has small defects: truncated store names and technologies, an edge running through the lakehouse node description, a very tall component view, and a PostgreSQL icon on a catalog that supports several backends.",
+        "rationale": "DuckDB is correctly set as the primary system, with no scope inversion. The monolith opens into one 'DuckDB Engine' container. That container splits into four components along real responsibility lines (Transaction Manager, Catalog, Storage Engine, DuckLake Extension), all tagged #contract. The noisy parts of the engine (parser, binder, optimizer, vectorized execution) are folded into a single 'SQL Query Processor' component, and the extension, CSV and Parquet machinery is never broken out. This is good restraint. Stores are modelled correctly: the single database file, the DuckLake metadata catalog and the lakehouse data files. Arrow labels are verb phrases and the PNGs read on their own. Weaknesses: (1) the deployment view shows two hosts, but it never shows a trust or privilege boundary, even though REQ-8's embedded trust model and the REQ-7 native-extension security model are exactly what it should show. (2) The lakehouse catalog (which may be PostgreSQL, SQLite or REST) and object storage are placed on one shared 'Optional Lakehouse Storage' host. (3) The user has two redundant arrows, to the system and to the engine. (4) engineView is very tall (1840x4176), and crossing edges from the Query Processor to every component add clutter.",
         "evidence": [
-          "design/structure/duckdb.c4: `duckdb = system 'DuckDB'` contains one `engine` container, three stores and five components; only transaction, catalog, storage and lakehouse carry `#contract`",
-          "renders/engineView.png: 'Core engine' and 'Optional extension' groups with specific verb arrows such as '协调附加湖仓事务的提交与回滚' and '发布并读取湖仓元数据快照'",
-          "renders/deployed.png: only 'Embedded Application Host' and 'Optional Lakehouse Storage'; both lakehouse stores share one host, and the data-file edge crosses that host's description text",
-          "renders/duckdbView.png: truncated labels 'DuckLake Metadata Catal...' and 'Parquet data files on loc...'; PostgreSQL icon on a store whose technology is 'DuckDB, PostgreSQL, SQLite, Quack, or REST'",
-          "design/requirements.md REQ-5 and REQ-9 are tagged 'structure, code', but duckdb.c4 has no attached-database element, and REST appears only inside a technology string"
+          "design/structure/duckdb.c4: query = component 'SQL Query Processor' '解析、绑定与优化 SQL，驱动向量化执行' (parser/optimizer/vectorized collapsed)",
+          "design/structure/duckdb.c4: transaction/catalog/storage/lakehouse components tagged #contract; lakehouse in group 'Optional extension'",
+          "renders/deployed.png: two hosts 'Embedded Application Host' and 'Optional Lakehouse Storage'; no trust-boundary annotation",
+          "design/structure/duckdb.c4: both 'user -> duckdb' and 'user -> duckdb.engine' declared",
+          "renders/engineView.png: tall single-column layout with long crossing edges from SQL Query Processor",
+          "renders/index.png and renders/duckdbView.png: clean context and container views with verb labels such as '读写数据库状态、检查点与恢复日志'"
         ]
       },
       "d3HazardAndRestraint": {
-        "score": 12,
+        "score": 13,
         "maxScore": 20,
-        "rationale": "The formalized areas are well chosen: snapshot visibility, write-write conflict, staged versus durable batches, transactional catalog changes, and lakehouse snapshot and file lifecycle. Visibility is a small shared theory, commit decisions are computed from state rather than supplied by callers, and there is no SQL, lock or codec leakage. Several central hazards are nevertheless thin or missing. Most seriously, `commitTxn` reports acceptance before the batch is durable. `crash` then clears `toPersist`, and `recover` drops the still-staged batch. An acknowledged commit can therefore lose its data, and no invariant detects this because only the direction 'durable implies committed' is checked. Aborting a transaction that has a staged batch does not queue the batch for discard. Checkpoint is a pure no-op, so checkpoint/WAL interaction and torn checkpoints are not examined. The catalog keeps only one current entry map, so the 'multi-version catalog' is not modelled. The catalog flow's `catalogStagesValid` guard, combined with the empty-queue requirement, prevents a catalog conflict from arising after transaction commit, which hides that failure case. The lakehouse flow has no crash and no competing-snapshot conflict. Several catalog witnesses only show that an item was staged or queued.",
+        "rationale": "The design formalizes the right loci and stops there. A shared theory module (commit_visibility) defines snapshot visibility, and its laws are genuine: active writers stay hidden, versions at or past the boundary stay hidden, visibility is monotone. The transaction contract has a real first-committer-wins write-write conflict check. The catalog contract protects DDL dependency integrity (a drop cannot leave a dependent entry dangling). The storage contract separates staged from durable batches and discards staged batches on recovery. The lakehouse contract protects snapshot publication and garbage-collection safety of data files. There is no CRUD, codec or UI overmodelling, no fudge-factor booleans, and reachability witnesses are present. Fidelity has clear gaps, though. (1) The storage checkpoint is a no-op (post batches = batches~), and the WAL and the checkpoint file are merged into one DurablePhase, so the core checkpoint/WAL hazard is never modelled. (2) In commit_atomicity, commit is decided before persistence. A crash clears toPersist, and recover then drops the committed transaction's staged batch. The model therefore allows a commit that was acknowledged but not durable, and no invariant catches it: durableOnlyCommitted checks only one direction. (3) Crash keeps transactions that were active before the crash marked active (txn' = txn). (4) The catalog is not multi-version: entries are not tied to snapshots, so 'multi-version catalog' is not formalized. (5) In transaction_catalog, the guard catalogStagesValid(t) on decideTransaction plus serialised settlement means a catalog conflict can never happen after a transaction commit. That hides the torn-commit hazard instead of testing it. (6) The lakehouse invariant referencedFilesPresent holds trivially, because the removeFile precondition already forbids removing a referenced file. retireSnapshot has no guard for time travel or active readers, and vacuum/expiry retention is not modelled.",
         "evidence": [
-          "design/behavior/commit_atomicity.qnt: `commitTxn` sets committed status and adds to `toPersist`; `crash` sets `toPersist' = Set()`; `restart` applies `St::recover`, which filters out StagedPhase; `safety` has no committed-implies-durable or recoverable property",
-          "design/behavior/commit_atomicity.qnt `abortTxn`: `toDiscard' = toDiscard`, so an aborted transaction's staged batch is never queued for discard",
-          "design/contract/duckdb.engine.storage.vdmsl `checkpoint`: `post batches = batches~`",
-          "design/contract/duckdb.engine.catalog.vdmsl: `entries : map EntryId to set of EntryId`, with no version stamp or snapshot, despite the header 'Multi-version catalog metadata source of truth'",
-          "design/behavior/transaction_catalog.qnt `decideTransaction`: requires `toCommitCatalog.size() == 0`, `toRollbackCatalog.size() == 0` and `catalogStagesValid(t)`",
-          "Positive: design/contract/duckdb.engine.transaction.vdmsl `canCommit` derives conflicts from snapshots and write sets; design/contract/duckdb.engine.lakehouse.vdmsl `removeFile` refuses files referenced by live snapshots or staged commits"
+          "design/theory/commit_visibility.vdmsl: visible(txnStamp, snap) == txnStamp < snap.boundary and txnStamp not in set snap.active; law_activeHidden/law_boundaryHidden/law_monotone",
+          "design/contract/duckdb.engine.transaction.vdmsl: canCommit checks committed writers not visible to the snapshot with overlapping rows",
+          "design/contract/duckdb.engine.storage.vdmsl: checkpoint() post batches = batches~ (no-op); BatchPhase = <StagedPhase> | <DurablePhase>",
+          "design/behavior/commit_atomicity.qnt: action crash sets toPersist' = Set() and txn' = txn; only durableOnlyCommitted (durable => committed) asserted, not committed => durable",
+          "design/behavior/transaction_catalog.qnt: decideTransaction guarded by catalogStagesValid(t) and toCommitCatalog.size() == 0",
+          "design/contract/duckdb.engine.lakehouse.vdmsl: removeFile pre already excludes referenced files; retireSnapshot pre only 's in set dom snapshots'",
+          "design/behavior/transaction_lakehouse.qnt: publishedOnlyCommitted, stagedTracked, handoffBacked invariants; witnessAbandonedStaged"
         ]
       },
       "d4AmbiguityHonesty": {
-        "score": 5,
+        "score": 7,
         "maxScore": 15,
-        "rationale": "Each contract states where its precision stops, and opaque identifiers avoid some false detail. Beyond that, the bundle surfaces almost no open decisions. It has no precisification variants, no candidate legacy invariants and no questions for a human reviewer. Significant choices are fixed silently: one numeric stamp assigned at begin serves as both transaction and version order, conflicts are detected only at commit, and checkpoint has no observable effect. What happens when a local commit succeeds but lakehouse publication fails is not raised as a question, nor are retention and vacuum policy. Traceability is readable and splits REQ-1 and REQ-3 by phrase, but some tags overclaim. 'Multi-version catalog' points to a single-version contract. 'Time travel' points to contract and behavior that contain no historical read. REQ-4 to REQ-9 are broadly assigned to structure although most of their content is not visible there.",
+        "rationale": "Requirements traceability is partly honest. REQ-2 and REQ-4 to REQ-9 (file formats, attach, extensions, security model, REST API) are routed to 'structure, code' instead of getting fake contracts, and REQ-1 is traced phrase by phrase. Each contract header says where its precision stops, for example 'Precision stops at snapshot visibility and write-conflict decisions; row values, lock strategy and storage layout remain opaque'. Beyond that, the ambiguities typical of this domain are never surfaced. There are no @precisification files (precisificationFiles: 0) and no candidate legacy invariants. Nothing is recorded about row-level versus table-level conflict granularity, checkpoint triggering and WAL truncation policy, vacuum/GC retention, DuckLake concurrent-writer conflict semantics, or whether a commit is durable on acknowledgement. Instead, design guesses are silently hard-coded: checkpoint as a no-op, commit decided before persistence. Some claims in requirements.md are not backed by the contracts: 'multi-version catalog': contract, and 'snapshots, and time travel': contract, behavior. Nearly every operation is tagged 'REQ-1', which is close to vacuous tagging.",
         "evidence": [
-          "gate-report.json: `precisificationFiles: 0`, `requirementsCount: 9`",
-          "design/requirements.md REQ-1: '\"multi-version catalog\": contract', versus the single `entries` map in design/contract/duckdb.engine.catalog.vdmsl",
-          "design/requirements.md REQ-3: 'ACID transactions, snapshots, and time travel: contract, behavior', but duckdb_engine_lakehouse exports only writeStaged, publish, abandonStaged, retireSnapshot and removeFile",
-          "design/requirements.md REQ-7 and REQ-8 are tagged 'all: structure, code', with no extension-signing or privilege statement in design/structure/duckdb.c4",
-          "design/contract/duckdb.engine.transaction.vdmsl: 'Precision stops at snapshot visibility and write-conflict decisions; row values, lock strategy and storage layout remain opaque', which is useful scoping but names no unresolved alternatives"
+          "design/requirements.md: REQ-2 and REQ-4 to REQ-9 '- all: structure, code'",
+          "design/requirements.md: REQ-1 '\"multi-version catalog\": contract' while design/contract/duckdb.engine.catalog.vdmsl has no snapshot-scoped entry versions",
+          "design/requirements.md: REQ-3 '\"still providing ACID transactions, snapshots, and time travel\": contract, behavior' while no time-travel read exists in duckdb.engine.lakehouse.vdmsl",
+          "gate-report.json counts.precisificationFiles: 0",
+          "design/contract/duckdb.engine.storage.vdmsl header: 'block layout, compression and checkpoint mechanics remain opaque'",
+          "design/contract/*.vdmsl: every operation comment prefixed '-- REQ-1:'"
         ]
       },
       "d5StakeholderClarity": {
-        "score": 9,
+        "score": 10,
         "maxScore": 15,
-        "rationale": "The explain layer is complete, fresh and mostly clear English. Module summaries and concerns tell a non-specialist what could go wrong, and the storage and lakehouse entries are especially approachable. One central explanation is wrong, however. The transaction `canCommit` text says a visible transaction 'was still active when the snapshot began', while the formal rule says active writers are not visible. This reverses the key conflict rule for a reader. The storage concern and the commit flow summary also give no warning that an accepted commit can be lost before persistence. The Gherkin is much weaker than the overlays. It exposes function signatures, nested lookup tables, raw variables and `mk_StagedAction`. Key scenarios run to around 30 random steps with repeated key writes, and some published traces skip step numbers. Structure text is Chinese while explanations and Gherkin are English, which adds friction for a single audience.",
+        "rationale": "The explain overlays are complete (154 fresh entries, 0 stale, 0 missing, 0 jargon hits) and mostly read as plain business language. Examples: 'Durable batches belong only to committed transactions' and 'files are deleted only when nothing references them'. Module 'concern' lines state each hazard clearly. There are faithfulness problems, though. The canCommit explanation reverses the meaning: it says committed transactions that are 'visible to its snapshot (was still active when the snapshot began)', but visible actually means NOT active. Stamp is called a 'Commit stamp', yet the theory assigns it when the transaction begins. The derived Gherkin for laws is stiff and leaks code signatures, for example 'Given any input that fits law_activeHidden(Commit stamp txnStamp, Query snapshot snap) → yes/no' followed by 'automated check result: sampled checks passed'. The C4 diagrams are written in Chinese while explain and Gherkin are in English, which makes the stakeholder layer inconsistent. The explain text also never mentions the durability gap or the no-op checkpoint, so a PM could believe WAL and checkpoint are protected when the model does not protect them.",
         "evidence": [
-          "design/explain/en/contract/duckdb_engine_transaction.json `fn:canCommit`: 'either is visible to its snapshot (was still active when the snapshot began)', contradicting design/theory/commit_visibility.vdmsl `visible`: `txnStamp not in set snap.active`",
-          "gate-report.json explainSummary: fresh 154, stale 0, missing 0, jargonHits 0; this automated result does not catch the semantic reversal",
-          "gherkin/default.json, stageCreate forbidden outcome: 'adds or updates t → changesOf(t, ...) with entries e → mk_StagedAction(“Create entry”, deps)'",
-          "gherkin/default.json, 'Catalog changes rolled back after abort': 31 steps, mostly repeated 'Record key write' calls",
-          "gherkin/default.json, 'Published lakehouse snapshot': the visible steps jump from 3 to 11 to 13",
-          "Positive: design/explain/en/contract/duckdb_engine_lakehouse.json module summary: 'files are deleted only when nothing references them'"
+          "gate-report.json explainSummary: fresh 154, stale 0, missing 0, jargonHits 0",
+          "design/explain/en/contract/duckdb_engine_transaction.json fn:canCommit: 'either is visible to its snapshot (was still active when the snapshot began)' contradicts commit_visibility.visible",
+          "design/explain/en/theory/commit_visibility.json type:Stamp: title 'Commit stamp' but 'assigned to a transaction when it starts'",
+          "gherkin/default.json law:law_activeHidden steps: 'any input that fits law_activeHidden(Commit stamp txnStamp, Query snapshot snap) → yes/no'",
+          "design/explain/en/behavior/commit_atomicity.json action:runCheckpoint: 'stored batches and their phases stay unchanged' (accurately describes the empty checkpoint, but never calls out the gap)",
+          "design/structure/duckdb.c4 descriptions written in Chinese, e.g. '管理事务快照、MVCC 可见性与提交、回滚的原子事务边界'"
         ]
       },
       "d6ProcessDiscipline": {
         "score": 4,
         "maxScore": 5,
-        "rationale": "The bundle is tidy. Files are separated by layer, generated output is confined to `.gen`, and no process notes or state files sit in `design/`. The gate reports no errors, warnings, stale output or dead actions. Comments in the formal files are short and relevant, with no source paths or implementation transcription. The remaining slips are minor: near-identical transaction transition logic is copied into all three behavior files, some indentation is inconsistent, and the generated behavior titles and comments mix the design's language conventions with the Chinese structure text.",
+        "rationale": "The toolchain hygiene is clean. The check verdict is PASS with 0 errors and 0 warnings, there are no dead actions, no stale .gen entries and no replay errors, and .gen/contract.qnt and .gen/structure.json have converged. The repository is git-protected with 5 commits, and design/ contains no process-state files (only a .gitkeep). The formal files contain no implementation leakage such as SQL columns, locks or HTTP codes, and @hazard/@contracts headers are used correctly. Minor slips: the three behavior modules each copy the full transaction state-transition function verbatim (txnAfter), and the behavior layer relies heavily on bookkeeping variables (toPersist, toDiscard, toCommitCatalog, bindings). The gherkin output also exposes an absolute host path in designDir.",
         "evidence": [
-          "gate-report.json: checkVerdict PASS, checkErrorCount 0, checkWarningCount 0, deadActionErrorCount 0, staleGenErrorCount 0, gitCommitCount 5",
-          "The design/ tree contains only .gitkeep, requirements.md, .gen, explain, structure, theory, contract and behavior",
-          "The `txnAfter` definition is repeated in commit_atomicity.qnt, transaction_catalog.qnt and transaction_lakehouse.qnt",
-          "design/behavior/transaction_catalog.qnt: misaligned `committedCatalogs' = committedCatalogs` lines in several actions"
+          "gate-report.json: checkVerdict PASS, checkErrorCount 0, checkWarningCount 0, deadActionErrorCount 0, staleGenErrorCount 0, replayErrorCount 0, gitProtected true, gitCommitCount 5",
+          "design/.gen/contract.qnt and design/.gen/structure.json present; statusKind 'none'",
+          "design/behavior/commit_atomicity.qnt, transaction_catalog.qnt, transaction_lakehouse.qnt: identical txnAfter bodies",
+          "gherkin/default.json designDir: '/Users/.../artifacts/artifact-01/design'"
         ]
       }
     },
-    "totalJudgeScore": 45,
+    "totalJudgeScore": 49,
     "maxJudgeScore": 75,
     "majorStrengths": [
-      "The system boundary is correct and the monolith is split into a small set of meaningful responsibilities, with peripheral query-engine detail collapsed.",
-      "Formal effort goes to relevant areas: snapshot visibility, write conflicts, durability, catalog dependencies and lakehouse file safety.",
-      "Commit, publish and cleanup decisions are derived from modelled state rather than from caller-supplied approval flags.",
-      "The lakehouse contract clearly protects files referenced by live snapshots or staged commits from deletion.",
-      "Explain coverage is complete, and most module summaries and concerns are understandable without formal training."
+      "The boundary between core and noise is clean. Parser, binder, optimizer and vectorized execution are folded into one SQL Query Processor, while Transaction, Catalog, Storage and DuckLake are the only components with formal contracts.",
+      "A shared theory module for snapshot visibility, with laws that are actually valid (active writers hidden, boundary hidden, monotone visibility), is reused by the transaction and storage contracts.",
+      "Transaction commits check for real write-write conflicts (first committer wins), and the conflictFreeCommits invariant plus a conflict-rejected witness exercise that check.",
+      "The DuckLake contract covers snapshot publication, rejection of duplicate publishes, and file garbage collection that respects references, and the behavior module checks that only committed transactions publish.",
+      "The toolchain gate is fully green: PASS, fully fresh explain overlays, zero jargon hits, and 8 derived Gherkin features."
     ],
     "criticalUserFlaws": [
-      "The crash model allows an accepted commit to lose its staged data before persistence, and no safety rule exposes or discusses this durability gap.",
-      "The plain-language explanation of transaction commit reverses the meaning of snapshot visibility, misleading readers about the core conflict rule.",
-      "The claimed multi-version catalog and time travel are not modelled, so requirement traceability overstates coverage.",
-      "No legacy ambiguity or design trade-off is presented for human decision, including checkpoint behaviour, retention and partial failure between local commit and lakehouse publication.",
-      "Gherkin scenarios are often long random traces or near-code expressions that a product stakeholder would struggle to use."
+      "Checkpoint is an empty operation, and the WAL and the checkpoint file are merged into one 'durable' phase. The checkpoint/WAL recovery hazard, a central risk in this domain, is not actually modelled.",
+      "The commit_atomicity model lets a transaction be acknowledged as committed while its batch is still only staged. A crash then clears the persist queue and recovery drops the batch, so committed data can be lost, and no invariant checks 'committed implies durable'.",
+      "The 'multi-version catalog' and 'time travel' requirements are claimed in the traceability but not formalized. Catalog entries are not versioned per snapshot, and snapshot retirement has no guard for readers or retention.",
+      "In transaction_catalog, a precondition guard makes a catalog conflict after a transaction commit impossible. This hides the torn-commit hazard instead of testing it.",
+      "No ambiguities are raised for human decision. There are no precisification variants and nothing on vacuum or GC retention, conflict granularity, or checkpoint policy.",
+      "The canCommit explanation reverses the visibility rule ('visible … was still active'), and 'Commit stamp' actually means the begin stamp. Both mislead non-formal readers."
     ],
-    "executiveVerdict": "This is a clean, well-scoped architecture bundle with sensible formalization targets and readable diagrams. It is a solid starting point but not yet a dependable decision document. Passing gates conceal a missing guarantee for acknowledged commits, a reversed explanation of visibility, and overstated coverage of multi-version catalog and time travel. Before stakeholders rely on it, the authors should fix the durability model and the incorrect explanation, correct the traceability claims, and surface the unresolved recovery and lakehouse trade-offs explicitly.",
+    "executiveVerdict": "A well-scoped, tidy, gate-green SSoT bundle. The C4 structure is good, peripheral noise is collapsed with discipline, and the formal focus falls on the right loci: MVCC visibility, write conflicts, catalog dependencies, staged-versus-durable storage, and DuckLake snapshot/GC. Model fidelity breaks down where this domain matters most. Checkpoint is empty, WAL and checkpoint are merged, the model allows durability loss for committed transactions, the catalog is not multi-version, and one key cross-component hazard is ruled out by a guard instead of being tested. Legacy trade-offs are never raised for a human to decide, and the stakeholder layer is mostly readable but contains one reversed explanation and stiff, signature-laden Gherkin. Solid at the architecture level, moderate in hazard fidelity, and weak on surfacing ambiguity.",
     "telemetry": {
-      "sessionId": "01a2d317-9af4-7716-8aa6-9199bf6ad762",
-      "wallMs": 77990,
-      "startupMs": 2,
-      "turns": 5,
-      "toolCallsCount": 38,
-      "llmCalls": 5,
+      "sessionId": "01a2d71a-1010-7662-be59-760754ad149b",
+      "wallMs": 116603,
+      "startupMs": 10,
+      "turns": 9,
+      "toolCallsCount": 25,
+      "llmCalls": 9,
       "httpErrors": 0,
-      "inputTokens": 10,
-      "outputTokens": 8641,
-      "cacheReadTokens": 248987,
-      "cacheCreationTokens": 119237,
+      "inputTokens": 18,
+      "outputTokens": 11123,
+      "cacheReadTokens": 438577,
+      "cacheCreationTokens": 55038,
       "reasoningTokens": 0,
-      "costUsd": 0.818842,
-      "avgTtftMs": 3174.4,
+      "costUsd": 0.585437,
+      "avgTtftMs": 2605.6,
       "observedModels": [
-        "claude-opus-5-6"
+        "claude-opus-5-5"
       ],
       "observedEfforts": [
         "high"
-      ],
-      "subagentInvocations": 0
-    }
-  },
-  {
-    "schemaVersion": 1,
-    "evalId": "deepseek-v41flash-low-20270102__artifact-01__judge-omp-sonnet-5-6-low",
-    "artifactAnonId": "artifact-01",
-    "targetId": "duckdb",
-    "producerRunId": "deepseek-v41flash-low-20270102__duckdb__omp-deepseek-v4-1-flash-low",
-    "producerCandidateId": "omp-deepseek-v4-1-flash-low",
-    "judgeCandidateId": "omp-sonnet-5-6-low",
-    "evaluatedAt": "2027-01-01T21:12:10.182Z",
-    "runDate": "2027-01-01",
-    "skillVersion": {
-      "skillVersionId": "skill-1a1622d-afa4b688-431a04da",
-      "capturedAt": "2027-01-01T19:34:19.937Z",
-      "repoCommit": "b57add7535fd884760b0ac056c9c5da9420ea8f6",
-      "skillsLastCommit": "1a1622d390a52cebf25d01ea418f520e84d83a4a",
-      "repoSkillsTreeSha": "5c28a5acb1b9be921d83eb61906c8ae857b9eec8",
-      "installedSkillsDir": "/Users/mouriya/.agents/skills",
-      "installedMarkdownHash": "afa4b6883901e8cf5f3e4b771e2aa9202f53ea5732f3f85d0f7540bf94c2eed4",
-      "installedMarkdownCount": 41,
-      "programSha256": "431a04da4efba24365556115820181ec2186d6eb9d3840a2fd63e73964982209",
-      "repoMatchesInstalled": false,
-      "driftedFiles": [
-        "ssot-agents/SKILL.md",
-        "ssot-align/SKILL.md",
-        "ssot-c4/SKILL.md",
-        "ssot-iterate/SKILL.md",
-        "ssot-judge/SKILL.md",
-        "ssot-migrate/SKILL.md",
-        "ssot-present/SKILL.md",
-        "ssot-quint/SKILL.md",
-        "ssot-requirement/SKILL.md",
-        "ssot-vdm/SKILL.md",
-        "ssot-vdm/references/vdm/messages.md",
-        "ssot-vdm/references/vdm/vdmj-user-guide.md",
-        "ssot-verify-behavior/SKILL.md",
-        "ssot-verify-contract/SKILL.md",
-        "ssot-verify-structure/SKILL.md",
-        "ssot-verify-theory/SKILL.md",
-        "ssot-write-behavior/SKILL.md",
-        "ssot-write-contract/SKILL.md",
-        "ssot-write-deploy/SKILL.md",
-        "ssot-write-level/SKILL.md",
-        "ssot-write-theory/SKILL.md",
-        "ssot/SKILL.md",
-        "ssot/agents/ssot-hotspot.md",
-        "ssot/agents/ssot-presenter.md",
-        "ssot/agents/ssot-reader.md",
-        "ssot/agents/ssot-reviewer.md",
-        "ssot/references/cli-reference.md",
-        "ssot/references/example/README.md",
-        "ssot/references/example/design/requirements.md",
-        "ssot/references/glossary.md",
-        "ssot/references/orchestration.md",
-        "ssot/references/readings.md",
-        "ssot/references/serve-and-explain.md",
-        "ssot/references/setup.md",
-        "ssot/references/sources.md",
-        "ssot/references/theory-rationale.md"
-      ],
-      "fileHashes": {
-        "ssot-agents/SKILL.md": "07d979b5ccf633d4",
-        "ssot-align/SKILL.md": "99545c7169138dc8",
-        "ssot-c4/SKILL.md": "9430397ca7e6838b",
-        "ssot-iterate/SKILL.md": "f3f3634ebfd7b784",
-        "ssot-judge/SKILL.md": "61ccc3bfd12bd8cb",
-        "ssot-migrate/SKILL.md": "1717bca5841cd134",
-        "ssot-present/SKILL.md": "c8649d9abe619d09",
-        "ssot-quint/SKILL.md": "c0631d1f16b7f4ca",
-        "ssot-requirement/SKILL.md": "3e39e09f98cfce5a",
-        "ssot-vdm/SKILL.md": "21d915e82b276dea",
-        "ssot-vdm/references/vdm/README.md": "728c11ce1deaef2a",
-        "ssot-vdm/references/vdm/external-formats.md": "cc80c117189f5b3e",
-        "ssot-vdm/references/vdm/language-manual.md": "97687e2d1ab9408e",
-        "ssot-vdm/references/vdm/messages.md": "865131eecbd96e7d",
-        "ssot-vdm/references/vdm/operators.md": "c2ffaedc65b17dd2",
-        "ssot-vdm/references/vdm/quickcheck.md": "d84b10c1190c247c",
-        "ssot-vdm/references/vdm/vdmj-user-guide.md": "859bfdc7de58e41c",
-        "ssot-verify-behavior/SKILL.md": "47d04399392c66d2",
-        "ssot-verify-contract/SKILL.md": "7138125bae072141",
-        "ssot-verify-structure/SKILL.md": "5d6c6fe49af2fcfb",
-        "ssot-verify-theory/SKILL.md": "6ee001d13c2e2013",
-        "ssot-write-behavior/SKILL.md": "3036538c3159f8da",
-        "ssot-write-contract/SKILL.md": "3aafedf795e690ca",
-        "ssot-write-deploy/SKILL.md": "f3749d2115e71d19",
-        "ssot-write-level/SKILL.md": "0bea4be1dfed55d3",
-        "ssot-write-theory/SKILL.md": "ce37b3c04c1f3abb",
-        "ssot/SKILL.md": "debfc5b8f12f6d0c",
-        "ssot/agents/ssot-hotspot.md": "060534b7161252c8",
-        "ssot/agents/ssot-presenter.md": "7dc26bee50ad2bed",
-        "ssot/agents/ssot-reader.md": "7b6f526fc462eb63",
-        "ssot/agents/ssot-reviewer.md": "c18b3e0063a4542b",
-        "ssot/references/cli-reference.md": "44b8e3c3a2a60701",
-        "ssot/references/example/README.md": "d1d6666119d31d05",
-        "ssot/references/example/design/requirements.md": "c81583273c2315b2",
-        "ssot/references/glossary.md": "b62a4aaa2589127c",
-        "ssot/references/orchestration.md": "ffe9990227400d4e",
-        "ssot/references/readings.md": "32de255c249192fb",
-        "ssot/references/serve-and-explain.md": "646ef04d15054567",
-        "ssot/references/setup.md": "ecda75f647454821",
-        "ssot/references/sources.md": "fbf51af10fa5250c",
-        "ssot/references/theory-rationale.md": "24a6c8f965d81f35"
-      }
-    },
-    "status": "completed",
-    "error": null,
-    "dimensions": {
-      "d2ArchitectureSignal": {
-        "score": 14,
-        "maxScore": 20,
-        "rationale": "DuckDB is the anchored primary system, and the engine is expanded into sensible responsibility blocks: Transaction Manager, Catalog, Storage Engine, DuckLake Extension and one Query Processor. Parser, binder, optimizer and vectorized execution are all collapsed into the Query Processor, and arrows carry readable verb labels.\n\nThe weaknesses are in scoping and trust boundaries:\n- The DuckLake metadata catalog (possibly PostgreSQL or REST) and the S3-capable data files are drawn inside the DuckDB system boundary, although they are externally operated stores.\n- The embedding application has no model element, even though the system is in-process.\n- Deployment shows two plain hosts with no privilege or trust boundary.\n- The lakehouse host is described as a separate storage service, while the store technology also allows local disk.\n- The component render is very tall with long detouring edges and needs zooming.\n- Both user->engine and user->engine.query are declared.",
-        "evidence": [
-          "design/structure/duckdb.c4: `lakehouseCatalog = store 'DuckLake Metadata Catalog'` and `lakehouseData` are nested inside `duckdb = system 'DuckDB'`",
-          "renders/duckdbView.png: all three stores sit inside the 'DuckDB 系统' boundary",
-          "renders/deployed.png: only 'Embedded Application Host' and 'Optional Lakehouse Storage', both generic 'host'",
-          "renders/engineView.png: 1840x4176 layout with long edges from SQL Query Processor and Transaction Manager to DuckLake Extension",
-          "design/structure/duckdb.c4 view `engineView`: query component description '解析、绑定与优化 SQL，驱动向量化执行'"
-        ]
-      },
-      "d3HazardAndRestraint": {
-        "score": 8,
-        "maxScore": 20,
-        "rationale": "The right areas were chosen (snapshot visibility, write conflicts, catalog staging, WAL and recovery, lakehouse publication), with good restraint and no parser or codec modelling. The central guarantees are weak or wrong.\n\n- **Committed data can be lost.** `commitTxn` marks the transaction committed before its batch is durable. `crash` then clears `toPersist` but keeps the committed status, and `recover` drops the staged batch.\n- **No invariant catches it.** The safety property checks only 'durable implies committed', never 'committed implies durable'.\n- **Crash is incomplete.** Active transactions survive a crash and can still commit.\n- **Checkpoint is a no-op** (`batches = batches~`).\n- **The catalog is not multi-version.** It holds one committed map, and two concurrent drops of the same entry can both be accepted.\n- **The catalog race is guarded away.** `decideTransaction` requires empty handoff queues and pre-validates catalog stages, which the contracts do not enforce. The catalog conflict branch and the publish rejection branch are never exercised.\n- **Aborted writes can be visible.** `visible` treats an aborted writer's stamp as visible to later snapshots.\n- **Lakehouse hazards are thin.** There is no snapshot ordering, concurrent-commit conflict or time travel.",
-        "evidence": [
-          "behavior/commit_atomicity.qnt: `action crash` sets `toPersist' = Set()` and `txn' = txn`; `restart` applies `St::recover`",
-          "behavior/commit_atomicity.qnt: `durableOnlyCommitted` is the only durability-related invariant",
-          "contract/duckdb.engine.storage.vdmsl: `checkpoint() ... post batches = batches~`",
-          "contract/duckdb.engine.catalog.vdmsl: state `entries : map EntryId to set of EntryId`, with no versions",
-          "behavior/transaction_catalog.qnt `decideTransaction`: `toCommitCatalog.size() == 0, toRollbackCatalog.size() == 0, catalogStagesValid(t)`",
-          "gate-report.json: `CommitCatalog_Result_CatalogConflictx0`, `Publish_Result_PublishRejectedx0`",
-          "theory/commit_visibility.vdmsl: `txnStamp < snap.boundary and txnStamp not in set snap.active`"
-        ]
-      },
-      "d4AmbiguityHonesty": {
-        "score": 4,
-        "maxScore": 15,
-        "rationale": "Nothing is surfaced for a human to decide. There are no precisification variants, candidate legacy invariants, or underspecified or vague markers. Real trade-offs are settled silently or ignored: commit versus WAL durability ordering, checkpoint with concurrent writers, vacuum and garbage collection, DDL write-write conflicts, and atomicity between local and DuckLake commits. The only scope notes are brief 'remain opaque' header comments.\n\nTraceability is largely vacuous. REQ-1 restates the whole system description and tags nearly every operation. 'Multi-version catalog' is claimed as covered by a contract that has no versions. 'Time travel' is claimed for contract and behavior but is not modelled. REQ-4 to REQ-9 are marked 'all: structure, code', yet the structure barely or never shows attaching other databases, extension signing, the trust model or the REST API.",
-        "evidence": [
-          "gate-report.json: `\"precisificationFiles\": 0`",
-          "design/requirements.md: '\"multi-version catalog\": contract'",
-          "design/requirements.md REQ-3: '\"still providing ACID transactions, snapshots, and time travel\": contract, behavior'",
-          "design/requirements.md REQ-7, REQ-8, REQ-9: 'all: structure, code', with no matching elements in duckdb.c4",
-          "contract/*.vdmsl: almost every operation is commented `-- REQ-1`"
-        ]
-      },
-      "d5StakeholderClarity": {
-        "score": 7,
-        "maxScore": 15,
-        "rationale": "The explain overlays are complete, fresh and mostly readable, with good titles. One of the most important rules is explained backwards: it says a committed transaction visible to the snapshot 'was still active when the snapshot began', when visibility means it was not active. This reverses the conflict rule for a PM, and the text also flows into Gherkin.\n\nThe storage and recovery text reassures readers that only committed batches survive, but omits that committed ones can be lost.\n\nThe Gherkin is mostly mechanical restatement of the formal structure. It uses 'Given any input that fits law_activeHidden(...) → yes/no', 'for every e in the recorded keys of', and raw `mk_TxnRecord(...)` and `commit_visibility`makeSnapshot` expressions. Some examples are odd, such as a successful publish with an empty file set. Diagrams are in Chinese while the explanations and scenarios are in English.",
-        "evidence": [
-          "design/explain/en/contract/duckdb_engine_transaction.json `fn:canCommit`: 'either is visible to its snapshot (was still active when the snapshot began) or wrote no key in common with it'",
-          "gherkin/default.json: the same inverted sentence appears in the canCommit rule and scenario",
-          "gherkin/default.json: 'Then Always-true rule: ...' and 'Given given valid input: makeSnapshot(...)'",
-          "gherkin/default.json: 'this outcome is forbidden because it violates: adds new entries the return value → mk_TxnRecord(... commit_visibility`makeSnapshot(...'",
-          "gherkin/default.json publish:case:2: 's1 → commitId=c1, files=empty'"
-        ]
-      },
-      "d6ProcessDiscipline": {
-        "score": 4,
-        "maxScore": 5,
-        "rationale": "Hygiene is clean. The toolchain passes with no errors or warnings, nothing is stale, no process-state files are in design/, and theory, contract and behavior are separated without SQL, lock or HTTP leakage. Minor slips: the behavior modules hand-replicate every contract state transition, which invites drift, and they add handoff queues and counters that exist only to steer the model.",
-        "evidence": [
-          "gate-report.json: checkVerdict PASS, 0 errors, 0 warnings, stale 0, gitProtected true",
-          "behavior/*.qnt: `txnAfter` is duplicated across all three modules",
-          "design/ contains only requirements, structure, theory, contract, behavior, explain and .gen"
-        ]
-      }
-    },
-    "totalJudgeScore": 37,
-    "maxJudgeScore": 75,
-    "majorStrengths": [
-      "Coarse, sensible engine decomposition with query-pipeline noise collapsed into one component.",
-      "Restrained formalization aimed at transaction, catalog, storage and lakehouse areas, with opaque row, layout and schema details.",
-      "Small, legible contracts with a shared snapshot-visibility theory and reachability scenarios for the main success paths.",
-      "Complete, fresh explanation layer with clear business-style titles, and a clean toolchain run."
-    ],
-    "criticalUserFlaws": [
-      "A committed transaction can be permanently lost if a crash falls between commit and batch persistence, and no safety rule detects it.",
-      "The conflict rule is explained backwards to stakeholders, in both the explanation and the Gherkin.",
-      "Aborted writers' stamps count as visible under the shared visibility rule.",
-      "Claimed multi-version catalog and time travel are not modelled, and requirement tags overstate coverage.",
-      "Checkpoint does nothing in the contract, and catalog conflict and publication rejection are never exercised in behavior.",
-      "No open questions or alternatives are presented for human decision.",
-      "External lakehouse stores sit inside the system boundary, and no trust boundary or embedding application is shown."
-    ],
-    "executiveVerdict": "The artifact looks tidy: a readable top-level structure, restrained scope, a passing toolchain and complete explanations. It should not be relied on as the design truth for commit safety. The crash model allows committed data to disappear while all safety rules still pass, the key conflict rule is explained the wrong way round, and traceability suggests coverage (multi-version catalog, time travel) that does not exist. No ambiguity is raised for a human to resolve. Fix durability-at-commit and the inverted explanation first, then add the missing 'committed implies durable' invariant and make the open trade-offs explicit.",
-    "telemetry": {
-      "sessionId": "01a2d317-9986-70a8-833c-206580e4727b",
-      "wallMs": 65752,
-      "startupMs": 3,
-      "turns": 4,
-      "toolCallsCount": 27,
-      "llmCalls": 4,
-      "httpErrors": 0,
-      "inputTokens": 8,
-      "outputTokens": 9813,
-      "cacheReadTokens": 157154,
-      "cacheCreationTokens": 103724,
-      "reasoningTokens": 0,
-      "costUsd": 0.373172,
-      "avgTtftMs": 3250.9,
-      "observedModels": [
-        "claude-sonnet-5-6"
-      ],
-      "observedEfforts": [
-        "low"
       ],
       "subagentInvocations": 0
     }

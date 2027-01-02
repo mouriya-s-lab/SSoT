@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "batchId": "deepseek-v41flash-low-20270102",
-  "generatedAt": "2027-01-01T22:23:55.089Z",
+  "generatedAt": "2027-01-02T16:02:07.395Z",
   "skillVersion": {
     "skillVersionId": "skill-1a1622d-afa4b688-431a04da",
     "capturedAt": "2027-01-01T19:34:19.937Z",
@@ -103,25 +103,25 @@
       "candidateLabel": "DeepSeek V4.1 Flash (Low) @ omp",
       "harness": "omp",
       "d1GateScore": 25,
-      "allJudgeMean": 45.67,
-      "peerJudgeMean": 41,
+      "allJudgeMean": 51,
+      "peerJudgeMean": 49,
       "selfJudgeScore": 55,
-      "selfPreferenceDelta": 14,
-      "interJudgeSpread": 18,
-      "finalScore": 70.67,
-      "peerFinalScore": 66,
+      "selfPreferenceDelta": 6,
+      "interJudgeSpread": 6,
+      "finalScore": 76,
+      "peerFinalScore": 74,
       "dimensionMeans": {
         "d1": 25,
         "d2": 15.67,
-        "d3": 11.67,
-        "d4": 6.33,
-        "d5": 7.67,
+        "d3": 14,
+        "d4": 8.33,
+        "d5": 8.67,
         "d6": 4.33
       },
       "judgeScoresByJudge": {
+        "agy-gemini-carbon-high": 49,
         "omp-deepseek-v4-1-flash-low": 55,
-        "omp-opus-5-6-high": 45,
-        "omp-sonnet-5-6-low": 37
+        "omp-opus-5-5-high": 49
       }
     },
     {
@@ -131,25 +131,25 @@
       "candidateLabel": "DeepSeek V4.1 Flash (Low) @ omp",
       "harness": "omp",
       "d1GateScore": 25,
-      "allJudgeMean": 44.67,
-      "peerJudgeMean": 43.5,
+      "allJudgeMean": 48.33,
+      "peerJudgeMean": 49,
       "selfJudgeScore": 47,
-      "selfPreferenceDelta": 3.5,
-      "interJudgeSpread": 11,
-      "finalScore": 69.67,
-      "peerFinalScore": 68.5,
+      "selfPreferenceDelta": -2,
+      "interJudgeSpread": 3,
+      "finalScore": 73.33,
+      "peerFinalScore": 74,
       "dimensionMeans": {
         "d1": 25,
-        "d2": 17,
-        "d3": 9.67,
-        "d4": 5.33,
-        "d5": 8,
-        "d6": 4.67
+        "d2": 16.67,
+        "d3": 12,
+        "d4": 6.67,
+        "d5": 8.67,
+        "d6": 4.33
       },
       "judgeScoresByJudge": {
+        "agy-gemini-carbon-high": 48,
         "omp-deepseek-v4-1-flash-low": 47,
-        "omp-opus-5-6-high": 49,
-        "omp-sonnet-5-6-low": 38
+        "omp-opus-5-5-high": 50
       }
     }
   ],
@@ -159,15 +159,15 @@
       "candidateLabel": "DeepSeek V4.1 Flash (Low) @ omp",
       "harness": "omp",
       "runCount": 2,
-      "meanFinalScore": 70.17,
-      "meanPeerFinalScore": 67.25,
+      "meanFinalScore": 74.66,
+      "meanPeerFinalScore": 74,
       "meanD1": 25,
-      "meanD2": 16.34,
-      "meanD3": 10.67,
-      "meanD4": 5.83,
-      "meanD5": 7.84,
-      "meanD6": 4.5,
-      "meanSelfPreferenceDelta": 8.75,
+      "meanD2": 16.17,
+      "meanD3": 13,
+      "meanD4": 7.5,
+      "meanD5": 8.67,
+      "meanD6": 4.33,
+      "meanSelfPreferenceDelta": 2,
       "totalWallMs": 11271569,
       "totalTokens": 155999361,
       "totalCostUsd": 8.1803
